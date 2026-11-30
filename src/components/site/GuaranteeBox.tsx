@@ -24,16 +24,22 @@ export function guaranteeText(hygiene: boolean): string {
   } within 30 days of delivery for a refund or exchange.`;
 }
 
+/** v244 (ads chat): on bodysuit pages the Tracked delivery promise is the box's last line. */
+export const TRACKED_LINE = "Tracked delivery: lost or damaged parcels replaced or refunded";
+
 export function GuaranteeBox({
   handle,
   title,
   delivery,
+  tracked = false,
   className = "",
 }: {
   handle: string;
   title: string;
   /** The page's free-delivery line, e.g. "Free delivery on 2+ items (excl. underwear)". */
   delivery: string;
+  /** v244: end with the Tracked delivery line (bodysuit pages, in place of its badge). */
+  tracked?: boolean;
   className?: string;
 }) {
   const finalSale = isFinalSale(handle);
@@ -59,6 +65,11 @@ export function GuaranteeBox({
           <span className="whitespace-nowrap">Secure checkout</span>
         </p>
         <PaymentLogos className="mt-2" />
+        {tracked && (
+          <p data-tracked-line="" className="mt-2 text-[12px] leading-[17px] text-[#444444]">
+            {TRACKED_LINE}
+          </p>
+        )}
       </div>
     </section>
   );
