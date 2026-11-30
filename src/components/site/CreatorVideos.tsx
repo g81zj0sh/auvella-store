@@ -1,7 +1,7 @@
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Link } from "@tanstack/react-router";
 import { Check, ChevronLeft, ChevronRight, Pause, Play, X } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { shopifyImg } from "@/lib/shopify";
 import { pickSource, type CreatorVideo } from "@/lib/creatorVideos";
 
@@ -10,130 +10,399 @@ import { pickSource, type CreatorVideo } from "@/lib/creatorVideos";
  *
  * v242 (ads chat, 30 Nov 2026): "Real try-ons" - one reusable band copied from
  * Smooche's review carousel (their "Women Who Finally Found Something That
- * Works"), in our fonts and colours. It replaces v241's "Styled by UK
- * creators" rows, and the product gallery is photos only again. Homepage:
- * under the three bodysuits (show_on_homepage entries). Bodysuit pages: a
- * full-width band straight after the product block - this product's videos
- * first, then the other bodysuits'. Nowhere else; nothing with no entries.
+ * Works"). It replaced v241's "Styled by UK creators" rows, and the product
+ * gallery is photos only again. Homepage: under the three bodysuits
+ * (show_on_homepage entries). Bodysuit pages: a full-width band straight after
+ * the product block - this product's videos first, then the other bodysuits'.
+ * Nowhere else; nothing with no entries. A slide is a video and a text card:
+ * side by side from 768px (190x338 9:16 video, 380px card, both 338px tall, 8px
+ * apart, slides 12px apart), stacked on phones (slides 86% of the screen wide,
+ * the video 4:5 framed at 50% 30%). Tapping a video opens the full-screen
+ * viewer. No stars, review counts, @handle or logos.
  *
- * A slide is a video and a text card: side by side from 768px (190x338 9:16
- * video, 380px card, both 338px tall, 8px apart, slides 12px apart), stacked
- * on phones (slides 86% of the screen wide, the video 4:5 framed at 50% 30%).
- * The card: the caption as a bold title, her quote, "Alisya B. ✓ UK creator",
- * and a product box with SHOP NOW. Never "Verified buyer" (the creators were
- * sent the bodysuit for free); no stars, review counts, @handle or logos.
- *
- * Videos: silent, muted, playsinline, loop, preload="none", the poster first,
- * the 720p file; one plays while 60%+ of it is on screen and pauses otherwise
- * - on phones only one at a time; with prefers-reduced-motion the poster shows
- * with a play button. Tapping one opens the full-screen 9:16 viewer.
+ * v243 (ads chat, 30 Nov 2026): how the band's videos play, and Smooche's card
+ * look (measured on smooche.com at 1440px), in our DM Sans.
+ * - Computers (a mouse: (hover: hover) and (pointer: fine)): no autoplay - each
+ *   slide shows its poster and a play button. Hovering a video (or Tabbing onto
+ *   it) starts it from the beginning; it plays to the end even when the mouse
+ *   leaves, then stops with the poster and play button back - no loop. One at a
+ *   time: starting another stops the first. One that scrolls off screen stops.
+ *   When the band comes near the screen the first 3 videos load
+ *   (preload="auto") so a hover starts at once; the rest load as they come near.
+ * - Phones and tablets (touch): a video plays by itself once 60% of it is on
+ *   screen, one at a time, once to the end, then stops with the poster and play
+ *   button back. It plays again only after it has left the screen and come back.
+ * - Reduced motion: the poster and play button; it plays only when tapped or
+ *   clicked (in the viewer), and stops at the end.
+ * - The viewer is as before (it still loops, except with reduced motion).
+ * - The card: the caption as a Title Case title, her quote, the display name,
+ *   a blue verified seal and the badge text from the data ("Verified creator" or
+ *   "Verified buyer" - never written here), and a grey product box with SHOP NOW.
  */
 
 /* ------------------------------------------------------------------ */
-/* Which videos play                                                   */
+/* Which video plays                                                   */
 /* ------------------------------------------------------------------ */
 
+const HOVER_QUERY = "(hover: hover) and (pointer: fine)";
+const REDUCE_QUERY = "(prefers-reduced-motion: reduce)";
+/** On screen: 60% of it showing (touch autoplay, and the viewer). */
+const ON = 0.6;
+/** Left the screen: under 10% of it showing. */
+const OFF = 0.1;
+/** Touch: videos that came on screen within this many ms of each other play in page order. */
+const TOGETHER_MS = 300;
+
 type Slot = {
-  /** When it came (60%+) on screen; null while off it. */
+  kind: "band" | "viewer";
+  /** How much of it is on screen (0-1). */
+  ratio: number;
+  /** When it came (60%+) on screen; null while it isn't. */
   visibleSince: number | null;
-  /** The shopper pressed play (wins while it stays on screen). */
+  /** Viewer: the shopper pressed play (wins while it stays on screen). */
   userPlay: boolean;
-  /** The shopper pressed pause. */
+  /** Viewer: the shopper pressed pause. */
   userPaused: boolean;
+  /** Band, computers: when a hover or Tab asked for it (0: not asked). */
+  wantedAt: number;
+  /** Band, touch: it has played (or been watched in the viewer) this time on screen. */
+  done: boolean;
   /** The browser refused to start it without a tap (iOS Low Power Mode). */
   blocked: boolean;
-  /** In the full-screen viewer: while one is on screen, only it plays. */
-  front: boolean;
   notify: () => void;
 };
 const slots = new Map<HTMLVideoElement, Slot>();
 
-function reducedMotion(): boolean {
-  return typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+function matches(query: string): boolean {
+  return typeof window !== "undefined" && !!window.matchMedia?.(query).matches;
 }
-function phoneScreen(): boolean {
-  return typeof window !== "undefined" && !!window.matchMedia?.("(max-width: 767px)").matches;
+function reducedMotion(): boolean {
+  return matches(REDUCE_QUERY);
+}
+/** A computer with a mouse: band videos play on hover. Otherwise (touch) they play on screen. */
+function hoverDevice(): boolean {
+  return matches(HOVER_QUERY);
 }
 
-/** Desktop: every eligible video on screen. Phones, and the viewer: one -
-    the shopper's pick, else the one most recently brought on screen. */
-function choose(): Set<HTMLVideoElement> {
-  const autoplay = !reducedMotion();
-  const eligible = [...slots].filter(
-    ([, s]) => s.visibleSince !== null && !s.userPaused && (s.userPlay || (autoplay && !s.blocked)),
-  );
-  const front = eligible.filter(([, s]) => s.front);
-  const pool = front.length ? front : eligible;
-  if (!front.length && !phoneScreen()) return new Set(pool.map(([el]) => el));
+function choose(viewerOpen: boolean): HTMLVideoElement | null {
+  const reduced = reducedMotion();
+  const all = [...slots];
+  if (viewerOpen) {
+    // The full-screen viewer: only its video - the shopper's pick, else the
+    // one most recently brought on screen.
+    let best: HTMLVideoElement | null = null;
+    let at = -Infinity;
+    for (const [el, s] of all) {
+      if (s.kind !== "viewer" || s.visibleSince === null || s.userPaused) continue;
+      if (!s.userPlay && (reduced || s.blocked)) continue;
+      const rank = (s.userPlay ? 1e15 : 0) + s.visibleSince;
+      if (rank > at) {
+        at = rank;
+        best = el;
+      }
+    }
+    return best;
+  }
+  if (reduced) return null;
+  const band = all.filter(([, s]) => s.kind === "band");
+  if (hoverDevice()) {
+    // The one hovered most recently, while it's on screen and hasn't finished.
+    let best: HTMLVideoElement | null = null;
+    let at = 0;
+    for (const [el, s] of band) {
+      if (s.wantedAt > at && s.ratio >= OFF) {
+        at = s.wantedAt;
+        best = el;
+      }
+    }
+    return best;
+  }
+  // Touch: the one most recently brought on screen that hasn't played this
+  // time; ones that came on screen together play in page order.
+  const pool = band
+    .filter(([, s]) => s.visibleSince !== null && !s.done && !s.blocked)
+    .sort(([a], [b]) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
   let best: HTMLVideoElement | null = null;
   let at = -Infinity;
   for (const [el, s] of pool) {
-    const rank = (s.userPlay ? 1e15 : 0) + (s.visibleSince ?? 0);
-    if (rank > at) {
-      at = rank;
+    const since = s.visibleSince ?? 0;
+    if (best === null || since > at + TOGETHER_MS) {
       best = el;
+      at = since;
     }
   }
-  return new Set(best ? [best] : []);
+  return best;
+}
+
+/** Start one: the file waits in data-src until then. A band video always starts from the beginning. */
+function begin(el: HTMLVideoElement, s: Slot) {
+  const src = el.dataset.src;
+  if (src && el.getAttribute("src") !== src) el.setAttribute("src", src);
+  el.muted = true;
+  if (s.kind === "band" && el.currentTime > 0) el.currentTime = 0;
+  void el.play().catch((err: unknown) => {
+    if ((err as { name?: string } | null)?.name === "NotAllowedError" && !s.userPlay) {
+      s.blocked = true;
+      s.notify();
+    }
+  });
+}
+
+/** Stop a band video: paused at the start, so its poster and play button show (BandVideo). */
+function rest(el: HTMLVideoElement) {
+  if (!el.paused) el.pause();
+  if (el.readyState > 0 && el.currentTime > 0) el.currentTime = 0;
 }
 
 function reconcile() {
-  const playing = choose();
+  const viewerOpen = [...slots.values()].some((s) => s.kind === "viewer" && s.visibleSince !== null);
+  if (viewerOpen) {
+    // Watched in the viewer: the band stops, and plays again by itself only
+    // after it has left the screen and come back.
+    for (const s of slots.values()) {
+      if (s.kind !== "band") continue;
+      s.wantedAt = 0;
+      if (s.ratio >= OFF) s.done = true;
+    }
+  }
+  const chosen = choose(viewerOpen);
   for (const [el, s] of slots) {
-    if (playing.has(el)) {
-      if (el.paused) {
-        // Fetched only now (it is on screen): the src waits in data-src.
-        const src = el.dataset.src;
-        if (src && el.getAttribute("src") !== src) el.setAttribute("src", src);
-        el.muted = true;
-        void el.play().catch((err: unknown) => {
-          if ((err as { name?: string } | null)?.name === "NotAllowedError" && !s.userPlay) {
-            s.blocked = true;
-            s.notify();
-          }
-        });
-      }
+    if (el === chosen) {
+      if (el.paused) begin(el, s);
+    } else if (s.kind === "band") {
+      rest(el);
     } else if (!el.paused) {
       el.pause();
     }
   }
 }
 
-// Crossing the phone/desktop line changes how many may play.
-let watchingWidth = false;
-function watchWidth() {
-  if (watchingWidth || typeof window === "undefined" || !window.matchMedia) return;
-  watchingWidth = true;
-  window.matchMedia("(max-width: 767px)").addEventListener?.("change", reconcile);
+/** Computers: hovering a band video, or Tabbing onto it, starts it from the beginning. */
+function want(el: HTMLVideoElement) {
+  const s = slots.get(el);
+  if (!s || s.kind !== "band" || reducedMotion() || !hoverDevice()) return;
+  if (s.wantedAt && !el.paused) return; // already playing: carry on
+  for (const o of slots.values()) if (o.kind === "band") o.wantedAt = 0;
+  s.wantedAt = performance.now();
+  reconcile();
+}
+
+/** At the end: a band video stops (no loop); the viewer's (reduced motion only) waits for a tap. */
+function ended(el: HTMLVideoElement) {
+  const s = slots.get(el);
+  if (!s) return;
+  if (s.kind === "band") {
+    s.wantedAt = 0;
+    s.done = true;
+  } else {
+    s.userPlay = false;
+  }
+  reconcile();
+}
+
+// A mouse plugged in, or the motion setting changed: decide again.
+let watchingModes = false;
+function watchModes() {
+  if (watchingModes || typeof window === "undefined" || !window.matchMedia) return;
+  watchingModes = true;
+  const changed = () => {
+    for (const s of slots.values()) s.notify();
+    reconcile();
+  };
+  window.matchMedia(HOVER_QUERY).addEventListener?.("change", changed);
+  window.matchMedia(REDUCE_QUERY).addEventListener?.("change", changed);
+}
+
+/** Track a video: how much of it is on screen, and play or stop it accordingly. */
+function register(el: HTMLVideoElement, kind: Slot["kind"], onChange?: (s: Slot) => void): () => void {
+  watchModes();
+  const slot: Slot = {
+    kind,
+    ratio: 0,
+    visibleSince: null,
+    userPlay: false,
+    userPaused: false,
+    wantedAt: 0,
+    done: false,
+    blocked: false,
+    notify: () => onChange?.(slot),
+  };
+  slots.set(el, slot);
+  slot.notify();
+  let obs: IntersectionObserver | undefined;
+  if (typeof IntersectionObserver !== "undefined") {
+    obs = new IntersectionObserver(
+      (entries) => {
+        // A batch can hold more than one entry for it (scrolled away and back
+        // within a frame): the last is the current one.
+        const entry = entries[entries.length - 1];
+        slot.ratio = entry.isIntersecting ? entry.intersectionRatio : 0;
+        if (slot.ratio >= ON) {
+          if (slot.visibleSince === null) slot.visibleSince = performance.now();
+        } else if (slot.visibleSince !== null) {
+          slot.visibleSince = null;
+          slot.userPlay = false;
+        }
+        // Gone from the screen: a computer's video stops; on touch it may play again when back.
+        if (slot.ratio < OFF) {
+          slot.wantedAt = 0;
+          slot.done = false;
+        }
+        reconcile();
+      },
+      { threshold: [0, OFF, ON, 1] },
+    );
+    obs.observe(el);
+  }
+  return () => {
+    obs?.disconnect();
+    slots.delete(el);
+    el.pause();
+    reconcile();
+  };
+}
+
+function subscribeTo(query: string) {
+  return (cb: () => void) => {
+    const mq = typeof window !== "undefined" ? window.matchMedia?.(query) : undefined;
+    mq?.addEventListener?.("change", cb);
+    return () => mq?.removeEventListener?.("change", cb);
+  };
+}
+const subscribeHover = subscribeTo(HOVER_QUERY);
+const subscribeReduce = subscribeTo(REDUCE_QUERY);
+const serverFalse = () => false;
+
+function focusVisible(el: Element): boolean {
+  try {
+    return el.matches(":focus-visible");
+  } catch {
+    return false;
+  }
 }
 
 /* ------------------------------------------------------------------ */
-/* The player                                                          */
+/* Icons                                                               */
 /* ------------------------------------------------------------------ */
 
-function CreatorVideoPlayer({
+/** The play button on a poster: a 60px white disc (94%), a thin white ring, a soft shadow and a black triangle. */
+function PlayDisc() {
+  return (
+    <span
+      data-play-disc=""
+      className="grid h-[60px] w-[60px] place-items-center rounded-full border"
+      style={{ backgroundColor: "rgba(255,255,255,0.94)", borderColor: "rgba(255,255,255,0.65)", boxShadow: "0 3px 18px rgba(0,0,0,0.2)" }}
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" className="h-6 w-6">
+        <path d="M8 4.5v15L20.5 12z" fill="#151515" />
+      </svg>
+    </span>
+  );
+}
+
+/** A blue verified seal - eight rounded scallops - with a white tick. Drawn here. */
+function VerifiedSeal({ className = "" }: { className?: string }) {
+  return (
+    <svg data-verified-seal="" viewBox="0 0 24 24" aria-hidden="true" focusable="false" className={className}>
+      <path
+        fill="#00A3F5"
+        d="M8.603 3.799A4.49 4.49 0 0 1 12 2.25A4.49 4.49 0 0 1 15.397 3.799A4.49 4.49 0 0 1 18.894 5.106A4.49 4.49 0 0 1 20.201 8.603A4.49 4.49 0 0 1 21.75 12A4.49 4.49 0 0 1 20.201 15.397A4.49 4.49 0 0 1 18.894 18.894A4.49 4.49 0 0 1 15.397 20.201A4.49 4.49 0 0 1 12 21.75A4.49 4.49 0 0 1 8.603 20.201A4.49 4.49 0 0 1 5.106 18.894A4.49 4.49 0 0 1 3.799 15.397A4.49 4.49 0 0 1 2.25 12A4.49 4.49 0 0 1 3.799 8.603A4.49 4.49 0 0 1 5.106 5.106A4.49 4.49 0 0 1 8.603 3.799Z"
+      />
+      <path d="M8.4 12.3l2.45 2.45 4.75-5.4" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* The band's video                                                    */
+/* ------------------------------------------------------------------ */
+
+const BAND_POSITION = "50% 30%";
+
+function BandVideo({
   video,
-  height,
-  posterWidth,
-  fit,
-  position,
-  interactive = false,
-  front = false,
-  className = "",
+  warm,
+  label,
+  onOpen,
 }: {
   video: CreatorVideo;
-  /** The rendition to play: 720 for the band, 1080 for the viewer. */
-  height: number;
-  posterWidth: number;
-  fit: "cover" | "contain";
-  /** object-position (the band frames her face and the bodysuit: 50% 30%). */
-  position?: string;
-  /** Its own play/pause button (the viewer); a band video opens the viewer instead. */
-  interactive?: boolean;
-  /** In the viewer (see Slot.front). */
-  front?: boolean;
-  className?: string;
+  /** Computers: load it now (preload="auto") so a hover starts it at once. */
+  warm: boolean;
+  label: string;
+  onOpen: () => void;
 }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  // Showing frames: the poster and play button hide; any other time they show.
+  const [showing, setShowing] = useState(false);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    return register(el, "band");
+  }, []);
+
+  useEffect(() => {
+    const el = ref.current;
+    const src = el?.dataset.src;
+    if (warm && el && src && el.getAttribute("src") !== src) el.setAttribute("src", src);
+  }, [warm]);
+
+  const src = pickSource(video.sources, 720);
+  const poster = shopifyImg(video.poster.url, 480);
+
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      onMouseEnter={() => ref.current && want(ref.current)}
+      onFocus={(e) => {
+        if (ref.current && focusVisible(e.currentTarget)) want(ref.current);
+      }}
+      aria-label={label}
+      className="relative block aspect-[4/5] w-full shrink-0 overflow-hidden rounded-[12px] bg-[#e9e6e1] md:aspect-auto md:h-[338px] md:w-[190px]"
+    >
+      <video
+        ref={ref}
+        data-creator-video=""
+        data-src={src}
+        muted
+        playsInline
+        preload={warm ? "auto" : "none"}
+        disablePictureInPicture
+        aria-label={video.alt}
+        onPlaying={() => setShowing(true)}
+        onPause={() => setShowing(false)}
+        onEmptied={() => setShowing(false)}
+        onEnded={() => ref.current && ended(ref.current)}
+        style={{ objectPosition: BAND_POSITION }}
+        className="pointer-events-none absolute inset-0 h-full w-full select-none object-cover"
+      />
+      <span
+        aria-hidden="true"
+        data-poster-cover=""
+        className={`pointer-events-none absolute inset-0 ${showing ? "invisible" : ""}`}
+      >
+        <img
+          src={poster}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          style={{ objectPosition: BAND_POSITION }}
+          className="h-full w-full object-cover"
+        />
+        <span className="absolute inset-0 grid place-items-center">
+          <PlayDisc />
+        </span>
+      </span>
+    </button>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* The viewer's video                                                  */
+/* ------------------------------------------------------------------ */
+
+function ViewerVideo({ video }: { video: CreatorVideo }) {
   const ref = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
   const [needsTap, setNeedsTap] = useState(false);
@@ -142,40 +411,12 @@ function CreatorVideoPlayer({
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    watchWidth();
-    const slot: Slot = {
-      visibleSince: null,
-      userPlay: false,
-      userPaused: false,
-      blocked: false,
-      front,
-      notify: () => setNeedsTap(slot.blocked || reducedMotion()),
-    };
-    slots.set(el, slot);
-    slot.notify();
-    let obs: IntersectionObserver | undefined;
-    if (typeof IntersectionObserver !== "undefined") {
-      obs = new IntersectionObserver(
-        ([entry]) => {
-          const on = entry.intersectionRatio >= 0.6;
-          if (on && slot.visibleSince === null) slot.visibleSince = performance.now();
-          if (!on && slot.visibleSince !== null) {
-            slot.visibleSince = null;
-            slot.userPlay = false;
-          }
-          reconcile();
-        },
-        { threshold: [0, 0.6, 1] },
-      );
-      obs.observe(el);
-    }
-    return () => {
-      obs?.disconnect();
-      slots.delete(el);
-      el.pause();
-      reconcile();
-    };
-  }, [front]);
+    return register(el, "viewer", (s) => {
+      setNeedsTap(s.blocked || reducedMotion());
+      // It loops, except with reduced motion: then it plays when tapped and stops at the end.
+      el.loop = !reducedMotion();
+    });
+  }, []);
 
   const toggle = useCallback(() => {
     const el = ref.current;
@@ -198,77 +439,75 @@ function CreatorVideoPlayer({
     reconcile();
   }, []);
 
-  const src = pickSource(video.sources, height);
-  const poster = shopifyImg(video.poster.url, posterWidth);
+  const src = pickSource(video.sources, 1080);
+  const poster = shopifyImg(video.poster.url, 720);
   const showBigPlay = !playing && (needsTap || userPaused);
 
   return (
-    // Callers place it (absolute inset-0 in a fixed box).
-    <div className={className || "relative h-full w-full"}>
+    <div className="absolute inset-0">
       <video
         ref={ref}
         data-creator-video=""
         data-src={src}
         poster={poster}
         muted
-        loop
         playsInline
         preload="none"
         disablePictureInPicture
         aria-label={video.alt}
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
-        style={position ? { objectPosition: position } : undefined}
-        className={`pointer-events-none h-full w-full select-none ${fit === "cover" ? "object-cover" : "object-contain"}`}
+        onEnded={() => ref.current && ended(ref.current)}
+        className="pointer-events-none h-full w-full select-none object-cover"
       />
-      {interactive ? (
-        showBigPlay ? (
-          <button
-            type="button"
-            aria-label="Play video"
-            onClick={toggle}
-            className="absolute inset-0 grid place-items-center"
-          >
-            <span className="grid h-14 w-14 place-items-center rounded-full bg-black/45 text-white backdrop-blur-sm">
-              <Play className="ml-0.5 h-6 w-6" strokeWidth={1.6} />
-            </span>
-          </button>
-        ) : (
-          <button
-            type="button"
-            aria-label={playing ? "Pause video" : "Play video"}
-            onClick={toggle}
-            className="absolute bottom-3 left-3 grid h-9 w-9 place-items-center rounded-full bg-black/35 text-white backdrop-blur-sm"
-          >
-            {playing ? <Pause className="h-4 w-4" strokeWidth={1.6} /> : <Play className="ml-0.5 h-4 w-4" strokeWidth={1.6} />}
-          </button>
-        )
-      ) : (
-        !playing &&
-        needsTap && (
-          <span aria-hidden="true" className="pointer-events-none absolute inset-0 grid place-items-center">
-            <span className="grid h-11 w-11 place-items-center rounded-full bg-black/40 text-white">
-              <Play className="ml-0.5 h-5 w-5" strokeWidth={1.6} />
-            </span>
+      {showBigPlay ? (
+        <button type="button" aria-label="Play video" onClick={toggle} className="absolute inset-0 grid place-items-center">
+          <span className="grid h-14 w-14 place-items-center rounded-full bg-black/45 text-white backdrop-blur-sm">
+            <Play className="ml-0.5 h-6 w-6" strokeWidth={1.6} />
           </span>
-        )
+        </button>
+      ) : (
+        <button
+          type="button"
+          aria-label={playing ? "Pause video" : "Play video"}
+          onClick={toggle}
+          className="absolute bottom-3 left-3 grid h-9 w-9 place-items-center rounded-full bg-black/35 text-white backdrop-blur-sm"
+        >
+          {playing ? <Pause className="h-4 w-4" strokeWidth={1.6} /> : <Play className="ml-0.5 h-4 w-4" strokeWidth={1.6} />}
+        </button>
       )}
     </div>
   );
 }
 
-/** "Alisya B. ✓ UK creator" - the display name, a tick and the badge. */
-function NameLine({ video, light = false }: { video: CreatorVideo; light?: boolean }) {
+/** The viewer's name line: "Alisya B. ✓ Verified creator", white over the video. */
+function NameLine({ video }: { video: CreatorVideo }) {
   if (!video.displayName && !video.badge) return null;
   return (
     <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-      {video.displayName && (
-        <span className={`text-[13px] font-medium ${light ? "text-white" : "text-[#0a0a0a]"}`}>{video.displayName}</span>
-      )}
+      {video.displayName && <span className="text-[13px] font-medium text-white">{video.displayName}</span>}
       {video.badge && (
-        <span className={`inline-flex items-center gap-1 text-[12px] ${light ? "text-white/80" : "text-[#888888]"}`}>
+        <span className="inline-flex items-center gap-1 text-[12px] text-white/80">
           <Check aria-hidden="true" className="h-3 w-3" strokeWidth={2.4} />
           {video.badge}
+        </span>
+      )}
+    </p>
+  );
+}
+
+/** The card's name line: the name, 12px, the blue seal, 6px, the badge text. */
+function CardNameLine({ video }: { video: CreatorVideo }) {
+  if (!video.displayName && !video.badge) return null;
+  return (
+    <p className="mt-4 flex flex-wrap items-center">
+      {video.displayName && (
+        <span className="mr-3 text-[15px] leading-[23px] text-[#151515] md:text-[16px]">{video.displayName}</span>
+      )}
+      {video.badge && (
+        <span className="inline-flex items-center">
+          <VerifiedSeal className="h-4 w-4 shrink-0 md:w-[17px]" />
+          <span className="ml-1.5 text-[13px] leading-[23px] text-[#585858] md:text-[14px]">{video.badge}</span>
         </span>
       )}
     </p>
@@ -346,18 +585,10 @@ function CreatorViewer({
                   className="flex h-full w-full shrink-0 snap-center flex-col items-center justify-center px-4 pb-6 pt-16"
                 >
                   <div className="relative aspect-[9/16] h-[min(76dvh,calc((100vw-32px)*16/9))] max-h-full overflow-hidden rounded-[16px] bg-[#1a1a1a]">
-                    <CreatorVideoPlayer
-                      video={v}
-                      height={1080}
-                      posterWidth={720}
-                      fit="cover"
-                      interactive
-                      front
-                      className="absolute inset-0"
-                    />
+                    <ViewerVideo video={v} />
                     <div className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/45 to-transparent" />
                     <div className="pointer-events-none absolute left-3.5 right-3.5 top-3">
-                      <NameLine video={v} light />
+                      <NameLine video={v} />
                     </div>
                   </div>
                   {v.caption && <p className="mt-3 text-center text-[13px] text-white/90">{v.caption}</p>}
@@ -428,7 +659,9 @@ function CreatorViewer({
 /* ------------------------------------------------------------------ */
 
 export const CREATOR_BAND_PILL = "Real try-ons";
-export const CREATOR_BAND_HEADLINE = "Women who finally found a bodysuit that works.";
+export const CREATOR_BAND_HEADLINE = "Women Who Finally Found A Bodysuit That Works.";
+/** Computers: how many videos load as soon as the band comes near the screen. */
+const PRELOAD_FIRST = 3;
 
 export function CreatorBand({
   videos,
@@ -446,18 +679,33 @@ export function CreatorBand({
   onShopColour?: (colour: string) => void;
 }) {
   const [openAt, setOpenAt] = useState<number | null>(null);
+  const section = useRef<HTMLElement>(null);
   const scroller = useRef<HTMLUListElement>(null);
   const [nav, setNav] = useState({ overflow: false, start: true, end: true });
+  const computer = useSyncExternalStore(subscribeHover, hoverDevice, serverFalse);
+  const reduced = useSyncExternalStore(subscribeReduce, reducedMotion, serverFalse);
+  // Computers: the band is near the screen (load the first videos), and how
+  // many slides have come near in the carousel (load those too).
+  const [near, setNear] = useState(false);
+  const [nearSlides, setNearSlides] = useState(0);
 
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
-    const update = () =>
+    const update = () => {
       setNav({
         overflow: el.scrollWidth > el.clientWidth + 2,
         start: el.scrollLeft <= 2,
         end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 2,
       });
+      // Near: showing in the carousel, or within 100px of it.
+      const box = el.getBoundingClientRect();
+      let n = 0;
+      el.querySelectorAll(":scope > li").forEach((li, i) => {
+        if (li.getBoundingClientRect().left < box.right + 100) n = i + 1;
+      });
+      setNearSlides((was) => Math.max(was, n));
+    };
     update();
     el.addEventListener("scroll", update, { passive: true });
     const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(update) : undefined;
@@ -467,6 +715,14 @@ export function CreatorBand({
       ro?.disconnect();
     };
   }, [videos.length]);
+
+  useEffect(() => {
+    const el = section.current;
+    if (!el || near || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && setNear(true), { rootMargin: "600px 0px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [near, videos.length]);
 
   if (!videos.length) return null;
 
@@ -480,17 +736,18 @@ export function CreatorBand({
   const container = place === "page" ? "mx-auto max-w-[1320px] px-5 md:px-10" : "container-px";
   const headingId = `try-ons-${place}`;
   const shopLink =
-    "shrink-0 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#0a0a0a] underline underline-offset-4 transition-opacity hover:opacity-60";
+    "mt-1.5 block text-[14px] font-medium uppercase leading-[19px] text-[#151515] underline transition-opacity hover:opacity-60";
+  const preload = computer && !reduced && near;
 
   return (
-    <section aria-labelledby={headingId} className="bg-zone py-6 md:py-8">
+    <section ref={section} aria-labelledby={headingId} className="bg-[#f9f9f9] py-6 font-sans md:py-8">
       <div className={container}>
-        <span className="inline-flex items-center rounded-full bg-white px-3 py-1 text-[11px] font-medium uppercase tracking-[0.16em] text-[#0a0a0a]">
+        <span className="inline-flex items-center rounded-[5px] bg-white px-4 py-1.5 text-[14px] font-semibold uppercase leading-[16px] tracking-[-0.4px] text-[#585858]">
           {CREATOR_BAND_PILL}
         </span>
         <h2
           id={headingId}
-          className="mt-3 line-clamp-2 max-w-[880px] font-serif text-[27px] font-normal leading-[1.15] text-[#0a0a0a] md:text-[35px]"
+          className="mt-4 font-sans text-[28px] font-semibold leading-[34px] tracking-[-1px] text-[#151515] md:text-[36px] md:leading-[43px]"
         >
           {CREATOR_BAND_HEADLINE}
         </h2>
@@ -503,59 +760,51 @@ export function CreatorBand({
             const here = !!onShopColour && v.product.handle === currentHandle;
             return (
               <li key={v.id} className="flex w-[86vw] shrink-0 snap-start flex-col gap-2 md:w-auto md:flex-row">
-                <button
-                  type="button"
-                  onClick={() => setOpenAt(i)}
-                  aria-label={`Watch ${v.displayName || "her"} try it on${v.caption ? `: ${v.caption}` : ""}`}
-                  className="relative block aspect-[4/5] w-full shrink-0 overflow-hidden rounded-[12px] bg-[#e9e6e1] md:aspect-auto md:h-[338px] md:w-[190px]"
-                >
-                  <CreatorVideoPlayer
-                    video={v}
-                    height={720}
-                    posterWidth={480}
-                    fit="cover"
-                    position="50% 30%"
-                    className="absolute inset-0"
-                  />
-                </button>
+                <BandVideo
+                  video={v}
+                  warm={preload && i < Math.max(PRELOAD_FIRST, nearSlides)}
+                  label={`Watch ${v.displayName || "her"} try it on${v.caption ? `: ${v.caption}` : ""}`}
+                  onOpen={() => setOpenAt(i)}
+                />
                 <div className="flex flex-col rounded-[12px] bg-white px-5 py-6 md:h-[338px] md:w-[380px]">
                   {v.caption && (
-                    <p className="line-clamp-2 text-[17px] font-semibold leading-snug text-[#0a0a0a]">{v.caption}</p>
+                    <p className="line-clamp-2 text-[18px] font-semibold capitalize leading-[1.3] tracking-[-0.6px] text-[#151515] md:text-[20px]">
+                      {v.caption}
+                    </p>
                   )}
-                  {v.quote && <p className="mt-2 line-clamp-4 text-[15px] leading-relaxed text-[#555555]">{v.quote}</p>}
-                  <div className="mt-3">
-                    <NameLine video={v} />
-                  </div>
-                  <div className="mt-4 flex items-center gap-3 rounded-[8px] bg-[#f5f4f2] p-2.5 md:mt-auto">
+                  {v.quote && (
+                    <p className="mt-3 line-clamp-4 text-[16px] leading-[24px] tracking-[-0.36px] text-[#151515] md:text-[18px] md:leading-[27px]">
+                      {v.quote}
+                    </p>
+                  )}
+                  <CardNameLine video={v} />
+                  <div className="mt-4 flex items-center gap-3 rounded-[3px] bg-[#f9f9f9] p-2 md:mt-auto">
                     {v.product.image && (
                       <img
                         src={shopifyImg(v.product.image.url, 120)}
                         alt=""
                         loading="lazy"
                         decoding="async"
-                        className="h-10 w-10 shrink-0 rounded-[6px] bg-white object-cover"
+                        className="h-11 w-11 shrink-0 rounded-[3px] bg-white object-cover"
                       />
                     )}
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-[12px] text-[#0a0a0a]">{v.product.title}</p>
-                      {v.colours.length > 0 && (
-                        <p className="truncate text-[11px] text-[#555555]">Wearing: {v.colours.join(", ")}</p>
+                      <p className="truncate text-[14px] leading-[19px] text-[#151515]">{v.product.title}</p>
+                      {here ? (
+                        <button type="button" onClick={() => onShopColour?.(v.colours[0] ?? "")} className={shopLink}>
+                          Shop now
+                        </button>
+                      ) : (
+                        <Link
+                          to="/product/$handle"
+                          params={{ handle: v.product.handle }}
+                          search={v.colours[0] ? { colour: v.colours[0] } : {}}
+                          className={shopLink}
+                        >
+                          Shop now
+                        </Link>
                       )}
                     </div>
-                    {here ? (
-                      <button type="button" onClick={() => onShopColour?.(v.colours[0] ?? "")} className={shopLink}>
-                        Shop now
-                      </button>
-                    ) : (
-                      <Link
-                        to="/product/$handle"
-                        params={{ handle: v.product.handle }}
-                        search={v.colours[0] ? { colour: v.colours[0] } : {}}
-                        className={shopLink}
-                      >
-                        Shop now
-                      </Link>
-                    )}
                   </div>
                 </div>
               </li>
