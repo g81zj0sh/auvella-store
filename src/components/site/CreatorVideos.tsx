@@ -1,28 +1,36 @@
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Link } from "@tanstack/react-router";
-import { ChevronLeft, ChevronRight, Pause, Play, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Pause, Play, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { shopifyImg } from "@/lib/shopify";
 import { pickSource, type CreatorVideo } from "@/lib/creatorVideos";
 
 /*
- * "Styled by UK creators" (v241, the ads chat's brief of 29 Nov 2026): real
- * creator videos from Shopify (lib/creatorVideos) - the first one leads the
- * product page's gallery, every one gets a card in a row under Add to Bag (and
- * on the homepage), and a card opens a full-screen 9:16 viewer.
+ * Creator videos (lib/creatorVideos).
  *
- * Video rules (brief): the files are silent - no sound, no unmute button.
- * <video muted playsinline loop preload="none" poster>: the poster shows
- * first (sized with the CDN's ?width=); the clip is only fetched once it is on
- * screen, plays muted and looping while it is, and only ONE video plays at a
- * time (the one most recently brought on screen, or the one the shopper
- * started). With prefers-reduced-motion nothing plays by itself: the poster
- * shows with a play button. Fixed 9:16 boxes, so nothing jumps.
- * Just the @handle - no stars, "verified", review counts, "gifted" or logos.
+ * v242 (ads chat, 30 Nov 2026): "Real try-ons" - one reusable band copied from
+ * Smooche's review carousel (their "Women Who Finally Found Something That
+ * Works"), in our fonts and colours. It replaces v241's "Styled by UK
+ * creators" rows, and the product gallery is photos only again. Homepage:
+ * under the three bodysuits (show_on_homepage entries). Bodysuit pages: a
+ * full-width band straight after the product block - this product's videos
+ * first, then the other bodysuits'. Nowhere else; nothing with no entries.
+ *
+ * A slide is a video and a text card: side by side from 768px (190x338 9:16
+ * video, 380px card, both 338px tall, 8px apart, slides 12px apart), stacked
+ * on phones (slides 86% of the screen wide, the video 4:5 framed at 50% 30%).
+ * The card: the caption as a bold title, her quote, "Alisya B. ✓ UK creator",
+ * and a product box with SHOP NOW. Never "Verified buyer" (the creators were
+ * sent the bodysuit for free); no stars, review counts, @handle or logos.
+ *
+ * Videos: silent, muted, playsinline, loop, preload="none", the poster first,
+ * the 720p file; one plays while 60%+ of it is on screen and pauses otherwise
+ * - on phones only one at a time; with prefers-reduced-motion the poster shows
+ * with a play button. Tapping one opens the full-screen 9:16 viewer.
  */
 
 /* ------------------------------------------------------------------ */
-/* One video at a time                                                 */
+/* Which videos play                                                   */
 /* ------------------------------------------------------------------ */
 
 type Slot = {
@@ -34,8 +42,7 @@ type Slot = {
   userPaused: boolean;
   /** The browser refused to start it without a tap (iOS Low Power Mode). */
   blocked: boolean;
-  /** In the full-screen viewer: wins over the page's videos behind it (opening
-      the viewer can shift the page, which re-counts a card as just shown). */
+  /** In the full-screen viewer: while one is on screen, only it plays. */
   front: boolean;
   notify: () => void;
 };
@@ -44,27 +51,36 @@ const slots = new Map<HTMLVideoElement, Slot>();
 function reducedMotion(): boolean {
   return typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 }
+function phoneScreen(): boolean {
+  return typeof window !== "undefined" && !!window.matchMedia?.("(max-width: 767px)").matches;
+}
 
-function pick(): HTMLVideoElement | null {
+/** Desktop: every eligible video on screen. Phones, and the viewer: one -
+    the shopper's pick, else the one most recently brought on screen. */
+function choose(): Set<HTMLVideoElement> {
+  const autoplay = !reducedMotion();
+  const eligible = [...slots].filter(
+    ([, s]) => s.visibleSince !== null && !s.userPaused && (s.userPlay || (autoplay && !s.blocked)),
+  );
+  const front = eligible.filter(([, s]) => s.front);
+  const pool = front.length ? front : eligible;
+  if (!front.length && !phoneScreen()) return new Set(pool.map(([el]) => el));
   let best: HTMLVideoElement | null = null;
   let at = -Infinity;
-  const autoplay = !reducedMotion();
-  for (const [el, s] of slots) {
-    if (s.visibleSince === null || s.userPaused) continue;
-    if (!s.userPlay && (!autoplay || s.blocked)) continue;
-    const rank = (s.userPlay ? 2e15 : 0) + (s.front ? 1e15 : 0) + s.visibleSince;
+  for (const [el, s] of pool) {
+    const rank = (s.userPlay ? 1e15 : 0) + (s.visibleSince ?? 0);
     if (rank > at) {
       at = rank;
       best = el;
     }
   }
-  return best;
+  return new Set(best ? [best] : []);
 }
 
 function reconcile() {
-  const best = pick();
+  const playing = choose();
   for (const [el, s] of slots) {
-    if (el === best) {
+    if (playing.has(el)) {
       if (el.paused) {
         // Fetched only now (it is on screen): the src waits in data-src.
         const src = el.dataset.src;
@@ -83,6 +99,14 @@ function reconcile() {
   }
 }
 
+// Crossing the phone/desktop line changes how many may play.
+let watchingWidth = false;
+function watchWidth() {
+  if (watchingWidth || typeof window === "undefined" || !window.matchMedia) return;
+  watchingWidth = true;
+  window.matchMedia("(max-width: 767px)").addEventListener?.("change", reconcile);
+}
+
 /* ------------------------------------------------------------------ */
 /* The player                                                          */
 /* ------------------------------------------------------------------ */
@@ -92,16 +116,19 @@ function CreatorVideoPlayer({
   height,
   posterWidth,
   fit,
+  position,
   interactive = false,
   front = false,
   className = "",
 }: {
   video: CreatorVideo;
-  /** The rendition to play: 1080 for the gallery and the viewer, 720 for cards. */
+  /** The rendition to play: 720 for the band, 1080 for the viewer. */
   height: number;
   posterWidth: number;
   fit: "cover" | "contain";
-  /** Its own play/pause button (gallery, viewer); a card opens the viewer instead. */
+  /** object-position (the band frames her face and the bodysuit: 50% 30%). */
+  position?: string;
+  /** Its own play/pause button (the viewer); a band video opens the viewer instead. */
   interactive?: boolean;
   /** In the viewer (see Slot.front). */
   front?: boolean;
@@ -115,6 +142,7 @@ function CreatorVideoPlayer({
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
+    watchWidth();
     const slot: Slot = {
       visibleSince: null,
       userPlay: false,
@@ -147,7 +175,7 @@ function CreatorVideoPlayer({
       el.pause();
       reconcile();
     };
-  }, []);
+  }, [front]);
 
   const toggle = useCallback(() => {
     const el = ref.current;
@@ -175,7 +203,7 @@ function CreatorVideoPlayer({
   const showBigPlay = !playing && (needsTap || userPaused);
 
   return (
-    // Callers place it (absolute inset-0 in a fixed 9:16 or gallery box).
+    // Callers place it (absolute inset-0 in a fixed box).
     <div className={className || "relative h-full w-full"}>
       <video
         ref={ref}
@@ -190,35 +218,31 @@ function CreatorVideoPlayer({
         aria-label={video.alt}
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
+        style={position ? { objectPosition: position } : undefined}
         className={`pointer-events-none h-full w-full select-none ${fit === "cover" ? "object-cover" : "object-contain"}`}
       />
       {interactive ? (
-        <>
-          {showBigPlay && (
-            <button
-              type="button"
-              aria-label="Play video"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={toggle}
-              className="absolute inset-0 grid place-items-center"
-            >
-              <span className="grid h-14 w-14 place-items-center rounded-full bg-black/45 text-white backdrop-blur-sm">
-                <Play className="ml-0.5 h-6 w-6" strokeWidth={1.6} />
-              </span>
-            </button>
-          )}
-          {!showBigPlay && (
-            <button
-              type="button"
-              aria-label={playing ? "Pause video" : "Play video"}
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={toggle}
-              className="absolute bottom-3 left-3 grid h-9 w-9 place-items-center rounded-full bg-black/35 text-white backdrop-blur-sm"
-            >
-              {playing ? <Pause className="h-4 w-4" strokeWidth={1.6} /> : <Play className="ml-0.5 h-4 w-4" strokeWidth={1.6} />}
-            </button>
-          )}
-        </>
+        showBigPlay ? (
+          <button
+            type="button"
+            aria-label="Play video"
+            onClick={toggle}
+            className="absolute inset-0 grid place-items-center"
+          >
+            <span className="grid h-14 w-14 place-items-center rounded-full bg-black/45 text-white backdrop-blur-sm">
+              <Play className="ml-0.5 h-6 w-6" strokeWidth={1.6} />
+            </span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            aria-label={playing ? "Pause video" : "Play video"}
+            onClick={toggle}
+            className="absolute bottom-3 left-3 grid h-9 w-9 place-items-center rounded-full bg-black/35 text-white backdrop-blur-sm"
+          >
+            {playing ? <Pause className="h-4 w-4" strokeWidth={1.6} /> : <Play className="ml-0.5 h-4 w-4" strokeWidth={1.6} />}
+          </button>
+        )
       ) : (
         !playing &&
         needsTap && (
@@ -233,32 +257,21 @@ function CreatorVideoPlayer({
   );
 }
 
-/* ------------------------------------------------------------------ */
-/* Gallery slide (product page): the first item of every colour        */
-/* ------------------------------------------------------------------ */
-
-/** The gallery's lead slide: the 1080p clip over a soft fill of its own
-    poster, so a 9:16 clip sits in the gallery's frame without bars. */
-export function CreatorGallerySlide({ video, className }: { video: CreatorVideo; className: string }) {
+/** "Alisya B. ✓ UK creator" - the display name, a tick and the badge. */
+function NameLine({ video, light = false }: { video: CreatorVideo; light?: boolean }) {
+  if (!video.displayName && !video.badge) return null;
   return (
-    <div className={`relative overflow-hidden bg-[#1a1a1a] ${className}`} data-creator-gallery="">
-      <img
-        src={shopifyImg(video.poster.url, 720)}
-        alt=""
-        aria-hidden="true"
-        fetchPriority="high"
-        decoding="async"
-        className="pointer-events-none absolute inset-0 h-full w-full scale-110 select-none object-cover opacity-70 blur-2xl"
-      />
-      <CreatorVideoPlayer
-        video={video}
-        height={1080}
-        posterWidth={720}
-        fit="contain"
-        interactive
-        className="absolute inset-0"
-      />
-    </div>
+    <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+      {video.displayName && (
+        <span className={`text-[13px] font-medium ${light ? "text-white" : "text-[#0a0a0a]"}`}>{video.displayName}</span>
+      )}
+      {video.badge && (
+        <span className={`inline-flex items-center gap-1 text-[12px] ${light ? "text-white/80" : "text-[#888888]"}`}>
+          <Check aria-hidden="true" className="h-3 w-3" strokeWidth={2.4} />
+          {video.badge}
+        </span>
+      )}
+    </p>
   );
 }
 
@@ -270,15 +283,16 @@ function CreatorViewer({
   videos,
   index,
   onClose,
+  currentHandle,
   colourOptions,
   onShopColour,
 }: {
   videos: CreatorVideo[];
   index: number | null;
   onClose: () => void;
-  /** Product page: the colours this product comes in (a "Shop" button only for those). */
+  /** The product page this opens on (its own videos get "Shop <colour>"). */
+  currentHandle?: string;
   colourOptions?: string[];
-  /** Product page: selects the colour on the page. Homepage: absent - "Shop the bodysuit". */
   onShopColour?: (colour: string) => void;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
@@ -288,7 +302,7 @@ function CreatorViewer({
   useEffect(() => {
     if (index === null) return;
     setAt(index);
-    // After the dialog has laid out: straight to the card that was tapped.
+    // After the dialog has laid out: straight to the video that was tapped.
     const id = requestAnimationFrame(() => {
       const el = scroller.current;
       if (el) el.scrollTo({ left: index * el.clientWidth, behavior: "instant" as ScrollBehavior });
@@ -312,7 +326,7 @@ function CreatorViewer({
           className="fixed inset-0 z-[91] outline-none"
           onOpenAutoFocus={(e) => e.preventDefault()}
         >
-          <DialogPrimitive.Title className="sr-only">Styled by UK creators</DialogPrimitive.Title>
+          <DialogPrimitive.Title className="sr-only">Real try-ons</DialogPrimitive.Title>
           <div
             ref={scroller}
             className="no-scrollbar flex h-full w-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain"
@@ -323,11 +337,12 @@ function CreatorViewer({
             }}
           >
             {videos.map((v) => {
-              const colours = colourOptions ? v.colours.filter((c) => colourOptions.includes(c)) : [];
+              const here = !!onShopColour && v.product.handle === currentHandle;
+              const colours = here && colourOptions ? v.colours.filter((c) => colourOptions.includes(c)) : [];
               return (
                 <section
                   key={v.id}
-                  aria-label={`${v.creatorHandle}${v.caption ? `: ${v.caption}` : ""}`}
+                  aria-label={[v.displayName, v.caption].filter(Boolean).join(": ") || "Try-on video"}
                   className="flex h-full w-full shrink-0 snap-center flex-col items-center justify-center px-4 pb-6 pt-16"
                 >
                   <div className="relative aspect-[9/16] h-[min(76dvh,calc((100vw-32px)*16/9))] max-h-full overflow-hidden rounded-[16px] bg-[#1a1a1a]">
@@ -341,16 +356,18 @@ function CreatorViewer({
                       className="absolute inset-0"
                     />
                     <div className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/45 to-transparent" />
-                    <p className="pointer-events-none absolute left-3.5 top-3 text-[13px] font-medium text-white">{v.creatorHandle}</p>
+                    <div className="pointer-events-none absolute left-3.5 right-3.5 top-3">
+                      <NameLine video={v} light />
+                    </div>
                   </div>
                   {v.caption && <p className="mt-3 text-center text-[13px] text-white/90">{v.caption}</p>}
                   <div className="mt-3 flex flex-wrap justify-center gap-2">
-                    {onShopColour ? (
+                    {here && colours.length ? (
                       colours.map((c) => (
                         <button
                           key={c}
                           type="button"
-                          onClick={() => onShopColour(c)}
+                          onClick={() => onShopColour?.(c)}
                           className="h-11 rounded-control bg-white px-5 text-[11px] font-medium uppercase tracking-[0.16em] text-[#0a0a0a] transition-opacity hover:opacity-85"
                         >
                           Shop {c}
@@ -360,6 +377,7 @@ function CreatorViewer({
                       <Link
                         to="/product/$handle"
                         params={{ handle: v.product.handle }}
+                        search={v.colours[0] ? { colour: v.colours[0] } : {}}
                         onClick={onClose}
                         className="inline-flex h-11 items-center rounded-control bg-white px-5 text-[11px] font-medium uppercase tracking-[0.16em] text-[#0a0a0a] transition-opacity hover:opacity-85"
                       >
@@ -406,99 +424,184 @@ function CreatorViewer({
 }
 
 /* ------------------------------------------------------------------ */
-/* The row                                                             */
+/* The band                                                            */
 /* ------------------------------------------------------------------ */
 
-export const CREATOR_ROW_HEADING = "Styled by UK creators";
+export const CREATOR_BAND_PILL = "Real try-ons";
+export const CREATOR_BAND_HEADLINE = "Women who finally found a bodysuit that works.";
 
-/**
- * One card per video: 9:16, rounded, scrolling sideways with snap (3 to a row
- * on the product page's column, 4 on the homepage); the @handle bottom-left on
- * a soft gradient; the caption and "Wearing: Black, Brown" under it. A card
- * opens the viewer. Nothing when the list is empty.
- */
-export function CreatorRow({
+export function CreatorBand({
   videos,
   place,
+  currentHandle,
   colourOptions,
   onShopColour,
 }: {
   videos: CreatorVideo[];
   place: "page" | "home";
+  /** Product page: whose page this is - its videos' SHOP NOW picks the colour here. */
+  currentHandle?: string;
   colourOptions?: string[];
+  /** Product page: select this colour and scroll up to the colour picker. */
   onShopColour?: (colour: string) => void;
 }) {
   const [openAt, setOpenAt] = useState<number | null>(null);
-  if (!videos.length) return null;
-  const home = place === "home";
+  const scroller = useRef<HTMLUListElement>(null);
+  const [nav, setNav] = useState({ overflow: false, start: true, end: true });
 
-  const cards = (
-    <ul
-      className={`no-scrollbar relative flex snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain ${
-        home ? "-mx-5 scroll-px-5 px-5 pb-1 md:mx-0 md:justify-center md:gap-4 md:px-0" : "mt-3"
-      }`}
-    >
-      {videos.map((v, i) => (
-        <li
-          key={v.id}
-          className={`shrink-0 snap-start ${
-            home ? "w-[164px] md:w-[calc((100%-48px)/4)] md:max-w-[240px]" : "w-[156px] md:w-[calc((100%-24px)/3)]"
-          }`}
-        >
-          <button
-            type="button"
-            onClick={() => setOpenAt(i)}
-            aria-label={`Watch ${v.creatorHandle}${v.caption ? `: ${v.caption}` : ""}`}
-            className="block w-full text-left"
-          >
-            <div className="relative aspect-[9/16] w-full overflow-hidden rounded-[14px] bg-[#f2efea]">
-              <CreatorVideoPlayer video={v} height={720} posterWidth={480} fit="cover" className="absolute inset-0" />
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-black/55 to-transparent" />
-              <p className="pointer-events-none absolute bottom-2.5 left-3 right-3 truncate text-[12px] font-medium text-white">
-                {v.creatorHandle}
-              </p>
-            </div>
-            {v.caption && <p className="mt-2 text-[12px] leading-snug text-[#0a0a0a]">{v.caption}</p>}
-            {v.colours.length > 0 && (
-              <p className="mt-0.5 text-[11px] leading-snug text-[#555555]">Wearing: {v.colours.join(", ")}</p>
-            )}
-          </button>
-        </li>
-      ))}
-    </ul>
-  );
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const update = () =>
+      setNav({
+        overflow: el.scrollWidth > el.clientWidth + 2,
+        start: el.scrollLeft <= 2,
+        end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 2,
+      });
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(update) : undefined;
+    ro?.observe(el);
+    return () => {
+      el.removeEventListener("scroll", update);
+      ro?.disconnect();
+    };
+  }, [videos.length]);
+
+  if (!videos.length) return null;
+
+  const step = (dir: 1 | -1) => {
+    const el = scroller.current;
+    const slide = el?.querySelector("li");
+    if (!el) return;
+    const width = slide ? slide.getBoundingClientRect().width + 12 : el.clientWidth * 0.8;
+    el.scrollBy({ left: dir * width, behavior: "smooth" });
+  };
+  const container = place === "page" ? "mx-auto max-w-[1320px] px-5 md:px-10" : "container-px";
+  const headingId = `try-ons-${place}`;
+  const shopLink =
+    "shrink-0 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#0a0a0a] underline underline-offset-4 transition-opacity hover:opacity-60";
 
   return (
-    <>
-      {home ? (
-        <section aria-labelledby="creators-heading" className="bg-white">
-          <div className="container-px pb-12 pt-2 md:pb-16">
-            <h2 id="creators-heading" className="text-center font-serif text-[28px] font-light text-[#0a0a0a]">
-              {CREATOR_ROW_HEADING}
-            </h2>
-            <div className="mt-6">{cards}</div>
+    <section aria-labelledby={headingId} className="bg-zone py-6 md:py-8">
+      <div className={container}>
+        <span className="inline-flex items-center rounded-full bg-white px-3 py-1 text-[11px] font-medium uppercase tracking-[0.16em] text-[#0a0a0a]">
+          {CREATOR_BAND_PILL}
+        </span>
+        <h2
+          id={headingId}
+          className="mt-3 line-clamp-2 max-w-[880px] font-serif text-[27px] font-normal leading-[1.15] text-[#0a0a0a] md:text-[35px]"
+        >
+          {CREATOR_BAND_HEADLINE}
+        </h2>
+
+        <ul
+          ref={scroller}
+          className="no-scrollbar relative -mx-5 mt-6 flex snap-x snap-mandatory scroll-px-5 gap-3 overflow-x-auto overscroll-x-contain px-5 md:mx-0 md:scroll-px-0 md:px-0"
+        >
+          {videos.map((v, i) => {
+            const here = !!onShopColour && v.product.handle === currentHandle;
+            return (
+              <li key={v.id} className="flex w-[86vw] shrink-0 snap-start flex-col gap-2 md:w-auto md:flex-row">
+                <button
+                  type="button"
+                  onClick={() => setOpenAt(i)}
+                  aria-label={`Watch ${v.displayName || "her"} try it on${v.caption ? `: ${v.caption}` : ""}`}
+                  className="relative block aspect-[4/5] w-full shrink-0 overflow-hidden rounded-[12px] bg-[#e9e6e1] md:aspect-auto md:h-[338px] md:w-[190px]"
+                >
+                  <CreatorVideoPlayer
+                    video={v}
+                    height={720}
+                    posterWidth={480}
+                    fit="cover"
+                    position="50% 30%"
+                    className="absolute inset-0"
+                  />
+                </button>
+                <div className="flex flex-col rounded-[12px] bg-white px-5 py-6 md:h-[338px] md:w-[380px]">
+                  {v.caption && (
+                    <p className="line-clamp-2 text-[17px] font-semibold leading-snug text-[#0a0a0a]">{v.caption}</p>
+                  )}
+                  {v.quote && <p className="mt-2 line-clamp-4 text-[15px] leading-relaxed text-[#555555]">{v.quote}</p>}
+                  <div className="mt-3">
+                    <NameLine video={v} />
+                  </div>
+                  <div className="mt-4 flex items-center gap-3 rounded-[8px] bg-[#f5f4f2] p-2.5 md:mt-auto">
+                    {v.product.image && (
+                      <img
+                        src={shopifyImg(v.product.image.url, 120)}
+                        alt=""
+                        loading="lazy"
+                        decoding="async"
+                        className="h-10 w-10 shrink-0 rounded-[6px] bg-white object-cover"
+                      />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[12px] text-[#0a0a0a]">{v.product.title}</p>
+                      {v.colours.length > 0 && (
+                        <p className="truncate text-[11px] text-[#555555]">Wearing: {v.colours.join(", ")}</p>
+                      )}
+                    </div>
+                    {here ? (
+                      <button type="button" onClick={() => onShopColour?.(v.colours[0] ?? "")} className={shopLink}>
+                        Shop now
+                      </button>
+                    ) : (
+                      <Link
+                        to="/product/$handle"
+                        params={{ handle: v.product.handle }}
+                        search={v.colours[0] ? { colour: v.colours[0] } : {}}
+                        className={shopLink}
+                      >
+                        Shop now
+                      </Link>
+                    )}
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+
+        {/* Desktop only, and only when the slides don't all fit. */}
+        {nav.overflow && (
+          <div className="mt-4 hidden gap-2 md:flex">
+            <button
+              type="button"
+              aria-label="Previous try-on"
+              onClick={() => step(-1)}
+              disabled={nav.start}
+              className="grid h-8 w-8 place-items-center rounded-full border border-[#0a0a0a] bg-white text-[#0a0a0a] transition-opacity disabled:cursor-default disabled:border-[#c4c4c4] disabled:text-[#c4c4c4]"
+            >
+              <ChevronLeft className="h-4 w-4" strokeWidth={1.6} />
+            </button>
+            <button
+              type="button"
+              aria-label="Next try-on"
+              onClick={() => step(1)}
+              disabled={nav.end}
+              className="grid h-8 w-8 place-items-center rounded-full border border-[#0a0a0a] bg-white text-[#0a0a0a] transition-opacity disabled:cursor-default disabled:border-[#c4c4c4] disabled:text-[#c4c4c4]"
+            >
+              <ChevronRight className="h-4 w-4" strokeWidth={1.6} />
+            </button>
           </div>
-        </section>
-      ) : (
-        <section aria-label={CREATOR_ROW_HEADING}>
-          <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-[#0a0a0a]">{CREATOR_ROW_HEADING}</p>
-          {cards}
-        </section>
-      )}
+        )}
+      </div>
       <CreatorViewer
         videos={videos}
         index={openAt}
         onClose={() => setOpenAt(null)}
+        currentHandle={currentHandle}
         colourOptions={colourOptions}
         onShopColour={
           onShopColour
             ? (c) => {
-                onShopColour(c);
                 setOpenAt(null);
+                onShopColour(c);
               }
             : undefined
         }
       />
-    </>
+    </section>
   );
 }

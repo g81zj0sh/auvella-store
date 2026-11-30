@@ -615,17 +615,21 @@ export function Header({ transparent = false }: { transparent?: boolean }) {
             }`}
             aria-label="Auvella"
           >
+            {/* v242 (ads chat, 30 Nov 2026): under 410px the 140px wordmark ran
+                into the search icon (6px over at 375px). There it's about
+                120px (narrower on the smallest phones, never closer than 8px)
+                and the icons sit 12px apart instead of 16. */}
             <img
               src={auvellaWordmark.url}
               alt="Auvella"
-              className={`h-[34px] w-auto ${light ? "" : "invert"}`}
+              className={`h-auto w-[min(120px,calc(100vw_-_248px))] min-[410px]:h-[34px] min-[410px]:w-auto ${light ? "" : "invert"}`}
             />
           </Link>
 
 
           {/* Right cluster */}
           <div
-            className={`ml-auto flex items-center gap-4 md:gap-5 ${
+            className={`ml-auto flex items-center gap-3 min-[410px]:gap-4 md:gap-5 ${
               light ? "text-white" : "text-[#0a0a0a]"
             }`}
           >
