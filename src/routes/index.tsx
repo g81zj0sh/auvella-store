@@ -14,6 +14,8 @@ import { smoothScrollToId } from "@/lib/smoothScroll";
 import { useQuery } from "@tanstack/react-query";
 import { fetchProductsByHandles, type ShopifyProduct } from "@/lib/shopify";
 import { ProductCard } from "@/components/site/ProductCard";
+import { getCreatorVideos, useCreatorVideos, type CreatorVideo } from "@/lib/creatorVideos";
+import { CreatorRow } from "@/components/site/CreatorVideos";
 
 import { mediaUrl } from "@/lib/videoRange";
 /* Videos load from /media/ so they're answered in byte ranges (v198). */
@@ -115,11 +117,17 @@ export const Route = createFileRoute("/")({
   // Server-rendered so the row is in the first paint and nothing below it
   // shifts - but never at the hero's expense: if Shopify fails or is slow the
   // page renders without it and the client fetches it instead.
-  loader: ({ context }): Promise<ShopifyProduct[]> =>
-    Promise.race([
-      context.queryClient.ensureQueryData(essentialsQuery).catch(() => []),
-      new Promise<ShopifyProduct[]>((resolve) => setTimeout(() => resolve([]), 2500)),
-    ]),
+  // v241: the creator videos too (lib/creatorVideos: a 10-minute copy, 1.5 s at most).
+  loader: async ({ context }): Promise<{ essentials: ShopifyProduct[]; creators: CreatorVideo[] }> => {
+    const [essentials, creators] = await Promise.all([
+      Promise.race([
+        context.queryClient.ensureQueryData(essentialsQuery).catch(() => []),
+        new Promise<ShopifyProduct[]>((resolve) => setTimeout(() => resolve([]), 2500)),
+      ]),
+      getCreatorVideos(),
+    ]);
+    return { essentials, creators };
+  },
   component: Index,
 });
 
@@ -162,7 +170,7 @@ function EssentialsSection() {
   // Seeded from the loader; a live query so a Ship-to switch refetches it in
   // the shopper's currency like every other price on the site (root route).
   // An empty loader result (Shopify down/slow) seeds nothing, so it retries.
-  const initial = Route.useLoaderData();
+  const initial = Route.useLoaderData().essentials;
   const { data = [] } = useQuery({
     ...essentialsQuery,
     initialData: initial.length ? initial : undefined,
@@ -206,6 +214,13 @@ function EssentialsSection() {
       </div>
     </section>
   );
+}
+
+/* v241: the homepage's "Styled by UK creators" row (show_on_homepage). */
+function HomeCreators() {
+  const all = useCreatorVideos(Route.useLoaderData().creators);
+  const videos = all.filter((v) => v.showOnHomepage);
+  return <CreatorRow videos={videos} place="home" />;
 }
 
 /* ------------------------------------------------------------------ */
@@ -849,6 +864,10 @@ function Index() {
       </section>
 
       <EssentialsSection />
+
+      {/* v241: "Styled by UK creators" - every creator video marked for the
+          homepage; the viewer's button goes to the product she wears. */}
+      <HomeCreators />
 
       {/* SECTION 2 — TWO-PANEL EDITORIAL SPLIT */}
       <section id="bestsellers" className="grid grid-cols-1 md:grid-cols-2 scroll-mt-24">
