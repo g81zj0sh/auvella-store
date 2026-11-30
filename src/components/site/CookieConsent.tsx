@@ -113,9 +113,24 @@ export function CookieConsent() {
     >
       <div className="border-t border-[#e6e4e0] bg-[#faf9f7]">
         {/* v218: tighter on phones (same words, same two equal buttons), so
-            less of the page sits under it. */}
-        <div className="mx-auto flex max-w-[1100px] flex-col gap-3.5 px-5 py-4 md:flex-row md:items-center md:justify-between md:gap-10 md:px-10 md:py-7">
-          <div className="max-w-[640px]">
+            less of the page sits under it.
+            v241 (ads chat, 29 Nov 2026): under 768px a slim bar - one short
+            line with the privacy link, then the two buttons, identical in
+            size, colour and weight - about 90px tall instead of a third of
+            the first screen. Same choices, storage and behaviour; desktop as
+            it was. */}
+        <div className="mx-auto flex max-w-[1100px] flex-col gap-2 px-4 py-2.5 md:flex-row md:items-center md:justify-between md:gap-10 md:px-10 md:py-7">
+          <p className="text-[12px] leading-[1.45] text-[#555555] md:hidden">
+            May we use cookies for ads and emails?{" "}
+            <Link
+              to="/pages/$slug"
+              params={{ slug: "privacy" }}
+              className="whitespace-nowrap border-b border-[#8a8a8a] text-[#0a0a0a]"
+            >
+              Privacy policy
+            </Link>
+          </p>
+          <div className="hidden max-w-[640px] md:block">
             <p className="font-serif text-[16px] font-light leading-snug text-[#0a0a0a] md:text-[18px]">
               A note about cookies
             </p>
@@ -134,19 +149,21 @@ export function CookieConsent() {
             </p>
           </div>
 
-          {/* Equal weight, side by side — declining is not the harder path. */}
+          {/* Equal weight, side by side — declining is not the harder path.
+              v241: on phones the two are identical (same outline, colour and
+              weight); desktop keeps its look. */}
           <div className="flex flex-shrink-0 gap-3">
             <button
               type="button"
               onClick={() => choose("declined")}
-              className="h-11 flex-1 rounded-control border border-[#0a0a0a] px-7 text-[11px] font-medium uppercase tracking-[0.18em] text-[#0a0a0a] transition-colors hover:bg-[#0a0a0a] hover:text-[#faf9f7] md:flex-none"
+              className="h-10 flex-1 rounded-control border border-[#0a0a0a] px-7 text-[11px] font-medium uppercase tracking-[0.18em] text-[#0a0a0a] transition-colors hover:bg-[#0a0a0a] hover:text-[#faf9f7] md:h-11 md:flex-none"
             >
               Decline
             </button>
             <button
               type="button"
               onClick={() => choose("accepted")}
-              className="h-11 flex-1 rounded-control border border-[#0a0a0a] bg-[#0a0a0a] px-7 text-[11px] font-medium uppercase tracking-[0.18em] text-[#faf9f7] transition-colors hover:bg-[#555555] hover:border-[#555555] md:flex-none"
+              className="h-10 flex-1 rounded-control border border-[#0a0a0a] bg-transparent px-7 text-[11px] font-medium uppercase tracking-[0.18em] text-[#0a0a0a] transition-colors hover:bg-[#0a0a0a] hover:text-[#faf9f7] md:h-11 md:flex-none md:bg-[#0a0a0a] md:text-[#faf9f7] md:hover:border-[#555555] md:hover:bg-[#555555]"
             >
               Accept
             </button>

@@ -17,6 +17,7 @@ import {
   setShopifyDiscountCodes,
   updateShopifyCartCountry,
   fetchCartTotals,
+  applyCreatorRefToCart,
   type CartTotals,
   type CartLineAttributes,
 } from "@/lib/shopify";
@@ -373,6 +374,10 @@ export const useCartStore = create<CartStore>()(
           set({ isLoading: false });
         }
 
+        // v241: this visit's creator referral on the cart (lib/creatorRef);
+        // a no-op once it's there, or without one.
+        if (added) void applyCreatorRefToCart(get().cartId);
+
         if (added) {
           const unitPrice = Number(item.price.amount) || 0;
           const contentId = metaContentId(item.variantId);
@@ -421,6 +426,7 @@ export const useCartStore = create<CartStore>()(
             set({
               items: current.map((i) => (i.variantId === variantId ? { ...i, quantity } : i)),
             });
+            void applyCreatorRefToCart(cartId); // v241
           } else if (result.cartNotFound) {
             clearCart();
           }
@@ -440,7 +446,10 @@ export const useCartStore = create<CartStore>()(
             const current = get().items;
             const next = current.filter((i) => i.variantId !== variantId);
             if (next.length === 0) clearCart();
-            else set({ items: next });
+            else {
+              set({ items: next });
+              void applyCreatorRefToCart(cartId); // v241
+            }
           } else if (result.cartNotFound) {
             clearCart();
           }
@@ -614,7 +623,8 @@ export const useCartStore = create<CartStore>()(
 
         if (cartId) {
           try {
-            const [fresh] = await Promise.all([linkFor(cartId), delivery]);
+            // v241: this visit's creator referral on the cart before checkout opens.
+            const [fresh] = await Promise.all([linkFor(cartId), delivery, applyCreatorRefToCart(cartId)]);
             if (fresh) return fresh;
           } catch (e) {
             // Network failure is not proof the cart is dead — fall back to the

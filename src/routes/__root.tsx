@@ -29,6 +29,8 @@ import { useCartStore } from "@/stores/cartStore";
 import { installImageProtection } from "@/lib/imageProtection";
 import { SALE_PHASE_ATTRIBUTE, useSalePhase } from "@/lib/blackFriday";
 import { UK_DAY_ATTRIBUTE, useUkDay } from "@/lib/ukDay";
+import { captureCreatorRef, onCreatorRef } from "@/lib/creatorRef";
+import { applyCreatorRefToCart } from "@/lib/shopify";
 // Side-effect import: captures the session's entry path before any route renders.
 import "@/lib/landing";
 
@@ -205,6 +207,28 @@ function RootComponent() {
   }, []);
   // v192: no right-click / long-press "Save image" or dragging on photos and videos.
   useEffect(() => installImageProtection(), []);
+  /* v241: a creator's referral link (?ref=, lib/creatorRef) - read during the
+     first browser render, before anything can tidy the URL, and after every
+     page change; kept in memory only. A bag that already has a Shopify cart
+     gets the attribute straight away; a new cart gets it when it's made. */
+  useState(() => {
+    if (typeof window !== "undefined") captureCreatorRef(window.location.search);
+    return null;
+  });
+  useEffect(() => {
+    const apply = () => void applyCreatorRefToCart(useCartStore.getState().cartId);
+    const offRef = onCreatorRef(apply);
+    const offCart = useCartStore.subscribe((state, prev) => {
+      if (state.cartId !== prev.cartId) apply();
+    });
+    const offNav = router.subscribe("onResolved", () => captureCreatorRef(window.location.search));
+    apply();
+    return () => {
+      offRef();
+      offCart();
+      offNav();
+    };
+  }, [router]);
   useEffect(() => {
     // The Meta pixel is non-essential tracking, so it may not load until the
     // visitor has agreed — nothing fires on an unanswered or declined banner.
