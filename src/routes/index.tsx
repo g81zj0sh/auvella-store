@@ -15,7 +15,7 @@ import { useQuery } from "@tanstack/react-query";
 import { fetchProductsByHandles, type ShopifyProduct } from "@/lib/shopify";
 import { ProductCard } from "@/components/site/ProductCard";
 import { getCreatorVideos, useCreatorVideos, type CreatorVideo } from "@/lib/creatorVideos";
-import { CreatorRow } from "@/components/site/CreatorVideos";
+import { CreatorBand } from "@/components/site/CreatorVideos";
 
 import { mediaUrl } from "@/lib/videoRange";
 /* Videos load from /media/ so they're answered in byte ranges (v198). */
@@ -216,11 +216,12 @@ function EssentialsSection() {
   );
 }
 
-/* v241: the homepage's "Styled by UK creators" row (show_on_homepage). */
+/* v242: the homepage's "Real try-ons" band (show_on_homepage entries), in
+   v241's spot under the three bodysuits. */
 function HomeCreators() {
   const all = useCreatorVideos(Route.useLoaderData().creators);
   const videos = all.filter((v) => v.showOnHomepage);
-  return <CreatorRow videos={videos} place="home" />;
+  return <CreatorBand videos={videos} place="home" />;
 }
 
 /* ------------------------------------------------------------------ */
@@ -865,8 +866,8 @@ function Index() {
 
       <EssentialsSection />
 
-      {/* v241: "Styled by UK creators" - every creator video marked for the
-          homepage; the viewer's button goes to the product she wears. */}
+      {/* v242: "Real try-ons" - every creator video marked for the homepage
+          (v241's "Styled by UK creators" row, restyled after Smooche). */}
       <HomeCreators />
 
       {/* SECTION 2 — TWO-PANEL EDITORIAL SPLIT */}
