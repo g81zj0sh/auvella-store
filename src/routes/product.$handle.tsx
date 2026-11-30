@@ -26,7 +26,7 @@ import { RatingBadge } from "@/components/site/RatingBadge";
 import { HYGIENE_DETAIL, HYGIENE_RETURNS_LINE, HYGIENE_TITLE, isFinalSale, isHygieneItem } from "@/lib/returnsPolicy";
 import { LIVE_PRICE_LABEL, TODAY_PRICE_LABEL, useOneItemPrice } from "@/lib/livePrice";
 import { getCreatorVideos, useCreatorVideos } from "@/lib/creatorVideos";
-import { CreatorGallerySlide, CreatorRow } from "@/components/site/CreatorVideos";
+import { CreatorBand } from "@/components/site/CreatorVideos";
 import { ProductStory } from "@/components/site/ProductStory";
 import { descriptionParts, fitNote, fabricLine } from "@/lib/productStory";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, useCallback } from "react";
@@ -321,14 +321,19 @@ function ProductPage() {
   const reviewAvg = judgeme?.average ?? 0;
   const reviewCount = judgeme?.count ?? 0;
 
-  /* v241: this product's creator videos (lib/creatorVideos), lowest
-     sort_order first. The first leads the gallery; all get a card under Add
-     to Bag. Products without any are unchanged. */
+  /* v242 (ads chat, 30 Nov 2026): the "Real try-ons" band on bodysuit pages
+     (components/site/CreatorVideos) - this product's creator videos first,
+     then the other bodysuits', each lowest sort_order first. None on any
+     other product page. */
   const allCreators = useCreatorVideos(loaded.creatorVideos);
-  const pageCreators = useMemo(() => allCreators.filter((v) => v.product.handle === handle), [allCreators, handle]);
-  const leadVideo = pageCreators[0] ?? null;
-  /** Gallery slots before the photos: 1 with a creator video, else 0. */
-  const lead = leadVideo ? 1 : 0;
+  const bandVideos = useMemo(() => {
+    if (!isBodysuit(handle)) return [];
+    const bodysuits = allCreators.filter((v) => isBodysuit(v.product.handle));
+    return [
+      ...bodysuits.filter((v) => v.product.handle === handle),
+      ...bodysuits.filter((v) => v.product.handle !== handle),
+    ];
+  }, [allCreators, handle]);
 
   const [sizeGuideOpen, setSizeGuideOpen] = useState(false);
   const [imageIdx, setImageIdx] = useState(0);
@@ -644,24 +649,12 @@ function ProductPage() {
   const squareGallery =
     activeImages.length > 0 && activeImages.every((im) => squarePaths.has(urlPath(im.node.url)));
 
-  /* Colour change: to that colour's first photo, everywhere. v241: past the
-     creator video when there is one - it stays the gallery's first item (and
-     the page opens on it), but picking a colour still jumps to the colour's
-     photos, as before. Another product starts at its first item. */
+  // Colour change: reset to that colour's first image, everywhere.
   const mobileGalRef = useRef<HTMLDivElement>(null);
-  const shownGallery = useRef({ handle, colour: galleryColour });
   useEffect(() => {
-    const prev = shownGallery.current;
-    shownGallery.current = { handle, colour: galleryColour };
-    if (prev.handle !== handle) {
-      setImageIdx(0);
-      mobileGalRef.current?.scrollTo({ left: 0 });
-      return;
-    }
-    if (prev.colour === galleryColour) return;
-    setImageIdx(lead);
-    mobileGalRef.current?.scrollTo({ left: lead * (mobileGalRef.current?.clientWidth ?? 0) });
-  }, [galleryColour, handle, lead]);
+    setImageIdx(0);
+    mobileGalRef.current?.scrollTo({ left: 0 });
+  }, [galleryColour]);
 
   /* Non-colour options (the Body Adhesive's Type, say) never changed the
      photo, so every variant looked like the first one. When the chosen
@@ -678,11 +671,10 @@ function ProductPage() {
     const key = (u: string) => u.split("?")[0];
     const idx = activeImages.findIndex((i) => key(i.node.url) === key(variantImageUrl));
     if (idx >= 0) {
-      // v241: after the creator video, when there is one.
-      setImageIdx(idx + lead);
-      mobileGalRef.current?.scrollTo({ left: (idx + lead) * (mobileGalRef.current?.clientWidth ?? 0) });
+      setImageIdx(idx);
+      mobileGalRef.current?.scrollTo({ left: idx * (mobileGalRef.current?.clientWidth ?? 0) });
     }
-  }, [variantImageUrl, activeImages, hasOtherOption, lead]);
+  }, [variantImageUrl, activeImages, hasOtherOption]);
 
   // Desktop drag state
   const [dragX, setDragX] = useState(0);
@@ -751,21 +743,18 @@ function ProductPage() {
    * early. `activeImages` and `imageIdx` both resolve above, so these are safe
    * here and simply compute over an empty gallery while the product loads.
    */
-  /* v200: a gallery video is one more slide, after the colour's photos.
-     v241: a creator video, when there is one, comes before them (`lead`). */
-  const videoIdx = galleryVideo ? lead + activeImages.length : -1;
-  const galleryLen = lead + activeImages.length + (galleryVideo ? 1 : 0);
+  /* v200: a gallery video is one more slide, after the colour's photos. */
+  const videoIdx = galleryVideo ? activeImages.length : -1;
+  const galleryLen = activeImages.length + (galleryVideo ? 1 : 0);
   const safeIdx = Math.min(imageIdx, Math.max(galleryLen - 1, 0));
   const prevImg = () => setImageIdx((i) => (Math.min(i, galleryLen - 1) - 1 + galleryLen) % galleryLen);
   const nextImg = () => setImageIdx((i) => (Math.min(i, galleryLen - 1) + 1) % galleryLen);
   const onVideo = safeIdx === videoIdx;
-  const onCreator = lead === 1 && safeIdx === 0;
-  /** The photo on show; on a video slide, the colour's first photo (the
+  /** The photo on show; on the video slide, the colour's first photo (the
       visual-search sheet's thumbnail uses it). */
-  const mainImg = (onVideo || onCreator ? activeImages[0] : activeImages[safeIdx - lead])?.node;
-  /** What the frame's backdrop is keyed on: the photo, or the video (the
-      creator slide paints its own). */
-  const frameUrl = onCreator ? undefined : onVideo ? galleryVideo?.src : mainImg?.url;
+  const mainImg = (onVideo ? activeImages[0] : activeImages[safeIdx])?.node;
+  /** What the frame's backdrop is keyed on: the photo, or the video. */
+  const frameUrl = onVideo ? galleryVideo?.src : mainImg?.url;
 
   /* Paint the gallery frame with the active shot's own backdrop, so the photo
      reads edge-to-edge instead of floating on the site's cream. Model shots and
@@ -805,10 +794,10 @@ function ProductPage() {
     if (galleryLen < 2) return;
     [safeIdx + 1, safeIdx - 1].forEach((i) => {
       const j = (i + galleryLen) % galleryLen;
-      const url = j === videoIdx || j < lead ? undefined : activeImages[j - lead]?.node.url;
+      const url = j === videoIdx ? undefined : activeImages[j]?.node.url;
       if (url && !cachedBackdrop(url)) void sampleBackdrop(url);
     });
-  }, [safeIdx, galleryLen, activeImages, videoIdx, lead]);
+  }, [safeIdx, galleryLen, activeImages, videoIdx]);
 
   /* The tap itself starts the clip: iOS in Low Power Mode only plays video
      from a user gesture, and the effect that follows the state change runs
@@ -1346,8 +1335,6 @@ function ProductPage() {
               onPointerUp={onPointerUp}
               onPointerCancel={onPointerUp}
             >
-              {/* v241: the first creator video leads (components/site/CreatorVideos). */}
-              {leadVideo && <CreatorGallerySlide video={leadVideo} className="h-full w-full shrink-0" />}
               {activeImages.map((im, i) => (
                 <img
                   key={im.node.url + i}
@@ -1464,13 +1451,6 @@ function ProductPage() {
               if (idx !== imageIdx) setImageIdx(idx);
             }}
           >
-            {/* v241: the first creator video leads (components/site/CreatorVideos). */}
-            {leadVideo && (
-              <CreatorGallerySlide
-                video={leadVideo}
-                className={`${squareGallery ? "aspect-square" : "aspect-[3/4]"} w-full shrink-0 snap-center`}
-              />
-            )}
             {activeImages.map((im, i) => (
               <MobileSlide
                 key={im.node.url + i}
@@ -1623,7 +1603,8 @@ function ProductPage() {
 
             {/* Colour (a mixed bundle picks colours pair by pair instead) */}
             {colorOption && !mixing && (
-              <div className="mt-8">
+              // v242: the try-ons band's SHOP NOW scrolls back up to here.
+              <div id="colour-picker" className="mt-8 scroll-mt-28">
                 <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-[#0a0a0a]">
                   Colour
                   <span className="ml-2 normal-case tracking-normal text-[#888888]">
@@ -1977,22 +1958,6 @@ function ProductPage() {
             )}
             </div>
 
-            {/* v241: "Styled by UK creators" - this product's creator videos,
-                directly under Add to Bag (components/site/CreatorVideos). A
-                card opens the viewer; its "Shop <colour>" picks that colour here. */}
-            {pageCreators.length > 0 && (
-              <div className="mt-6 max-lg:order-1">
-                <CreatorRow
-                  videos={pageCreators}
-                  place="page"
-                  colourOptions={colorOption?.values}
-                  onShopColour={(c) => {
-                    if (colorOption) setOpt(colorOption.name, c);
-                  }}
-                />
-              </div>
-            )}
-
             {/* v238: "Complete the look" - the two add-ons, on every bodysuit
                 page, under Add to Bag (components/site/AddOns). */}
             {isBodysuit(node.handle) && (
@@ -2135,6 +2100,28 @@ function ProductPage() {
           </div>
         </section>
       </main>
+
+      {/* ============ REAL TRY-ONS (v242) ============
+          Creator videos in a full-width band straight after the product
+          block, bodysuit pages only (components/site/CreatorVideos). This
+          product's SHOP NOW picks her first colour and scrolls up to the
+          colour picker; another bodysuit's goes to its page. */}
+      {bandVideos.length > 0 && (
+        <CreatorBand
+          videos={bandVideos}
+          place="page"
+          currentHandle={node.handle}
+          colourOptions={colorOption?.values}
+          onShopColour={(c) => {
+            if (colorOption?.values.includes(c)) setOpt(colorOption.name, c);
+            // A beat later, so a closing viewer has given the page its scroll back.
+            setTimeout(
+              () => document.getElementById("colour-picker")?.scrollIntoView({ behavior: "smooth", block: "center" }),
+              60,
+            );
+          }}
+        />
+      )}
 
       {/* ============ PRODUCT STORY (Smooche-style long form) ============ */}
       <ProductStory

@@ -19,6 +19,13 @@ import { storefrontApiRequest } from "@/lib/shopify";
  * the 1080p MP4 (or the nearest above), cards the 720p, falling back to the
  * largest; no stars, "verified", review counts, "gifted" or logos - just the
  * @handle.
+ *
+ * v242 (ads chat, 30 Nov 2026): the "Real try-ons" band. New fields:
+ * display_name ("Alisya B."), quote (her own words), badge ("UK creator"),
+ * and the product's featured image for the card's product box. The caption is
+ * now the card's bold title. creator_handle and creator_name stay in the data
+ * but aren't shown anywhere. Never "Verified buyer": these creators were sent
+ * the bodysuit for free.
  */
 
 export type CreatorVideoSource = { url: string; width: number; height: number };
@@ -26,13 +33,20 @@ export type CreatorVideoSource = { url: string; width: number; height: number };
 export type CreatorVideo = {
   /** The metaobject's handle (stable key). */
   id: string;
+  /** Kept in the data, never shown (v242). */
   creatorHandle: string;
+  /** Kept in the data, never shown (v242). */
   creatorName: string;
+  /** The card's bold title. */
   caption: string;
+  /** v242: the name shown, e.g. "Alisya B."; her own words; the label after the name. */
+  displayName: string;
+  quote: string;
+  badge: string;
   colours: string[];
   sortOrder: number;
   showOnHomepage: boolean;
-  product: { handle: string; title: string };
+  product: { handle: string; title: string; image: { url: string; alt: string } | null };
   poster: { url: string; alt: string; width: number; height: number };
   /** The video's alt text, for aria-label. */
   alt: string;
@@ -48,10 +62,13 @@ const QUERY = `
         creator_handle: field(key: "creator_handle") { value }
         creator_name: field(key: "creator_name") { value }
         caption: field(key: "caption") { value }
+        display_name: field(key: "display_name") { value }
+        quote: field(key: "quote") { value }
+        badge: field(key: "badge") { value }
         colours: field(key: "colours") { value }
         sort_order: field(key: "sort_order") { value }
         show_on_homepage: field(key: "show_on_homepage") { value }
-        product: field(key: "product") { reference { ... on Product { handle title } } }
+        product: field(key: "product") { reference { ... on Product { handle title featuredImage { url altText } } } }
         poster: field(key: "poster") { reference { ... on MediaImage { image { url altText width height } } } }
         video: field(key: "video") { reference { ... on Video { alt sources { url mimeType width height } } } }
       }
@@ -73,10 +90,13 @@ type RawNode = {
   creator_handle?: Field;
   creator_name?: Field;
   caption?: Field;
+  display_name?: Field;
+  quote?: Field;
+  badge?: Field;
   colours?: Field;
   sort_order?: Field;
   show_on_homepage?: Field;
-  product?: { reference?: { handle?: string; title?: string } | null } | null;
+  product?: { reference?: { handle?: string; title?: string; featuredImage?: { url?: string; altText?: string | null } | null } | null } | null;
   poster?: { reference?: { image?: { url?: string; altText?: string | null; width?: number; height?: number } | null } | null } | null;
   video?: { reference?: { alt?: string | null; sources?: Array<{ url: string; mimeType?: string; width?: number; height?: number }> } | null } | null;
 };
@@ -101,22 +121,32 @@ export function normalizeCreatorVideo(n: RawNode): CreatorVideo | null {
   if (!product?.handle || !image?.url || !sources.length) return null;
   const handle = (n.creator_handle?.value ?? "").trim();
   const sort = parseInt(n.sort_order?.value ?? "", 10);
+  const creatorName = (n.creator_name?.value ?? "").trim();
+  const featured = product.featuredImage;
   return {
     id: n.handle,
     creatorHandle: handle && !handle.startsWith("@") ? `@${handle}` : handle,
-    creatorName: (n.creator_name?.value ?? "").trim(),
+    creatorName,
     caption: (n.caption?.value ?? "").trim(),
+    // An entry without a display name shows the first name - never the @handle.
+    displayName: (n.display_name?.value ?? "").trim() || creatorName,
+    quote: (n.quote?.value ?? "").trim(),
+    badge: (n.badge?.value ?? "").trim(),
     colours: parseColours(n.colours?.value),
     sortOrder: Number.isFinite(sort) ? sort : 1000,
     showOnHomepage: (n.show_on_homepage?.value ?? "").trim() === "true",
-    product: { handle: product.handle, title: product.title ?? "" },
+    product: {
+      handle: product.handle,
+      title: product.title ?? "",
+      image: featured?.url ? { url: featured.url, alt: featured.altText?.trim() || product.title || "" } : null,
+    },
     poster: {
       url: image.url,
       alt: image.altText?.trim() || `${handle} wearing the ${product.title ?? "bodysuit"}`,
       width: image.width ?? 720,
       height: image.height ?? 1280,
     },
-    alt: n.video?.reference?.alt?.trim() || `Video: ${handle} wearing the ${product.title ?? "bodysuit"}`,
+    alt: n.video?.reference?.alt?.trim() || `Video: ${(n.display_name?.value ?? "").trim() || creatorName || "a UK creator"} wearing the ${product.title ?? "bodysuit"}`,
     sources,
   };
 }
