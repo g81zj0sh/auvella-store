@@ -21,11 +21,14 @@ import { storefrontApiRequest } from "@/lib/shopify";
  * @handle.
  *
  * v242 (ads chat, 30 Nov 2026): the "Real try-ons" band. New fields:
- * display_name ("Alisya B."), quote (her own words), badge ("UK creator"),
- * and the product's featured image for the card's product box. The caption is
- * now the card's bold title. creator_handle and creator_name stay in the data
- * but aren't shown anywhere. Never "Verified buyer": these creators were sent
- * the bodysuit for free.
+ * display_name ("Alisya B."), quote (her own words), badge, and the product's
+ * featured image for the card's product box. The caption is now the card's
+ * bold title. creator_handle and creator_name stay in the data but aren't
+ * shown anywhere.
+ *
+ * v243: the badge field now allows only "Verified creator" or "Verified buyer"
+ * (set in Shopify); the card shows whichever the entry has, after a blue
+ * verified seal - the site never writes the text itself.
  */
 
 export type CreatorVideoSource = { url: string; width: number; height: number };
@@ -200,13 +203,16 @@ export async function getCreatorVideos(timeoutMs = 1500): Promise<CreatorVideo[]
   }
 }
 
-/** The live list in a component, seeded by the loader's copy. */
+/** The live list in a component, seeded by the loader's copy. An empty copy
+    (the loader gave up after 1.5 s, or there are no entries) isn't kept as the
+    answer: the browser asks Shopify itself, so a slow reply can't hide the
+    band for the next 10 minutes (v243). */
 export function useCreatorVideos(initial?: CreatorVideo[] | null) {
   const { data } = useQuery({
     queryKey: ["creator-videos"],
     queryFn: fetchCreatorVideos,
     staleTime: TTL_MS,
-    initialData: initial ?? undefined,
+    initialData: initial?.length ? initial : undefined,
   });
   return data ?? [];
 }
