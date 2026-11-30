@@ -54,7 +54,17 @@ import {
 import { useCartStore } from "@/stores/cartStore";
 import { ensurePerks } from "@/components/site/PerkSync";
 import { PerkUnlocks } from "@/components/site/PerkUnlocks";
-import { PERK_UNLOCK, perkPlan } from "@/lib/perks";
+import { PERK_UNLOCK, perkKindOf, perkPlan } from "@/lib/perks";
+import {
+  BUNDLE_PILL,
+  FULL_REFRESH_QTY,
+  bundleName,
+  bundleNote,
+  bundleTiers,
+  bundleTotal as bodysuitBundleTotal,
+  type BundleOffer,
+} from "@/lib/bodysuitBundles";
+import { BundleCards, FreeGifts } from "@/components/site/BodysuitBundles";
 import { metaContentId, trackMetaEvent } from "@/lib/metaPixel";
 import { trackCheckoutTap } from "@/lib/metaCheckout";
 import { checkoutInSameTab, openCheckoutHere } from "@/lib/checkoutTab";
@@ -83,11 +93,11 @@ import {
   freeShippingThresholdFmt,
   useShippingCountry,
 } from "@/lib/shipping";
-import { addedToBagText, inFreeDeliveryCountry, isUnderwear } from "@/lib/freeDelivery";
+import { addedToBagText, deliveryCount, inFreeDeliveryCountry, isUnderwear } from "@/lib/freeDelivery";
 import { deliveryLines } from "@/lib/deliveryEstimate";
 import { useUkDay } from "@/lib/ukDay";
 import { BF_ENDS, BF_HANDLES, BF_TIERS, bfTotal, inBlackFriday, useBlackFriday } from "@/lib/blackFriday";
-import { DEC_PDP_LINE, isBodysuit, useDecemberOffer } from "@/lib/decemberOffer";
+import { isBodysuit, useDecemberOffer } from "@/lib/decemberOffer";
 import { AddOnRow, isAddOn } from "@/components/site/AddOns";
 import { canonicalColour } from "@/lib/colourAliases";
 
@@ -479,8 +489,13 @@ function ProductPage() {
     setPreviewColour(undefined);
     setAddedKey(null);
   }, [handle]);
+  // Items #2.. of a multi-buy (v244: up to the bodysuits' third card, 3 or 4).
   const extraSels = useMemo(
-    () => [0, 1].map((i) => ({ ...currentSelected, ...(extraSel[i] ?? {}) })),
+    () =>
+      Array.from({ length: Math.max(3, FULL_REFRESH_QTY) - 1 }, (_, i) => ({
+        ...currentSelected,
+        ...(extraSel[i] ?? {}),
+      })),
     [extraSel, currentSelected],
   );
   const extraVariants = useMemo(
@@ -938,18 +953,29 @@ function ProductPage() {
      (20 / 30 / 40%, lib/blackFriday) - also on the two bodysuits outside the
      Buy 2 deal. The free gifts stay with the Buy 2 products (lib/perks). */
   const blackFriday = blackFridayLive && inBlackFriday(node.handle);
-  /* v238: in December a bodysuit's Multi-buy cards come down - the second
-     bodysuit half price replaces them (lib/decemberOffer); other products
-     keep theirs. */
-  const december = decemberLive && isBodysuit(node.handle);
   const duoPerks = inDuoDeal(node.handle);
-  const multiBuy = blackFriday || (duoPerks && !december);
-  const tiers = blackFriday ? BF_TIERS : MULTI_BUY_TIERS;
+  /* v244 (ads chat): every bodysuit page has the three bundle cards above Add
+     to Bag, priced from the live offer (lib/bodysuitBundles): Black Friday,
+     then December's second bodysuit half price (v238 had taken a bodysuit's
+     cards down for December), then from 1 Jan the normal Multi-buy on the six
+     bodysuits in it. Other Buy 2 products keep their Multi-buy box. */
+  const bodysuitPage = isBodysuit(node.handle);
+  const bundleOffer: BundleOffer | null = bodysuitPage
+    ? blackFriday
+      ? "bf"
+      : decemberLive
+        ? "december"
+        : duoPerks
+          ? "duo"
+          : null
+    : null;
+  const multiBuy = bundleOffer !== null || (duoPerks && !bodysuitPage);
+  const tiers = bundleOffer ? bundleTiers(bundleOffer) : MULTI_BUY_TIERS;
   const tier = tiers.find((t) => t.quantity === (multiBuy ? pack : 1)) ?? tiers[0];
-  /** What checkout charges for these units at a tier's rate: Shopify's own
-      Black Friday maths (rounded per line) or the Buy 2 app's (per unit, down). */
+  /** What checkout charges for these units at a tier: the live bodysuit offer's
+      own maths, or the Buy 2 app's (per unit, rounded down). */
   const totalAt = (prices: number[], percent: number) =>
-    blackFriday ? bfTotal(prices, percent) : tierTotal(prices, percent);
+    bundleOffer ? bodysuitBundleTotal(bundleOffer, prices, percent) : tierTotal(prices, percent);
   /* v231: the Black Friday price for one, struck against today's price -
      never the compare-at (CMA) - with its rate beside it. */
   const bfOne = blackFriday ? bfTotal([unitPrice], BF_TIERS[0].percent) : null;
@@ -1025,6 +1051,28 @@ function ProductPage() {
   const freeFromTwo = inFreeDeliveryCountry(shipCountry.code) && !isUnderwear(node?.productType);
   /* v235: the delivery dates under Add to Bag (lib/deliveryEstimate). */
   const arrival = deliveryLines(shipCountry, ukDay);
+
+  /* v244: the bag as it will be once this selection is in - the gift tiles
+     and the add (addUnits) read it by PerkSync's own rule (lib/perks), and
+     free delivery by the bag's (lib/freeDelivery), so they always agree. */
+  const pendingLine = {
+    variantId: "__selection",
+    quantity: count,
+    product: { node: { handle: node.handle, productType: node.productType ?? "" } },
+  };
+  const realBag = bagItems.filter((i) => !perkKindOf(i.variantId));
+  const giftPlanAfter = (items: typeof bagItems) =>
+    perkPlan([...items.filter((i) => !perkKindOf(i.variantId)), pendingLine]);
+  const afterPlan = perkPlan([...realBag, pendingLine]);
+  const bagSubtotal = realBag.reduce((s, i) => s + parseFloat(i.price.amount) * i.quantity, 0);
+  const gifts = {
+    delivery: freeFromTwo
+      ? deliveryCount([...realBag, pendingLine]).freeByRule
+      : payTotal + bagSubtotal >= freeShippingThreshold(currency),
+    protection: afterPlan.protectionFree,
+    washbag: afterPlan.washBagFree,
+    deliveryNeeds: freeFromTwo ? "Unlocks at 2" : `Unlocks at ${shipThreshold}`,
+  };
 
   /* This exact selection (tier + variants) is what the main button last added
      and it is still in the bag: the sticky bar then just goes to checkout. */
@@ -1139,12 +1187,10 @@ function ProductPage() {
     /* The Buy 2 / Buy 3 cards and the underwear's gift tiles promise their
        perks (lib/perks): adding that many brings back a perk the shopper
        took out of the bag earlier. */
-    // Underwear counts every pair in the bag, as PerkSync and the tiles do.
-    const bagPairs = perkPlan(useCartStore.getState().items).bundlePairs;
-    const unlock = (k: "protection" | "washbag") =>
-      duoPerks
-        ? count >= PERK_UNLOCK[k].duo
-        : bundle && count + bagPairs >= PERK_UNLOCK[k].bundle;
+    // v244: whatever the bag will qualify for once these are in, by the same
+    // rule PerkSync and the gift tiles use (lib/perks).
+    const after = giftPlanAfter(useCartStore.getState().items);
+    const unlock = (k: "protection" | "washbag") => (k === "protection" ? after.protectionFree : after.washBagFree);
     if (unlock("protection")) {
       const cart = useCartStore.getState();
       cart.setPerkPrefs({
@@ -1196,9 +1242,11 @@ function ProductPage() {
         ? addedToBagText(useCartStore.getState()) // v224: with the offer while it's on
         : bundle
           ? `${count} pairs added — the bundle price shows in your bag`
-          : tier.percent
-            ? `${tier.quantity} added to bag — ${tier.percent}% off each applies at checkout`
-            : `${tier.quantity} added to bag`,
+          : bundleOffer === "december"
+            ? `${tier.quantity} added to bag — the half-price saving applies at checkout`
+            : tier.percent
+              ? `${tier.quantity} added to bag — ${tier.percent}% off each applies at checkout`
+              : `${tier.quantity} added to bag`,
       { position: "top-center" },
     );
   };
@@ -1286,6 +1334,96 @@ function ProductPage() {
     if (dx < -60 && galleryLen > 1) nextImg();
     else if (dx > 60 && galleryLen > 1) prevImg();
   };
+
+  /* The multi-buy's items #2, #3 (#4): their own colour and size. Shared by
+     the bodysuit bundle cards (v244) and the other products' Multi-buy box. */
+  const itemRows =
+    tier.quantity > 1 ? (
+                  <div className="mt-3 space-y-2 rounded-card border border-[#e6e4e0] bg-[#faf9f7] p-3">
+                    {Array.from({ length: tier.quantity }, (_, i) => {
+                      const sel = i === 0 ? currentSelected : extraSels[i - 1];
+                      const set = (name: string, value: string) => {
+                        if (i === 0) {
+                          setOpt(name, value);
+                          return;
+                        }
+                        setExtraSel((prev) => {
+                          const next = [...prev];
+                          next[i - 1] = { ...(prev[i - 1] ?? {}), [name]: value };
+                          return next;
+                        });
+                        // Show this item's colour in the gallery (#1's when they match).
+                        const rowColour = colorOptName
+                          ? { ...sel, [name]: value }[colorOptName]
+                          : undefined;
+                        setPreviewColour(rowColour && rowColour !== activeColour ? rowColour : undefined);
+                      };
+                      /* Small picture of this item in its colour, so the choice
+                         shows right beside the picker on phones too (where the
+                         gallery is scrolled out of view). Garment shot first:
+                         it reads more clearly than a model at this size. */
+                      const rowColour = colorOption && colorOption.values.length > 1
+                        ? sel[colorOption.name]
+                        : undefined;
+                      const rowThumb = rowColour
+                        ? indexedGhost(node.handle, rowColour, images.map((im) => im.node)) ??
+                          colorImageMap.get(rowColour)?.[0]?.node.url
+                        : undefined;
+                      return (
+                        <div key={i} className="flex flex-wrap items-center gap-2">
+                          <span className="w-6 text-[11px] text-[#666666]">#{i + 1}</span>
+                          {rowThumb && (
+                            <img
+                              src={shopifyImg(rowThumb, 120)}
+                              alt=""
+                              aria-hidden="true"
+                              width={36}
+                              height={36}
+                              loading="lazy"
+                              decoding="async"
+                              className="h-9 w-9 shrink-0 object-contain"
+                              style={{ background: backdropCss(tableBackdrop(rowThumb)) }}
+                            />
+                          )}
+                          {node.options
+                            .filter((o) => o.values.length > 1)
+                            .map((o) => (
+                              <select
+                                key={o.name}
+                                value={sel[o.name] ?? ""}
+                                onChange={(e) => set(o.name, e.target.value)}
+                                aria-label={`${o.name} for item ${i + 1}`}
+                                className="h-9 rounded-control border border-[#8a8a8a] bg-white px-2 text-[12px] text-[#0a0a0a] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0a0a0a]"
+                              >
+                                {!sel[o.name] && (
+                                  <option value="" disabled>
+                                    {o.name}
+                                  </option>
+                                )}
+                                {o.values.map((v) => {
+                                  const ok = optAvailable(sel, o.name, v);
+                                  return (
+                                    <option key={v} value={v} disabled={!ok}>
+                                      {ok ? v : `${v} — sold out`}
+                                    </option>
+                                  );
+                                })}
+                              </select>
+                            ))}
+                        </div>
+                      );
+                    })}
+                    {hasSize &&
+                      (() => {
+                        const problem = units.map((_, i) => rowProblem(i)).find(Boolean);
+                        return problem ? (
+                          <p role="alert" className="text-[11px] text-[#b00020]">
+                            {problem}
+                          </p>
+                        ) : null;
+                      })()}
+                  </div>
+    ) : null;
 
   return (
     <div className="min-h-screen bg-white">
@@ -1869,18 +2007,45 @@ function ProductPage() {
               </p>
             )}
 
+            {/* v244 (ads chat, after Smooche): the bundles, then the free gifts
+                they unlock, between Size and Add to Bag on every bodysuit page
+                (components/site/BodysuitBundles, lib/bodysuitBundles). */}
+            {bundleOffer && (
+              <div data-bundles="" className="mt-8 max-lg:order-1">
+                <BundleCards
+                  name={`bundles-${node.handle}`}
+                  pill={BUNDLE_PILL[bundleOffer]}
+                  options={tiers.map((t) => {
+                    const prices = tierUnitPrices(t);
+                    const full = Math.round(prices.reduce((s, p) => s + p, 0) * 100) / 100;
+                    const total = totalAt(prices, t.percent);
+                    const saving = Math.round((full - total) * 100) / 100;
+                    return {
+                      quantity: t.quantity,
+                      ...bundleName(t.quantity),
+                      total: cur(total),
+                      full: saving > 0 ? cur(full) : null,
+                      saving: saving > 0 ? cur(saving) : null,
+                    };
+                  })}
+                  value={tier.quantity}
+                  onChange={choosePack}
+                />
+                {itemRows}
+                <p className="mt-2 text-[11px] text-[#666666]">{bundleNote(bundleOffer)}</p>
+                <FreeGifts gifts={gifts} className="mt-6" />
+              </div>
+            )}
+
             {/* Add to bag / Select a size - the boldest thing on the page:
                 full-width, solid --cta fill. Grey while a mixed bundle still
                 has pairs to pick (Step One does the same); a tap scrolls to
-                the builder. v243 (ads chat): from 1 Dec the order is title,
-                price, colour, size, the December line, this button, the
-                arrives-by line (then the ad lines), the guarantee box, then
-                everything else - on phones too. */}
+                the builder. v243 (ads chat): the arrives-by line (then the ad
+                lines) and the guarantee box follow it, on phones too. v244:
+                on bodysuit pages the bundles and gifts come first, and
+                December's own line above the button is gone - the bundle
+                cards' pill and prices say it. */}
             <div className="mt-7 max-lg:order-1">
-            {/* v238: December, on bodysuit pages (lib/decemberOffer). */}
-            {december && (
-              <p className="mb-3 text-[12px] font-medium leading-relaxed text-[#0a0a0a]">{DEC_PDP_LINE}</p>
-            )}
             <button
               ref={atcRef}
               data-atc=""
@@ -1939,6 +2104,7 @@ function ProductPage() {
                 handle={node.handle}
                 title={node.title}
                 delivery={freeFromTwo ? "Free delivery on 2+ items (excl. underwear)" : `Free shipping on orders ${shipThreshold}+`}
+                tracked={bodysuitPage}
                 className="mt-3"
               />
             </div>
@@ -1951,9 +2117,13 @@ function ProductPage() {
               </div>
             )}
 
-            <div className="max-lg:order-1">
-              <TrustBadges handle={node.handle} title={node.title} productType={node.productType ?? ""} />
-            </div>
+            {/* v244: on bodysuit pages the Tracked delivery promise (their only
+                badge) is the guarantee box's last line instead. */}
+            {!bodysuitPage && (
+              <div className="max-lg:order-1">
+                <TrustBadges handle={node.handle} title={node.title} productType={node.productType ?? ""} />
+              </div>
+            )}
 
             {/* v243 (ads chat): Multi-buy sits under the guarantee box on every
                 screen (phones already had it below the button group). */}
@@ -1965,7 +2135,7 @@ function ProductPage() {
               no "deal ends" and no popularity badge we can't back with order
               data.
             */}
-            {multiBuy && (
+            {multiBuy && !bundleOffer && (
               <div className="max-lg:order-2">
                 <MultiBuySelector
                   name={`multibuy-${node.handle}`}
@@ -1989,92 +2159,7 @@ function ProductPage() {
                   perks={duoPerks}
                   blackFridayEnds={blackFriday ? BF_ENDS : undefined}
                 />
-                {tier.quantity > 1 && (
-                  <div className="mt-3 space-y-2 rounded-card border border-[#e6e4e0] bg-[#faf9f7] p-3">
-                    {Array.from({ length: tier.quantity }, (_, i) => {
-                      const sel = i === 0 ? currentSelected : extraSels[i - 1];
-                      const set = (name: string, value: string) => {
-                        if (i === 0) {
-                          setOpt(name, value);
-                          return;
-                        }
-                        setExtraSel((prev) => {
-                          const next = [...prev];
-                          next[i - 1] = { ...(prev[i - 1] ?? {}), [name]: value };
-                          return next;
-                        });
-                        // Show this item's colour in the gallery (#1's when they match).
-                        const rowColour = colorOptName
-                          ? { ...sel, [name]: value }[colorOptName]
-                          : undefined;
-                        setPreviewColour(rowColour && rowColour !== activeColour ? rowColour : undefined);
-                      };
-                      /* Small picture of this item in its colour, so the choice
-                         shows right beside the picker on phones too (where the
-                         gallery is scrolled out of view). Garment shot first:
-                         it reads more clearly than a model at this size. */
-                      const rowColour = colorOption && colorOption.values.length > 1
-                        ? sel[colorOption.name]
-                        : undefined;
-                      const rowThumb = rowColour
-                        ? indexedGhost(node.handle, rowColour, images.map((im) => im.node)) ??
-                          colorImageMap.get(rowColour)?.[0]?.node.url
-                        : undefined;
-                      return (
-                        <div key={i} className="flex flex-wrap items-center gap-2">
-                          <span className="w-6 text-[11px] text-[#666666]">#{i + 1}</span>
-                          {rowThumb && (
-                            <img
-                              src={shopifyImg(rowThumb, 120)}
-                              alt=""
-                              aria-hidden="true"
-                              width={36}
-                              height={36}
-                              loading="lazy"
-                              decoding="async"
-                              className="h-9 w-9 shrink-0 object-contain"
-                              style={{ background: backdropCss(tableBackdrop(rowThumb)) }}
-                            />
-                          )}
-                          {node.options
-                            .filter((o) => o.values.length > 1)
-                            .map((o) => (
-                              <select
-                                key={o.name}
-                                value={sel[o.name] ?? ""}
-                                onChange={(e) => set(o.name, e.target.value)}
-                                aria-label={`${o.name} for item ${i + 1}`}
-                                className="h-9 rounded-control border border-[#8a8a8a] bg-white px-2 text-[12px] text-[#0a0a0a] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0a0a0a]"
-                              >
-                                {!sel[o.name] && (
-                                  <option value="" disabled>
-                                    {o.name}
-                                  </option>
-                                )}
-                                {o.values.map((v) => {
-                                  const ok = optAvailable(sel, o.name, v);
-                                  return (
-                                    <option key={v} value={v} disabled={!ok}>
-                                      {ok ? v : `${v} — sold out`}
-                                    </option>
-                                  );
-                                })}
-                              </select>
-                            ))}
-                        </div>
-                      );
-                    })}
-                    {hasSize &&
-                      (() => {
-                        const problem = units.map((_, i) => rowProblem(i)).find(Boolean);
-                        return problem ? (
-                          <p role="alert" className="text-[11px] text-[#b00020]">
-                            {problem}
-                          </p>
-                        ) : null;
-                      })()}
-                  </div>
-                )}
+                {itemRows}
                 <p className="mt-2 text-[11px] text-[#666666]">
                   {blackFriday
                     ? "Mix any bodysuits: 2 or more count together. The saving applies automatically at checkout."
@@ -2106,9 +2191,17 @@ function ProductPage() {
                   </button>
                 ))}
               </div>
-              <div className="pt-5 text-[13px] leading-[1.85] text-[#555555]">
-                {tab === "details" &&
-                  (() => {
+              {/* v244 (ads chat): all three panels share one grid cell - the
+                  ones not chosen hidden (visibility, aria-hidden) - so the box
+                  is always as tall as the tallest and switching tabs moves
+                  nothing below it. */}
+              <div data-tab-panels="" className="grid pt-5 text-[13px] leading-[1.85] text-[#555555]">
+                <div
+                  data-tab-panel="details"
+                  aria-hidden={tab !== "details"}
+                  className={`col-start-1 row-start-1 min-w-0 ${tab === "details" ? "" : "invisible"}`}
+                >
+                {(() => {
                     /* Structured HTML when the description has it (every page
                        rewritten since September does); plain text otherwise. */
                     const html = safeDescriptionHtml(node.descriptionHtml);
@@ -2154,8 +2247,12 @@ function ProductPage() {
                       </div>
                     );
                   })()}
-                {tab === "fit" && (
-                  <div className="space-y-3">
+                </div>
+                <div
+                  data-tab-panel="fit"
+                  aria-hidden={tab !== "fit"}
+                  className={`col-start-1 row-start-1 min-w-0 space-y-3 ${tab === "fit" ? "" : "invisible"}`}
+                >
                     {/* The product's own fabric and fit note (was one generic
                         "seamless knit with four-way stretch" line for every
                         product, which was untrue for satin, cotton, lace, silk). */}
@@ -2185,10 +2282,12 @@ function ProductPage() {
                         </>
                       );
                     })()}
-                  </div>
-                )}
-                {tab === "shipping" && (
-                  <div className="space-y-3">
+                </div>
+                <div
+                  data-tab-panel="shipping"
+                  aria-hidden={tab !== "shipping"}
+                  className={`col-start-1 row-start-1 min-w-0 space-y-3 ${tab === "shipping" ? "" : "invisible"}`}
+                >
                     <p>
                       {freeFromTwo
                         ? `Free delivery to ${shipDest} on 2+ items (excludes underwear), or on orders over ${shipThreshold}.`
@@ -2206,8 +2305,7 @@ function ProductPage() {
                           ? `${HYGIENE_TITLE}: ${HYGIENE_DETAIL.charAt(0).toLowerCase()}${HYGIENE_DETAIL.slice(1)}`
                           : "Easy, tracked 30-day returns — items must be unworn with tags attached."}
                     </p>
-                  </div>
-                )}
+                </div>
               </div>
             </div>
           </div>

@@ -1,5 +1,6 @@
 import { inDuoDeal } from "@/lib/duoDeal";
 import { inBundleDeal } from "@/lib/bundleDeal";
+import { BF_START, DEC_END, inBlackFriday } from "@/lib/blackFriday";
 
 /*
  * Multi-buy perks (v184, owner's brief 14 Oct 2026, after Smooche's offer
@@ -34,11 +35,25 @@ import { inBundleDeal } from "@/lib/bundleDeal";
  * "Free gifts unlocked" tiles, the bag and checkout (owner's ask).
  */
 
-/** When each perk is free: units of one Buy 2 product, or underwear pairs. */
+/** When each perk is free: units of one Buy 2 product, or underwear pairs.
+ *  v244: also bodysuits of any styles together, while bodysuitGiftsOn(). */
 export const PERK_UNLOCK = {
   protection: { duo: 2, bundle: 3 },
   washbag: { duo: 3, bundle: 5 },
 } as const;
+
+/*
+ * v244 (owner, 30 Nov 2026, the ads chat's "bundles + free gifts" brief):
+ * from Black Friday until Thu 31 Dec 23:59 UK, bodysuits of ANY styles count
+ * together for the gifts - 2+ bodysuits (all 8, mixed) the free shipping
+ * protection, 3+ the wash bag - so the product page's gift tiles, the bag and
+ * checkout all say the same as the "Mix any bodysuits" offers. Until then a
+ * gift needed 2 or 3 of ONE Buy 2 product, and the Cami and the Fitness Body
+ * Shaper had none. From Fri 1 Jan the same-product rule is the only one again.
+ */
+export function bodysuitGiftsOn(now: number = Date.now()): boolean {
+  return now >= BF_START && now < DEC_END;
+}
 
 export const PROTECTION = {
   productId: "gid://shopify/Product/10482166530343",
@@ -116,26 +131,33 @@ type LineLike = {
 };
 
 /** What the bag qualifies for, from its real products (perk lines ignored). */
-export function perkPlan(items: LineLike[]) {
+export function perkPlan(items: LineLike[], now: number = Date.now()) {
   const perUnit = new Map<string, number>();
   let hasProducts = false;
   let bundlePairs = 0;
+  let bodysuits = 0;
   for (const i of items) {
     if (perkKindOf(i.variantId) || isHiddenProduct(i.product.node)) continue;
     hasProducts = true;
     const h = i.product.node.handle;
     if (inDuoDeal(h)) perUnit.set(h, (perUnit.get(h) ?? 0) + i.quantity);
     if (inBundleDeal(h)) bundlePairs += i.quantity;
+    if (inBlackFriday(h)) bodysuits += i.quantity;
   }
   const maxUnits = Math.max(0, ...perUnit.values());
+  const anyBodysuits = bodysuitGiftsOn(now);
   const earns = (k: PerkKind) =>
-    maxUnits >= PERK_UNLOCK[k].duo || bundlePairs >= PERK_UNLOCK[k].bundle;
+    maxUnits >= PERK_UNLOCK[k].duo ||
+    bundlePairs >= PERK_UNLOCK[k].bundle ||
+    (anyBodysuits && bodysuits >= PERK_UNLOCK[k].duo);
   return {
     hasProducts,
     /** Units of the best-stocked eligible product (Buy 2 counts one product). */
     maxUnits,
     /** Underwear pairs in the bag, any mix of the three styles. */
     bundlePairs,
+    /** v244: bodysuits in the bag, any styles (they count together until 31 Dec). */
+    bodysuits,
     protectionFree: earns("protection"),
     washBagFree: earns("washbag"),
   };
