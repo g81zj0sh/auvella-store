@@ -22,8 +22,10 @@ import {
 import { bundleVariant, type BundlePick } from "@/lib/bundlePicks";
 import { colourSwatchStyle } from "@/lib/swatch";
 import { TrustBadges } from "@/components/site/TrustBadges";
+import { GuaranteeBox } from "@/components/site/GuaranteeBox";
+import { RoundArrow } from "@/components/site/RoundArrow";
 import { RatingBadge } from "@/components/site/RatingBadge";
-import { HYGIENE_DETAIL, HYGIENE_RETURNS_LINE, HYGIENE_TITLE, isFinalSale, isHygieneItem } from "@/lib/returnsPolicy";
+import { HYGIENE_DETAIL, HYGIENE_TITLE, isFinalSale, isHygieneItem } from "@/lib/returnsPolicy";
 import { LIVE_PRICE_LABEL, TODAY_PRICE_LABEL, useOneItemPrice } from "@/lib/livePrice";
 import { getCreatorVideos, useCreatorVideos } from "@/lib/creatorVideos";
 import { CreatorBand } from "@/components/site/CreatorVideos";
@@ -98,6 +100,16 @@ import { canonicalColour } from "@/lib/colourAliases";
 const AD_LINES = new Map<string, readonly string[]>([
   ["seamless-shaping-long-sleeve-bodysuit", ["Christmas do, sorted.", "It's a bodysuit: no hem to untuck."]],
 ]);
+
+/*
+ * v243 (ads chat, 30 Nov 2026, "trust look polish"): the top of the buy box.
+ * The title in DM Sans 28px 600, normal case, #151515 (was 18-22px spaced
+ * capitals); offer pills and tags in the one accent - blush #FAF6F7 with a
+ * dusty rose #B99099 edge - instead of black. Buttons stay black.
+ */
+const TITLE_CLASS = "mt-2 font-sans text-[28px] font-semibold leading-[1.2] tracking-normal text-[#151515]";
+const OFFER_PILL =
+  "inline-block rounded-pill border border-[#B99099] bg-[#FAF6F7] text-[11px] uppercase tracking-[0.08em] text-[#151515]";
 
 export const Route = createFileRoute("/product/$handle")({
   component: ProductPage,
@@ -749,6 +761,21 @@ function ProductPage() {
   const safeIdx = Math.min(imageIdx, Math.max(galleryLen - 1, 0));
   const prevImg = () => setImageIdx((i) => (Math.min(i, galleryLen - 1) - 1 + galleryLen) % galleryLen);
   const nextImg = () => setImageIdx((i) => (Math.min(i, galleryLen - 1) + 1) % galleryLen);
+  /* v243: the phone gallery's arrows scroll it a photo (its scroll sets the index). */
+  const mobileGo = (dir: 1 | -1) => {
+    const el = mobileGalRef.current;
+    if (!el || galleryLen < 2) return;
+    const next = (safeIdx + dir + galleryLen) % galleryLen;
+    el.scrollTo({ left: next * el.clientWidth, behavior: "smooth" });
+  };
+  /* v243: keep the chosen thumbnail in view when the row scrolls (desktop). */
+  const thumbRowRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const row = thumbRowRef.current;
+    const thumb = row?.children[safeIdx] as HTMLElement | undefined;
+    if (!row || !thumb || row.scrollWidth <= row.clientWidth) return;
+    row.scrollTo({ left: thumb.offsetLeft - row.clientWidth / 2 + thumb.offsetWidth / 2, behavior: "smooth" });
+  }, [safeIdx]);
   const onVideo = safeIdx === videoIdx;
   /** The photo on show; on the video slide, the colour's first photo (the
       visual-search sheet's thumbnail uses it). */
@@ -1281,9 +1308,8 @@ function ProductPage() {
             </Link>
             <RatingBadge average={reviewAvg} count={badgeCount} large />
           </div>
-          <h1 className="mt-2 text-[18px] font-semibold uppercase leading-snug tracking-[0.06em] text-[#0a0a0a]">
-            {node.title}
-          </h1>
+          {/* v243 (ads chat): DM Sans 28px 600 in normal case, price 22px 600. */}
+          <h1 className={TITLE_CLASS}>{node.title}</h1>
           {bfOne !== null ? (
             <>
               <p className="mt-1.5 text-[22px] font-semibold leading-tight text-[#0a0a0a]">
@@ -1295,7 +1321,7 @@ function ProductPage() {
                 </span>
               </p>
               <div className="mt-2.5">
-                <span className="inline-block rounded-pill bg-[#0a0a0a] px-2.5 py-[3px] text-[11px] font-semibold uppercase tracking-[0.08em] text-white">
+                <span data-offer-pill="" className={`${OFFER_PILL} px-2.5 py-[3px] font-semibold`}>
                   Black Friday · {BF_TIERS[0].percent}% off
                 </span>
               </div>
@@ -1307,7 +1333,7 @@ function ProductPage() {
           )}
           {bundleDeal && (
             <div className="mt-2.5">
-              <span className="inline-block rounded-pill border border-[#0a0a0a] px-2.5 py-[3px] text-[11px] font-medium uppercase tracking-[0.08em] text-[#0a0a0a]">
+              <span data-offer-pill="" className={`${OFFER_PILL} px-2.5 py-[3px] font-medium`}>
                 {bundleLabel}
               </span>
             </div>
@@ -1319,8 +1345,11 @@ function ProductPage() {
           className="relative"
           style={{ background: backdrop }}
         >
-          {/* Desktop: single immersive frame with subtle controls */}
-          <div className="relative hidden overflow-hidden lg:sticky lg:top-[88px] lg:block lg:h-[calc(100vh-88px)]">
+          {/* Desktop: single immersive frame with subtle controls. v243 (ads
+              chat): round 40px arrows, and a row of thumbnails under the photo
+              inside the pinned area in place of the "1 / 6" counter. */}
+          <div className="relative hidden lg:sticky lg:top-[88px] lg:flex lg:h-[calc(100vh-88px)] lg:flex-col">
+          <div data-main-photo="" className="relative min-h-0 flex-1 overflow-hidden">
             <div
               className="absolute inset-0 flex touch-none"
               style={{
@@ -1387,23 +1416,18 @@ function ProductPage() {
             </div>
             {galleryLen > 1 && (
               <>
-                <button
+                <RoundArrow
+                  dir="prev"
                   aria-label="Previous image"
                   onClick={prevImg}
-                  className="absolute left-5 top-1/2 -translate-y-1/2 text-[#0a0a0a] transition-opacity hover:opacity-60"
-                >
-                  <ChevronLeft className="h-6 w-6" strokeWidth={1} />
-                </button>
-                <button
+                  className="absolute left-4 top-1/2 z-10 -translate-y-1/2"
+                />
+                <RoundArrow
+                  dir="next"
                   aria-label="Next image"
                   onClick={nextImg}
-                  className="absolute right-5 top-1/2 -translate-y-1/2 text-[#0a0a0a] transition-opacity hover:opacity-60"
-                >
-                  <ChevronRight className="h-6 w-6" strokeWidth={1} />
-                </button>
-                <p className="absolute bottom-5 left-1/2 -translate-x-1/2 text-[10px] tabular-nums tracking-[0.2em] text-[#555555]">
-                  {safeIdx + 1} / {galleryLen}
-                </p>
+                  className="absolute right-4 top-1/2 z-10 -translate-y-1/2"
+                />
               </>
             )}
             {/* Outside the drag strip: the strip captures the pointer, which
@@ -1415,6 +1439,68 @@ function ProductPage() {
                 className="absolute bottom-5 left-5"
               />
             )}
+          </div>
+          {galleryLen > 1 && (
+            <div className="flex shrink-0 justify-center px-5 py-3">
+              <div
+                ref={thumbRowRef}
+                role="group"
+                aria-label="Product photos"
+                className="no-scrollbar relative flex max-w-full gap-2 overflow-x-auto"
+              >
+                {activeImages.map((im, i) => (
+                  <button
+                    key={im.node.url + i}
+                    type="button"
+                    data-thumb=""
+                    onClick={() => setImageIdx(i)}
+                    aria-label={`Photo ${i + 1} of ${galleryLen}`}
+                    aria-current={i === safeIdx ? "true" : undefined}
+                    className={`h-[90px] w-[72px] shrink-0 overflow-hidden rounded-[4px] border transition-colors ${
+                      i === safeIdx ? "border-[#0a0a0a]" : "border-transparent hover:border-[#0a0a0a]/30"
+                    }`}
+                  >
+                    <img
+                      src={shopifyImg(im.node.url, 160)}
+                      alt=""
+                      draggable={false}
+                      loading="lazy"
+                      decoding="async"
+                      className="h-full w-full select-none object-cover"
+                    />
+                  </button>
+                ))}
+                {galleryVideo && (
+                  <button
+                    type="button"
+                    data-thumb=""
+                    onClick={() => setImageIdx(videoIdx)}
+                    aria-label={`Video, ${galleryLen} of ${galleryLen}`}
+                    aria-current={safeIdx === videoIdx ? "true" : undefined}
+                    className={`relative h-[90px] w-[72px] shrink-0 overflow-hidden rounded-[4px] border transition-colors ${
+                      safeIdx === videoIdx ? "border-[#0a0a0a]" : "border-transparent hover:border-[#0a0a0a]/30"
+                    }`}
+                  >
+                    {(galleryVideo.poster ?? activeImages[0]?.node.url) && (
+                      <img
+                        src={shopifyImg((galleryVideo.poster ?? activeImages[0]?.node.url) as string, 160)}
+                        alt=""
+                        draggable={false}
+                        loading="lazy"
+                        decoding="async"
+                        className="h-full w-full select-none object-cover"
+                      />
+                    )}
+                    <span className="absolute inset-0 grid place-items-center">
+                      <span className="grid h-7 w-7 place-items-center rounded-full bg-white/90 text-[#151515]">
+                        <Play aria-hidden="true" className="ml-0.5 h-3.5 w-3.5" strokeWidth={1.75} />
+                      </span>
+                    </span>
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
           </div>
 
           {/* Mobile: swipeable snap gallery */}
@@ -1442,9 +1528,29 @@ function ProductPage() {
               <Share2 className="h-[18px] w-[18px]" strokeWidth={1.2} />
             </button>
           </div>
+          {/* v243 (ads chat): 36px round arrows on phones too; swiping stays. */}
+          <div className="relative lg:hidden">
+          {galleryLen > 1 && (
+            <>
+              <RoundArrow
+                dir="prev"
+                size={36}
+                aria-label="Previous image"
+                onClick={() => mobileGo(-1)}
+                className="absolute left-4 top-1/2 z-10 -translate-y-1/2"
+              />
+              <RoundArrow
+                dir="next"
+                size={36}
+                aria-label="Next image"
+                onClick={() => mobileGo(1)}
+                className="absolute right-4 top-1/2 z-10 -translate-y-1/2"
+              />
+            </>
+          )}
           <div
             ref={mobileGalRef}
-            className="flex snap-x snap-mandatory overflow-x-auto lg:hidden"
+            className="flex snap-x snap-mandatory overflow-x-auto"
             onScroll={(e) => {
               const el = e.currentTarget;
               const idx = Math.round(el.scrollLeft / el.clientWidth);
@@ -1475,6 +1581,7 @@ function ProductPage() {
                 />
               </GalleryVideoSlide>
             )}
+          </div>
           </div>
           {/* Dots sit on the page colour, not the photo's backdrop: the grey
               canvas must end exactly where the photo ends, or a close crop
@@ -1512,13 +1619,11 @@ function ProductPage() {
               <RatingBadge average={reviewAvg} count={badgeCount} large />
             </div>
 
-            <h1 className="mt-2 text-[20px] font-semibold uppercase leading-snug tracking-[0.06em] text-[#0a0a0a] md:text-[22px]">
-              {node.title}
-            </h1>
+            <h1 className={TITLE_CLASS}>{node.title}</h1>
 
             {bfOne !== null ? (
               <>
-                <p className="mt-2 text-[26px] font-semibold leading-tight text-[#0a0a0a]">
+                <p className="mt-2 text-[22px] font-semibold leading-tight text-[#0a0a0a]">
                   <span className="sr-only">Black Friday price </span>
                   {cur(bfOne)}
                   <span className="ml-2.5 text-[15px] font-normal text-[#6b6b6b] line-through">
@@ -1527,40 +1632,28 @@ function ProductPage() {
                   </span>
                 </p>
                 <div className="mt-3">
-                  <span className="inline-block rounded-pill bg-[#0a0a0a] px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-white">
+                  <span data-offer-pill="" className={`${OFFER_PILL} px-3 py-1 font-semibold`}>
                     Black Friday · {BF_TIERS[0].percent}% off
                   </span>
                 </div>
               </>
             ) : (
-            <p className="mt-2 text-[26px] font-semibold leading-tight text-[#0a0a0a]">
+            <p className="mt-2 text-[22px] font-semibold leading-tight text-[#0a0a0a]">
               {cur(unitPrice)}
             </p>
             )}
 
             {bundleDeal && (
               <div className="mt-3">
-                <span className="inline-block rounded-pill border border-[#0a0a0a] px-3 py-1 text-[11px] font-medium uppercase tracking-[0.08em] text-[#0a0a0a]">
+                <span data-offer-pill="" className={`${OFFER_PILL} px-3 py-1 font-medium`}>
                   {bundleLabel}
                 </span>
               </div>
             )}
             </div>
 
-            {/* Reassurance (v224: free delivery on 2+). v235: no delivery time
-                here - the "arrives" dates sit under Add to Bag. */}
-            <div className="mt-0 space-y-1 text-[12px] leading-relaxed text-[#555555] lg:mt-6">
-              <p className="font-medium text-[#0a0a0a]">
-                {freeFromTwo ? "Free delivery on 2+ items (excludes underwear)" : `Free shipping on orders ${shipThreshold}+`}
-              </p>
-              <p>
-                {isFinalSale(node.handle)
-                  ? "Final sale for hygiene — faulty or wrong items replaced or refunded"
-                  : isHygieneItem(node.handle, node.title)
-                    ? HYGIENE_RETURNS_LINE
-                    : "Easy, tracked 30-day returns"}
-              </p>
-            </div>
+            {/* v243: the free-delivery and returns lines that sat here moved
+                into the guarantee box under Add to Bag. */}
 
             {/* Underwear "Bundle & save" (v177, after Step One): how many
                 pairs first, then one colour for all of them or a mix. */}
@@ -1611,19 +1704,22 @@ function ProductPage() {
                     {currentSelected[colorOption.name]}
                   </span>
                 </p>
-                <div className="mt-3 flex flex-wrap gap-2">
+                {/* v243: 36px swatches 10px apart; the chosen one gets a 2px
+                    black ring outside a 2px white gap. */}
+                <div className="mt-3 flex flex-wrap gap-2.5">
                   {colorOption.values.map((v) => {
                     const active = currentSelected[colorOption.name] === v;
                     return (
                       <button
                         key={v}
                         aria-label={v}
+                        aria-pressed={active}
                         title={v}
                         onClick={() => setOpt(colorOption.name, v)}
-                        className={`h-[28px] w-[28px] rounded-full border bg-cover transition-all ${
+                        className={`h-9 w-9 rounded-full border border-[#0a0a0a]/15 bg-cover transition-all ${
                           active
-                            ? "border-[#0a0a0a] ring-1 ring-[#0a0a0a] ring-offset-1"
-                            : "border-[#0a0a0a]/15 hover:border-[#0a0a0a]/50"
+                            ? "ring-2 ring-[#0a0a0a] ring-offset-2 ring-offset-white"
+                            : "hover:border-[#0a0a0a]/50"
                         }`}
                         // Shared with quick add (lib/swatch.ts): prints get a fabric
                         // crop, everything else its measured hex, then the name map.
@@ -1666,7 +1762,7 @@ function ProductPage() {
                     </button>
                   )}
                 </div>
-                <div className={`mt-3 grid gap-1.5 ${sizeLabelled ? "grid-cols-3 sm:grid-cols-4" : "grid-cols-5"}`}>
+                <div data-size-grid="" className={`mt-3 grid gap-1.5 ${sizeLabelled ? "grid-cols-3 sm:grid-cols-4" : "grid-cols-5"}`}>
                   {sizeOption.values.map((v) => {
                     const active = currentSelected[sizeOption.name] === v;
                     const available = sizeAvailable(v);
@@ -1677,13 +1773,14 @@ function ProductPage() {
                         disabled={!available}
                         aria-label={available ? undefined : `${v}, sold out`}
                         onClick={() => setOpt(sizeOption.name, v)}
-                        className={`flex h-10 items-center justify-center whitespace-nowrap rounded-control border px-1 text-[12px] transition-colors ${
+                        // v243: 14px 500 on a #D0D0D0 edge; chosen = black, white text.
+                        className={`flex h-10 items-center justify-center whitespace-nowrap rounded-control border px-1 text-[14px] font-medium transition-colors ${
                           active && available
                             ? "border-[#0a0a0a] bg-[#0a0a0a] text-white"
                             : active
                               ? "cursor-not-allowed border-[#0a0a0a] text-[#C4C4C4] line-through"
                               : available
-                              ? "border-[#DDDDDD] text-[#0a0a0a] hover:border-[#0a0a0a]"
+                              ? "border-[#D0D0D0] text-[#0a0a0a] hover:border-[#0a0a0a]"
                               : "cursor-not-allowed border-[#EEEEEE] text-[#C4C4C4] line-through"
                         }`}
                       >
@@ -1772,6 +1869,94 @@ function ProductPage() {
               </p>
             )}
 
+            {/* Add to bag / Select a size - the boldest thing on the page:
+                full-width, solid --cta fill. Grey while a mixed bundle still
+                has pairs to pick (Step One does the same); a tap scrolls to
+                the builder. v243 (ads chat): from 1 Dec the order is title,
+                price, colour, size, the December line, this button, the
+                arrives-by line (then the ad lines), the guarantee box, then
+                everything else - on phones too. */}
+            <div className="mt-7 max-lg:order-1">
+            {/* v238: December, on bodysuit pages (lib/decemberOffer). */}
+            {december && (
+              <p className="mb-3 text-[12px] font-medium leading-relaxed text-[#0a0a0a]">{DEC_PDP_LINE}</p>
+            )}
+            <button
+              ref={atcRef}
+              data-atc=""
+              onClick={handleAdd}
+              disabled={adding}
+              className={`flex h-14 w-full items-center justify-center rounded-control text-[13px] font-semibold uppercase tracking-[0.16em] text-white shadow-[0_10px_24px_-12px_rgba(0,0,0,0.55)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a0a0a] disabled:opacity-60 ${
+                pairsLeft ? "bg-[#6b6b6b] hover:bg-[#555555]" : "bg-cta hover:bg-cta-hover"
+              }`}
+            >
+              {adding ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : pairsLeft ? (
+                `Pick ${pairsLeft} more pair${pairsLeft === 1 ? "" : "s"}`
+              ) : ctaNeed ? (
+                ctaNeed
+              ) : count > 1 ? (
+                bundle ? (
+                  <>
+                    Add {count} pairs{payLabel && <> — {payLabel}</>}
+                  </>
+                ) : (
+                  <>
+                    Add {count} to Bag — {payLabel}
+                  </>
+                )
+              ) : (
+                <>Add to Bag — {blackFriday ? payLabel : cur(unitPrice)}</>
+              )}
+            </button>
+            {/* v235 (owner's brief): when it arrives, as dates - the same
+                line as the bag's (lib/deliveryEstimate), from today's UK date. */}
+            {arrival && (
+              <div className="mt-3 space-y-0.5 text-center text-[12px] leading-relaxed text-[#555555]">
+                <p>{arrival.arrives}</p>
+                {arrival.christmas && <p>{arrival.christmas}</p>}
+              </div>
+            )}
+            {/* v223: this product's ad lines (AD_LINES). v243: under the
+                arrives-by line ("Christmas do, sorted." on the Long Sleeve). */}
+            {AD_LINES.has(node.handle) && (
+              <div data-ad-lines="" className="mt-2 space-y-0.5 text-center text-[12px] leading-relaxed text-[#555555]">
+                {AD_LINES.get(node.handle)?.map((line, i) => (
+                  <p key={line} className={i === 0 ? "font-medium text-[#0a0a0a]" : undefined}>
+                    {line}
+                  </p>
+                ))}
+              </div>
+            )}
+            </div>
+
+            {/* v243 (ads chat): the guarantee box, 12px under the arrives-by
+                line - returns in our policy's own words, the delivery line
+                this page already used, and the ways to pay. */}
+            <div className="max-lg:order-1">
+              <GuaranteeBox
+                handle={node.handle}
+                title={node.title}
+                delivery={freeFromTwo ? "Free delivery on 2+ items (excl. underwear)" : `Free shipping on orders ${shipThreshold}+`}
+                className="mt-3"
+              />
+            </div>
+
+            {/* v238: "Complete the look" - the two add-ons, on every bodysuit
+                page, under Add to Bag (components/site/AddOns). */}
+            {isBodysuit(node.handle) && (
+              <div className="mt-6 max-lg:order-1">
+                <AddOnRow heading="Complete the look" place="page" />
+              </div>
+            )}
+
+            <div className="max-lg:order-1">
+              <TrustBadges handle={node.handle} title={node.title} productType={node.productType ?? ""} />
+            </div>
+
+            {/* v243 (ads chat): Multi-buy sits under the guarantee box on every
+                screen (phones already had it below the button group). */}
             {/*
               Multi-buy power cards (v158). True and plain: each tier's price
               is what checkout charges under the Shopify automatic rule
@@ -1897,78 +2082,6 @@ function ProductPage() {
                 </p>
               </div>
             )}
-
-            {/* v223: this product's ad lines (AD_LINES), quiet, right above
-                the button so a phone shows them together. (v224: the £60
-                progress box that sat above them is gone.) */}
-            {AD_LINES.has(node.handle) && (
-              <div className="mt-7 space-y-0.5 text-[12px] leading-relaxed text-[#555555] max-lg:order-1">
-                {AD_LINES.get(node.handle)?.map((line, i) => (
-                  <p key={line} className={i === 0 ? "font-medium text-[#0a0a0a]" : undefined}>
-                    {line}
-                  </p>
-                ))}
-              </div>
-            )}
-
-            {/* Add to bag / Select a size - the boldest thing on the page:
-                full-width, solid --cta fill. Grey while a mixed bundle still
-                has pairs to pick (Step One does the same); a tap scrolls to
-                the builder. */}
-            <div className={`${AD_LINES.has(node.handle) ? "mt-4" : "mt-7"} max-lg:order-1`}>
-            {/* v238: December, on bodysuit pages (lib/decemberOffer). */}
-            {december && (
-              <p className="mb-3 text-[12px] font-medium leading-relaxed text-[#0a0a0a]">{DEC_PDP_LINE}</p>
-            )}
-            <button
-              ref={atcRef}
-              onClick={handleAdd}
-              disabled={adding}
-              className={`flex h-14 w-full items-center justify-center rounded-control text-[13px] font-semibold uppercase tracking-[0.16em] text-white shadow-[0_10px_24px_-12px_rgba(0,0,0,0.55)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a0a0a] disabled:opacity-60 ${
-                pairsLeft ? "bg-[#6b6b6b] hover:bg-[#555555]" : "bg-cta hover:bg-cta-hover"
-              }`}
-            >
-              {adding ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : pairsLeft ? (
-                `Pick ${pairsLeft} more pair${pairsLeft === 1 ? "" : "s"}`
-              ) : ctaNeed ? (
-                ctaNeed
-              ) : count > 1 ? (
-                bundle ? (
-                  <>
-                    Add {count} pairs{payLabel && <> — {payLabel}</>}
-                  </>
-                ) : (
-                  <>
-                    Add {count} to Bag — {payLabel}
-                  </>
-                )
-              ) : (
-                <>Add to Bag — {blackFriday ? payLabel : cur(unitPrice)}</>
-              )}
-            </button>
-            {/* v235 (owner's brief): when it arrives, as dates - the same
-                line as the bag's (lib/deliveryEstimate), from today's UK date. */}
-            {arrival && (
-              <div className="mt-3 space-y-0.5 text-center text-[12px] leading-relaxed text-[#555555]">
-                <p>{arrival.arrives}</p>
-                {arrival.christmas && <p>{arrival.christmas}</p>}
-              </div>
-            )}
-            </div>
-
-            {/* v238: "Complete the look" - the two add-ons, on every bodysuit
-                page, under Add to Bag (components/site/AddOns). */}
-            {isBodysuit(node.handle) && (
-              <div className="mt-6 max-lg:order-1">
-                <AddOnRow heading="Complete the look" place="page" />
-              </div>
-            )}
-
-            <div className="max-lg:order-1">
-              <TrustBadges handle={node.handle} title={node.title} productType={node.productType ?? ""} />
-            </div>
 
             {/* Tabs */}
             <div className="mt-10 max-lg:order-3">
