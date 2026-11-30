@@ -112,8 +112,9 @@ export function duoPrice(unit: number, second: number = unit): number {
  * saving can be shown that checkout doesn't give.
  */
 export interface MultiBuyTier {
-  /** Units of this product the tier puts in the bag. */
-  quantity: 1 | 2 | 3;
+  /** Units of this product the tier puts in the bag (v244: the bodysuits'
+      third card can be 3 or 4, lib/bodysuitBundles FULL_REFRESH_QTY). */
+  quantity: number;
   /** % off each unit at checkout; 0 = full price. */
   percent: number;
   /** "3+": more units keep the same rate. */
