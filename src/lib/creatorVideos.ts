@@ -29,6 +29,11 @@ import { storefrontApiRequest } from "@/lib/shopify";
  * v243: the badge field now allows only "Verified creator" or "Verified buyer"
  * (set in Shopify); the card shows whichever the entry has, after a blue
  * verified seal - the site never writes the text itself.
+ *
+ * v245 (ads chat, 30 Nov 2026): two more fields - rating (her own 1-5 star
+ * rating, filled only when she has actually given one) and gifted (true when
+ * she was sent it free). The card shows stars only with a rating, never by
+ * default.
  */
 
 export type CreatorVideoSource = { url: string; width: number; height: number };
@@ -46,6 +51,10 @@ export type CreatorVideo = {
   displayName: string;
   quote: string;
   badge: string;
+  /** v245: her own star rating, 1-5 - null when she hasn't given one (no stars shown). */
+  rating: number | null;
+  /** v245: she was sent it free ("Gifted" after the stars). */
+  gifted: boolean;
   colours: string[];
   sortOrder: number;
   showOnHomepage: boolean;
@@ -68,6 +77,8 @@ const QUERY = `
         display_name: field(key: "display_name") { value }
         quote: field(key: "quote") { value }
         badge: field(key: "badge") { value }
+        rating: field(key: "rating") { value }
+        gifted: field(key: "gifted") { value }
         colours: field(key: "colours") { value }
         sort_order: field(key: "sort_order") { value }
         show_on_homepage: field(key: "show_on_homepage") { value }
@@ -96,6 +107,8 @@ type RawNode = {
   display_name?: Field;
   quote?: Field;
   badge?: Field;
+  rating?: Field;
+  gifted?: Field;
   colours?: Field;
   sort_order?: Field;
   show_on_homepage?: Field;
@@ -112,6 +125,13 @@ function parseColours(raw: string | null | undefined): string[] {
   } catch {
     return raw.split(",").map((c) => c.trim()).filter(Boolean);
   }
+}
+
+/** v245: a whole number 1-5, else null - never a default rating. */
+export function parseRating(raw: string | null | undefined): number | null {
+  const s = (raw ?? "").trim();
+  if (!/^[1-5]$/.test(s)) return null;
+  return Number(s);
 }
 
 /** One entry as the site uses it, or null when it can't be shown (no MP4, poster or product). */
@@ -135,6 +155,8 @@ export function normalizeCreatorVideo(n: RawNode): CreatorVideo | null {
     displayName: (n.display_name?.value ?? "").trim() || creatorName,
     quote: (n.quote?.value ?? "").trim(),
     badge: (n.badge?.value ?? "").trim(),
+    rating: parseRating(n.rating?.value),
+    gifted: (n.gifted?.value ?? "").trim() === "true",
     colours: parseColours(n.colours?.value),
     sortOrder: Number.isFinite(sort) ? sort : 1000,
     showOnHomepage: (n.show_on_homepage?.value ?? "").trim() === "true",

@@ -490,6 +490,44 @@ function NameLine({ video }: { video: CreatorVideo }) {
   );
 }
 
+/** A five-point star, drawn here. */
+const STAR_POINTS = "12,2.8 14.645,9.159 21.511,9.71 16.28,14.19 17.878,20.89 12,17.3 6.122,20.89 7.72,14.19 2.489,9.71 9.355,9.159";
+
+/**
+ * v245 (ads chat, after Smooche): her own rating at the top of the card - five
+ * stars, 16px (15px on phones), 2px apart, the rated ones dusty rose #B99099
+ * and the rest #E9DDE0; then, when she was sent it free, "Gifted" (12px
+ * #8A8A8A) 8px after. Only with a rating from the data - never default stars.
+ */
+function CardStars({ rating, gifted }: { rating: number; gifted: boolean }) {
+  return (
+    <div data-creator-stars="" className="mb-3 flex items-center">
+      <span role="img" aria-label={`Rated ${rating} out of 5`} className="flex gap-0.5">
+        {[1, 2, 3, 4, 5].map((i) => {
+          const colour = i <= rating ? "#B99099" : "#E9DDE0";
+          return (
+            <svg
+              key={i}
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              focusable="false"
+              data-star={i <= rating ? "on" : "off"}
+              className="h-[15px] w-[15px] md:h-4 md:w-4"
+            >
+              <polygon points={STAR_POINTS} fill={colour} stroke={colour} strokeWidth="1" strokeLinejoin="round" />
+            </svg>
+          );
+        })}
+      </span>
+      {gifted && (
+        <span data-gifted="" className="ml-2 text-[12px] leading-none text-[#8A8A8A]">
+          Gifted
+        </span>
+      )}
+    </div>
+  );
+}
+
 /** The card's name line: the name, 12px, the blue seal, 6px, the badge text. */
 function CardNameLine({ video }: { video: CreatorVideo }) {
   if (!video.displayName && !video.badge) return null;
@@ -761,6 +799,7 @@ export function CreatorBand({
                   onOpen={() => setOpenAt(i)}
                 />
                 <div className="flex flex-col rounded-[12px] bg-white px-5 py-6 md:h-[338px] md:w-[380px]">
+                  {v.rating !== null && <CardStars rating={v.rating} gifted={v.gifted} />}
                   {v.caption && (
                     <p className="line-clamp-2 text-[18px] font-semibold capitalize leading-[1.3] tracking-[-0.6px] text-[#151515] md:text-[20px]">
                       {v.caption}

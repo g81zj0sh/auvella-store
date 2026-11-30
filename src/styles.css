@@ -433,6 +433,25 @@
   font-weight: 600;
 }
 
+/*
+ * v245 (ads chat, 30 Nov 2026): the bodysuit pages' free gifts unlock like
+ * Smooche's (Kaching Bundles' progressive gifts): the gift slides up and fades
+ * in (giftUnlock, 600ms ease-out); with reduced motion, a 150ms fade only.
+ * The heading's count crossfades (giftFadeIn / giftFadeOut).
+ */
+@keyframes giftUnlock {
+  0% { opacity: 0; transform: translateY(32px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+@keyframes giftFadeIn {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+@keyframes giftFadeOut {
+  0% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
 /* Hide horizontal scrollbars on tile/card rails (used by category tiles + homepage rails) */
 .no-scrollbar {
   -ms-overflow-style: none;
