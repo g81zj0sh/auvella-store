@@ -1,5 +1,5 @@
 import { Lock, ShieldCheck, Truck } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { shopifyImg } from "@/lib/shopify";
 import { PERK_UNLOCK, WASH_BAG } from "@/lib/perks";
 
@@ -17,8 +17,8 @@ import { PERK_UNLOCK, WASH_BAG } from "@/lib/perks";
  * bodysuits) and the mesh wash bag (3+ bodysuits) - unlocked from exactly what
  * the bag will hold once this selection is added (lib/perks perkPlan and the
  * free-delivery rule), so the tiles, the bag and checkout always agree. No
- * "worth £x". Unlocking fades the padlock out and the gift in (200ms); with
- * reduced motion it just switches.
+ * "worth £x". v245: how they unlock (and that a locked one can be tapped) is
+ * described above FreeGifts.
  */
 
 export type BundleCardOption = {
@@ -130,16 +130,83 @@ export function BundleCards({
   );
 }
 
+export type GiftKey = "delivery" | "protection" | "washbag";
+const GIFT_KEYS: GiftKey[] = ["delivery", "protection", "washbag"];
+
 export type GiftState = {
   delivery: boolean;
   protection: boolean;
   washbag: boolean;
   /** "Unlocks at 2", or the country's free-shipping threshold where 2+ doesn't apply. */
   deliveryNeeds: string;
+  /** v245: the smallest bundle that unlocks each gift still locked (its card's
+      quantity and name), if one does. */
+  unlockBy: Partial<Record<GiftKey, { quantity: number; label: string }>>;
 };
 
-export function FreeGifts({ gifts, className = "" }: { gifts: GiftState; className?: string }) {
-  const tiles: Array<{ key: string; name: string; unlocked: boolean; needs: string; art: ReactNode }> = [
+/*
+ * v245 (ads chat, 30 Nov 2026), after Kaching Bundles' progressive gifts on
+ * smooche.com:
+ * - Unlocking: the padlock fades out (150ms), then the gift slides up and fades
+ *   in (giftUnlock, 600ms ease-out); tiles unlocking together go 80ms apart.
+ * - The tile's background, border and text colours change over 250ms (ease).
+ * - Locking again: the gift fades out (200ms), the padlock fades back in, no slide.
+ * - The heading and the "x of 3" count crossfade (200ms).
+ * - Nothing changes size: the gift slides inside its own 48px box, the name
+ *   keeps two lines' room, "FREE" and "Unlocks at" share one slot, and the
+ *   hover's 2px edge is a 1px border plus a 1px inset shadow.
+ * - Reduced motion: opacity only, 150ms, no slide.
+ * - A locked tile is a button that picks the smallest bundle unlocking it.
+ */
+const UNLOCK_AFTER_LOCK_MS = 150;
+const UNLOCK_STAGGER_MS = 80;
+
+/** Text that crossfades (200ms) when it changes. */
+function FadeSwap({ text, className = "", ...data }: { text: string; className?: string } & Record<`data-${string}`, string>) {
+  const [items, setItems] = useState<Array<{ id: number; text: string; out?: boolean }>>([{ id: 0, text }]);
+  const [last, setLast] = useState(text);
+  if (text !== last) {
+    setLast(text);
+    setItems((xs) => {
+      const cur = xs[xs.length - 1];
+      return [{ ...cur, out: true }, { id: cur.id + 1, text }];
+    });
+  }
+  return (
+    <span className={`grid ${className}`} {...data}>
+      {items.map((it) => (
+        <span
+          key={it.id}
+          aria-hidden={it.out ? true : undefined}
+          data-current={it.out ? undefined : ""}
+          onAnimationEnd={it.out ? () => setItems((xs) => xs.filter((x) => x.id !== it.id)) : undefined}
+          className={`col-start-1 row-start-1 ${
+            it.out
+              ? "animate-[giftFadeOut_200ms_ease_forwards]"
+              : items.length > 1
+                ? "animate-[giftFadeIn_200ms_ease_backwards]"
+                : ""
+          }`}
+        >
+          {/* Never empty: an empty line has no baseline and the row would move. */}
+          {it.text || " "}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+export function FreeGifts({
+  gifts,
+  onUnlock,
+  className = "",
+}: {
+  gifts: GiftState;
+  /** Choose the bundle of this many (a locked tile was tapped). */
+  onUnlock?: (quantity: number) => void;
+  className?: string;
+}) {
+  const tiles: Array<{ key: GiftKey; name: string; unlocked: boolean; needs: string; art: ReactNode }> = [
     {
       key: "delivery",
       name: "Free delivery",
@@ -171,68 +238,147 @@ export function FreeGifts({ gifts, className = "" }: { gifts: GiftState; classNa
       ),
     },
   ];
+
+  /* Which tiles just unlocked, in order (for the 80ms stagger), and a fresh
+     element for each so its slide runs once. Worked out while rendering
+     (React's "state from the previous render"), so the first painted frame is
+     already the start of the animation. Tiles unlocked when the page opens
+     don't animate. */
+  const flags = tiles.map((t) => (t.unlocked ? "1" : "0")).join("");
+  const [anim, setAnim] = useState(() => ({
+    flags,
+    gen: { delivery: 0, protection: 0, washbag: 0 } as Record<GiftKey, number>,
+    delay: { delivery: 0, protection: 0, washbag: 0 } as Record<GiftKey, number>,
+  }));
+  if (flags !== anim.flags) {
+    const newly = GIFT_KEYS.filter((_, i) => flags[i] === "1" && anim.flags[i] !== "1");
+    const gen = { ...anim.gen };
+    const delay = { ...anim.delay };
+    newly.forEach((k, i) => {
+      gen[k] += 1;
+      delay[k] = UNLOCK_AFTER_LOCK_MS + i * UNLOCK_STAGGER_MS;
+    });
+    setAnim({ flags, gen, delay });
+  }
+
   const unlocked = tiles.filter((t) => t.unlocked).length;
+  const fade = "transition-opacity duration-200 motion-reduce:duration-150";
   return (
     <section aria-label="Free gifts" data-free-gifts="" className={className}>
-      <div className="flex items-baseline justify-between gap-3">
-        <p data-gifts-heading="" className="text-[12px] font-semibold uppercase tracking-[0.12em] text-[#151515]">
-          {unlocked ? "Free gifts unlocked" : "Unlock free gifts"}
-        </p>
-        {unlocked > 0 && (
-          <p data-gifts-count="" className="text-[12px] text-[#6b6b6b]">
-            {unlocked} of {tiles.length}
-          </p>
-        )}
-      </div>
-      {unlocked === 0 && <p className="mt-1 text-[12px] text-[#6b6b6b]">Add a second bodysuit to unlock</p>}
-      <ul className="mt-3 grid grid-cols-3 gap-2">
-        {tiles.map((t) => (
-          <li
-            key={t.key}
-            data-gift-tile={t.key}
-            data-unlocked={t.unlocked ? "" : undefined}
-            className={`flex flex-col items-center rounded-[10px] border px-1.5 pb-3 pt-3 text-center transition-colors duration-200 motion-reduce:transition-none ${
-              t.unlocked ? "border-[#B99099] bg-white" : "border-[#EBDCE0] bg-[#FAF6F7]"
-            }`}
+      <div className="flex items-center justify-between gap-3">
+        {/* The two headings share one slot and crossfade. */}
+        <p data-gifts-heading="" className="grid text-[12px] font-semibold uppercase tracking-[0.12em] text-[#151515]">
+          <span
+            data-current={unlocked ? undefined : ""}
+            aria-hidden={unlocked ? true : undefined}
+            className={`col-start-1 row-start-1 transition-[opacity,visibility] duration-200 ${unlocked ? "invisible opacity-0" : "opacity-100"}`}
           >
-            <span className="relative grid h-12 w-12 place-items-center">
-              <Lock
-                aria-hidden="true"
-                data-gift-lock=""
-                className={`absolute h-5 w-5 text-[#B99099] transition-opacity duration-200 motion-reduce:transition-none ${
-                  t.unlocked ? "opacity-0" : "opacity-100"
-                }`}
-                strokeWidth={1.75}
-              />
-              <span
-                data-gift-art=""
-                className={`absolute inset-0 grid place-items-center transition-[opacity,transform] duration-200 motion-reduce:transition-none ${
-                  t.unlocked ? "scale-100 opacity-100" : "scale-75 opacity-0"
-                }`}
+            Unlock free gifts
+          </span>
+          <span
+            data-current={unlocked ? "" : undefined}
+            aria-hidden={unlocked ? undefined : true}
+            className={`col-start-1 row-start-1 transition-[opacity,visibility] duration-200 ${unlocked ? "opacity-100" : "invisible opacity-0"}`}
+          >
+            Free gifts unlocked
+          </span>
+        </p>
+        <FadeSwap data-gifts-count="" text={unlocked ? `${unlocked} of ${tiles.length}` : ""} className="text-[12px] text-[#6b6b6b]" />
+      </div>
+      {/* Keeps its line either way, so the tiles never move. */}
+      <p
+        data-gifts-hint=""
+        aria-hidden={unlocked ? true : undefined}
+        className={`mt-1 text-[12px] text-[#6b6b6b] transition-[opacity,visibility] duration-200 ${unlocked ? "invisible opacity-0" : "opacity-100"}`}
+      >
+        Add a second bodysuit to unlock
+      </p>
+      <ul className="mt-3 grid grid-cols-3 gap-2">
+        {tiles.map((t) => {
+          const by = t.unlocked ? undefined : gifts.unlockBy[t.key];
+          const tappable = !!by && !!onUnlock;
+          const animate = t.unlocked && anim.gen[t.key] > 0;
+          return (
+            <li key={t.key} className="flex">
+              <button
+                type="button"
+                data-gift-tile={t.key}
+                data-unlocked={t.unlocked ? "" : undefined}
+                aria-disabled={tappable ? undefined : true}
+                aria-label={
+                  t.unlocked
+                    ? `${t.name}: unlocked`
+                    : by
+                      ? `Unlock ${t.name.toLowerCase()}: choose ${by.label}`
+                      : `${t.name}: ${t.needs.toLowerCase()}`
+                }
+                onClick={() => {
+                  if (tappable && by) onUnlock?.(by.quantity);
+                }}
+                className={`flex w-full flex-col items-center rounded-[10px] border px-1.5 pb-3 pt-3 text-center transition-[background-color,border-color,box-shadow] duration-[250ms] ease-[ease] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#151515] motion-reduce:duration-150 ${
+                  t.unlocked ? "cursor-default border-[#B99099] bg-white" : "border-[#EBDCE0] bg-[#FAF6F7]"
+                } ${tappable ? "cursor-pointer hover:border-[#B99099] hover:[box-shadow:inset_0_0_0_1px_#B99099]" : t.unlocked ? "" : "cursor-default"}`}
               >
-                {t.art}
-              </span>
-            </span>
-            <span
-              data-gift-name=""
-              className={`mt-1.5 text-[12px] leading-tight ${t.unlocked ? "font-semibold text-[#151515]" : "text-[#6b6b6b]"}`}
-            >
-              {t.name}
-            </span>
-            {t.unlocked ? (
-              <span
-                data-gift-free=""
-                className="mt-1.5 rounded-pill bg-[#B99099] px-1.5 py-px text-[10px] font-bold uppercase tracking-[0.08em] text-white"
-              >
-                Free<span className="sr-only">, unlocked</span>
-              </span>
-            ) : (
-              <span data-gift-needs="" className="mt-1 text-[11px] leading-tight text-[#6b6b6b]">
-                {t.needs}
-              </span>
-            )}
-          </li>
-        ))}
+                <span className="relative grid h-12 w-12 place-items-center overflow-hidden">
+                  <Lock
+                    aria-hidden="true"
+                    data-gift-lock=""
+                    className={`absolute h-5 w-5 text-[#B99099] transition-opacity motion-reduce:duration-150 ${
+                      t.unlocked ? "opacity-0 duration-150" : "opacity-100 duration-200"
+                    }`}
+                    strokeWidth={1.75}
+                  />
+                  <span
+                    key={`${t.key}-${anim.gen[t.key]}`}
+                    data-gift-art=""
+                    style={animate ? ({ "--gift-delay": `${anim.delay[t.key]}ms` } as CSSProperties) : undefined}
+                    className={`absolute inset-0 grid place-items-center ${
+                      t.unlocked
+                        ? `opacity-100 ${
+                            animate
+                              ? "animate-[giftUnlock_600ms_ease-out_backwards] [animation-delay:var(--gift-delay)] motion-reduce:animate-[giftFadeIn_150ms_linear_backwards] motion-reduce:[animation-delay:0ms]"
+                              : ""
+                          }`
+                        : `opacity-0 ${fade}`
+                    }`}
+                  >
+                    {t.art}
+                  </span>
+                </span>
+                {/* Two lines' room, so a bolder name can't change the height. */}
+                <span
+                  data-gift-name=""
+                  className={`mt-1.5 flex h-[30px] items-center text-[12px] leading-[15px] transition-colors duration-[250ms] ease-[ease] motion-reduce:duration-150 ${
+                    t.unlocked ? "font-semibold text-[#151515]" : "text-[#6b6b6b]"
+                  }`}
+                >
+                  {t.name}
+                </span>
+                {/* "FREE" and "Unlocks at" share one slot. */}
+                <span className="mt-1 grid place-items-center">
+                  <span
+                    data-gift-free=""
+                    aria-hidden={t.unlocked ? undefined : true}
+                    className={`col-start-1 row-start-1 rounded-pill bg-[#B99099] px-1.5 py-px text-[10px] font-bold uppercase tracking-[0.08em] text-white transition-[opacity,visibility] duration-[250ms] motion-reduce:duration-150 ${
+                      t.unlocked ? "opacity-100" : "invisible opacity-0"
+                    }`}
+                  >
+                    Free
+                  </span>
+                  <span
+                    data-gift-needs=""
+                    aria-hidden={t.unlocked ? true : undefined}
+                    className={`col-start-1 row-start-1 text-[11px] leading-tight text-[#6b6b6b] transition-[opacity,visibility] duration-[250ms] motion-reduce:duration-150 ${
+                      t.unlocked ? "invisible opacity-0" : "opacity-100"
+                    }`}
+                  >
+                    {t.needs}
+                  </span>
+                </span>
+              </button>
+            </li>
+          );
+        })}
       </ul>
     </section>
   );
