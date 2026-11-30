@@ -64,7 +64,7 @@ import {
   bundleTotal as bodysuitBundleTotal,
   type BundleOffer,
 } from "@/lib/bodysuitBundles";
-import { BundleCards, FreeGifts } from "@/components/site/BodysuitBundles";
+import { BundleCards, FreeGifts, type GiftState } from "@/components/site/BodysuitBundles";
 import { metaContentId, trackMetaEvent } from "@/lib/metaPixel";
 import { trackCheckoutTap } from "@/lib/metaCheckout";
 import { checkoutInSameTab, openCheckoutHere } from "@/lib/checkoutTab";
@@ -1063,15 +1063,38 @@ function ProductPage() {
   const realBag = bagItems.filter((i) => !perkKindOf(i.variantId));
   const giftPlanAfter = (items: typeof bagItems) =>
     perkPlan([...items.filter((i) => !perkKindOf(i.variantId)), pendingLine]);
-  const afterPlan = perkPlan([...realBag, pendingLine]);
   const bagSubtotal = realBag.reduce((s, i) => s + parseFloat(i.price.amount) * i.quantity, 0);
-  const gifts = {
-    delivery: freeFromTwo
-      ? deliveryCount([...realBag, pendingLine]).freeByRule
-      : payTotal + bagSubtotal >= freeShippingThreshold(currency),
-    protection: afterPlan.protectionFree,
-    washbag: afterPlan.washBagFree,
+  /** The gifts the bag will have with `q` of this product added. */
+  const giftsAt = (q: number) => {
+    const pending = { ...pendingLine, quantity: q };
+    const plan = perkPlan([...realBag, pending]);
+    const t = tiers.find((x) => x.quantity === q) ?? { quantity: q, percent: 0 };
+    const total = q === count ? payTotal : totalAt(tierUnitPrices(t), t.percent);
+    return {
+      delivery: freeFromTwo
+        ? deliveryCount([...realBag, pending]).freeByRule
+        : total + bagSubtotal >= freeShippingThreshold(currency),
+      protection: plan.protectionFree,
+      washbag: plan.washBagFree,
+    };
+  };
+  const giftsNow = giftsAt(count);
+  /* v245: a locked tile picks the smallest bundle that unlocks it. */
+  const unlockBy: GiftState["unlockBy"] = {};
+  if (bundleOffer) {
+    for (const k of ["delivery", "protection", "washbag"] as const) {
+      if (giftsNow[k]) continue;
+      const t = tiers.find((x) => giftsAt(x.quantity)[k]);
+      if (t) {
+        const n = bundleName(t.quantity);
+        unlockBy[k] = { quantity: t.quantity, label: n.qty ? `${n.name} ${n.qty}` : n.name };
+      }
+    }
+  }
+  const gifts: GiftState = {
+    ...giftsNow,
     deliveryNeeds: freeFromTwo ? "Unlocks at 2" : `Unlocks at ${shipThreshold}`,
+    unlockBy,
   };
 
   /* This exact selection (tier + variants) is what the main button last added
@@ -2033,7 +2056,7 @@ function ProductPage() {
                 />
                 {itemRows}
                 <p className="mt-2 text-[11px] text-[#666666]">{bundleNote(bundleOffer)}</p>
-                <FreeGifts gifts={gifts} className="mt-6" />
+                <FreeGifts gifts={gifts} onUnlock={choosePack} className="mt-6" />
               </div>
             )}
 
