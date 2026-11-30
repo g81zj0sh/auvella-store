@@ -16,6 +16,7 @@ import { fetchProductsByHandles, type ShopifyProduct } from "@/lib/shopify";
 import { ProductCard } from "@/components/site/ProductCard";
 import { getCreatorVideos, useCreatorVideos, type CreatorVideo } from "@/lib/creatorVideos";
 import { CreatorBand } from "@/components/site/CreatorVideos";
+import { LockKeyhole, PackageCheck, RotateCcw, Truck } from "lucide-react";
 
 import { mediaUrl } from "@/lib/videoRange";
 /* Videos load from /media/ so they're answered in byte ranges (v198). */
@@ -864,6 +865,9 @@ function Index() {
         </div>
       </section>
 
+      {/* v243 (ads chat): the trust bar, straight under the hero. */}
+      <TrustBar />
+
       <EssentialsSection />
 
       {/* v242: "Real try-ons" - every creator video marked for the homepage
@@ -947,6 +951,45 @@ function Index() {
 }
 
 /* ------------------------------------------------------------------ */
+/* v243 — trust bar under the hero                                     */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Ads chat, 30 Nov 2026 ("trust look polish"): full width, 56px tall, blush
+ * #FAF6F7, four items with small dusty rose #B99099 icons, 13px #151515; 2x2
+ * on phones. The free-delivery item says "(excl. underwear)" like everywhere
+ * else (owner, 30 Nov 2026), and where that offer doesn't apply it names the
+ * country's own free-shipping threshold, as the marquee does.
+ */
+function TrustBar() {
+  const { country } = useShippingCountry();
+  const displayCurrency = usePreferences((s) => s.currency);
+  const items = [
+    {
+      icon: Truck,
+      text: inFreeDeliveryCountry(country.code)
+        ? "Free delivery on 2+ items (excl. underwear)"
+        : `Free shipping on orders over ${freeShippingThresholdFmt(displayCurrency)}`,
+    },
+    { icon: RotateCcw, text: "30-day returns" },
+    { icon: PackageCheck, text: "Tracked delivery" },
+    { icon: LockKeyhole, text: "Secure checkout" },
+  ];
+  return (
+    <section aria-label="Shopping with us" data-trust-bar="" className="bg-[#FAF6F7]">
+      <ul className="container-px grid grid-cols-2 gap-x-4 gap-y-3 py-3.5 md:flex md:h-14 md:items-center md:justify-center md:gap-x-12 md:py-0">
+        {items.map(({ icon: Icon, text }) => (
+          <li key={text} className="flex items-center gap-2 text-[13px] leading-[1.3] text-[#151515]">
+            <Icon aria-hidden="true" className="h-[18px] w-[18px] shrink-0 text-[#B99099]" strokeWidth={1.75} />
+            <span>{text}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* Section 6 — black scrolling marquee                                 */
 /* ------------------------------------------------------------------ */
 
@@ -996,17 +1039,21 @@ function MarqueeStrip() {
 const ugcItems = [
   /* Verified product matches — each image links to the exact piece it features */
   /* Three of these pointed at products deleted in September; re-matched by
-     eye against the live catalogue on 26 Sept 2026. */
-  { image: ugc1.url, handle: "one-piece-shapewear-bodysuit-with-tummy-control", label: "@maelinaaa" },
-  { image: ugc2.url, handle: "long-sleeve-zip-one-piece-swimsuit", label: "@sofiarrx" },
-  { image: ugc3Black, handle: "high-waist-body-shaping-shorts", label: "@ellavayne" },
-  { image: ugc4.url, handle: "satin-tie-waist-robe", label: "@zara.renn" },
-  { image: ugc5.url, handle: "strapless-tummy-control-body-shaper", label: "@noraluxe" },
-  { image: ugc6.url, handle: "womens-tie-side-triangle-bikini-set", label: "@chloemerritt" },
-  { image: ugc7.url, handle: "seamless-sculpting-bodysuit", label: "@tessavibes" },
-  { image: ugc8.url, handle: "auvella-long-sleeve-sculpting-bodysuit", label: "@oliviaarc" },
-  { image: ugc9.url, handle: "one-piece-shapewear-bodysuit-with-tummy-control", label: "@briellxo" },
+     eye against the live catalogue on 26 Sept 2026. v243 (ads chat, 30 Nov
+     2026): no @handles under the photos - they weren't real customers or our
+     creators, so they read as fake. The photos and SHOP THIS LOOK stay. */
+  { image: ugc1.url, handle: "one-piece-shapewear-bodysuit-with-tummy-control" },
+  { image: ugc2.url, handle: "long-sleeve-zip-one-piece-swimsuit" },
+  { image: ugc3Black, handle: "high-waist-body-shaping-shorts" },
+  { image: ugc4.url, handle: "satin-tie-waist-robe" },
+  { image: ugc5.url, handle: "strapless-tummy-control-body-shaper" },
+  { image: ugc6.url, handle: "womens-tie-side-triangle-bikini-set" },
+  { image: ugc7.url, handle: "seamless-sculpting-bodysuit" },
+  { image: ugc8.url, handle: "auvella-long-sleeve-sculpting-bodysuit" },
+  { image: ugc9.url, handle: "one-piece-shapewear-bodysuit-with-tummy-control" },
 ];
+/** The photo's alt text: the piece it links to, from its handle. */
+const lookAlt = (handle: string) => `Shop this look: the ${handle.replace(/-/g, " ")}`;
 
 /* UGC entries whose handle is a product (not a collection) */
 function UgcStrip() {
@@ -1069,12 +1116,11 @@ function UgcStrip() {
               className="group relative block w-[42vw] shrink-0 md:w-[calc((100%-1.25rem)/6)]"
             >
               <div className="relative aspect-square overflow-hidden bg-[#f5f5f5]">
-                <EditorialImage src={u.image} alt={u.label} position="center" />
+                <EditorialImage src={u.image} alt={lookAlt(u.handle)} position="center" />
                 <div className="absolute inset-0 flex items-center justify-center bg-black/0 opacity-0 transition-all duration-[250ms] group-hover:bg-black/35 group-hover:opacity-100">
                   <span className="text-[10px] uppercase tracking-widest text-white">Shop This Look</span>
                 </div>
               </div>
-              <p className="mt-2 text-[11px] uppercase tracking-[0.1em] text-[#888888]">{u.label}</p>
             </Link>
           ))}
         </div>

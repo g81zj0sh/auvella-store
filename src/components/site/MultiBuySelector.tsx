@@ -147,13 +147,11 @@ export function MultiBuySelector({
                 onChange={() => onChange(t.quantity)}
                 className="sr-only"
               />
+              {/* v243 (ads chat): offer tags in the accent - blush and dusty rose. */}
               {badge && (
                 <span
-                  className={`absolute -top-3 right-3 rounded-pill px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.1em] ${
-                    bold
-                      ? "bg-[#0a0a0a] text-white"
-                      : "border border-[#0a0a0a] bg-white text-[#0a0a0a]"
-                  }`}
+                  data-offer-pill=""
+                  className="absolute -top-3 right-3 rounded-pill border border-[#B99099] bg-[#FAF6F7] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-[#151515]"
                 >
                   {badge}
                 </span>

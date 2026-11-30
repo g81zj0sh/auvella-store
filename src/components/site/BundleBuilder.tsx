@@ -108,8 +108,12 @@ export function BundleTiles({
                 onChange={() => onChange(t.pairs)}
                 className="sr-only"
               />
+              {/* v243 (ads chat): offer tags in the accent, not black. */}
               {t.badge && (
-                <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-pill bg-[#0a0a0a] px-2 py-0.5 text-[9px] font-semibold uppercase tracking-[0.08em] text-white">
+                <span
+                  data-offer-pill=""
+                  className="absolute -top-2.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-pill border border-[#B99099] bg-[#FAF6F7] px-2 py-0.5 text-[9px] font-semibold uppercase tracking-[0.08em] text-[#151515]"
+                >
                   {t.badge}
                 </span>
               )}

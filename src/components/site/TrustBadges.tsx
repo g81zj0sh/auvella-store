@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { BadgeCheck, PackageCheck, ShieldCheck, Shirt, Truck, type LucideIcon } from "lucide-react";
+import { BadgeCheck, PackageCheck, ShieldCheck, Truck, type LucideIcon } from "lucide-react";
 import { HYGIENE_DETAIL, HYGIENE_TITLE, isFinalSale, isHygieneItem } from "@/lib/returnsPolicy";
 
 /*
@@ -35,6 +35,23 @@ function hasWaistband(title: string, productType = ""): boolean {
   return !/swim/i.test(productType) && WAISTBAND.test(title);
 }
 
+const TRACKED: Badge = {
+  icon: Truck,
+  title: "Tracked delivery",
+  detail: "Lost or damaged parcels replaced or refunded",
+  slug: "shipping",
+};
+const NO_ROLL: Badge = {
+  icon: BadgeCheck,
+  title: "No-Roll Waistband Promise",
+  detail: "Stays in place as you move",
+};
+
+/*
+ * v243 (ads chat, 30 Nov 2026): the Try-On Guarantee badge is gone - the
+ * guarantee box under Add to Bag (components/site/GuaranteeBox) says it now -
+ * and Tracked delivery stays. Final-sale and hygiene items keep their badges.
+ */
 export function TrustBadges({
   handle,
   title,
@@ -44,45 +61,32 @@ export function TrustBadges({
   title: string;
   productType?: string;
 }) {
-  const badges: Badge[] = [
-    isFinalSale(handle)
-      ? {
-          icon: ShieldCheck,
-          title: "Final sale for hygiene",
-          detail: "Faulty or wrong items replaced or refunded at no cost",
-          slug: "returns",
-        }
-      : isHygieneItem(handle, title)
+  const returns: Badge | null = isFinalSale(handle)
+    ? {
+        icon: ShieldCheck,
+        title: "Final sale for hygiene",
+        detail: "Faulty or wrong items replaced or refunded at no cost",
+        slug: "returns",
+      }
+    : isHygieneItem(handle, title)
       ? {
           icon: PackageCheck,
           title: HYGIENE_TITLE,
           detail: HYGIENE_DETAIL,
           slug: "returns",
         }
-      : {
-          icon: Shirt,
-          title: "Try-On Guarantee",
-          detail: "30 days to return or exchange, unworn with tags on",
-          slug: "returns",
-        },
-    hasWaistband(title, productType)
-      ? {
-          icon: BadgeCheck,
-          title: "No-Roll Waistband Promise",
-          detail: "Stays in place as you move",
-        }
-      : {
-          icon: Truck,
-          title: "Tracked delivery",
-          detail: "Lost or damaged parcels replaced or refunded",
-          slug: "shipping",
-        },
-  ];
+      : null;
+  const waistband = hasWaistband(title, productType);
+  const badges: Badge[] = returns
+    ? [returns, waistband ? NO_ROLL : TRACKED]
+    : waistband
+      ? [NO_ROLL, TRACKED]
+      : [TRACKED];
 
   return (
     <ul
       aria-label="Our promises"
-      className="mt-4 grid grid-cols-2 gap-3 border-y border-[#EBEBEB] py-4"
+      className={`mt-4 grid ${badges.length > 1 ? "grid-cols-2" : "grid-cols-1"} gap-3 border-y border-[#EBEBEB] py-4`}
     >
       {badges.map(({ icon: Icon, title, detail, slug }, i) => {
         const body = (
