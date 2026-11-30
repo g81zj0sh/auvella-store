@@ -1,5 +1,6 @@
 import { isHiddenProduct, withoutHidden } from "@/lib/perks";
 import { GALLERY_VIDEO_HANDLES } from "@/lib/galleryVideo";
+import { creatorRef, creatorRefAttributes, creatorRefNeeded, markCreatorRefApplied } from "@/lib/creatorRef";
 import { readConsent } from "@/lib/consent";
 import { isSiteDeliveryCode } from "@/lib/freeDelivery";
 import { toast } from "sonner";
@@ -592,13 +593,21 @@ function lineInput(item: { variantId: string; quantity: number; attributes?: Car
   };
 }
 
+/* v241: a new cart carries this visit's creator referral (lib/creatorRef) as
+   the cart attribute creator_ref. The site sets no other cart attributes. */
+function cartInput(lines: ReturnType<typeof lineInput>[]) {
+  const attributes = creatorRefAttributes();
+  return { lines, buyerIdentity: buyerIdentity(), ...(attributes ? { attributes } : {}) };
+}
+
 export async function createShopifyCart(item: {
   variantId: string;
   quantity: number;
   attributes?: CartLineAttributes;
 }) {
+  const ref = creatorRef();
   const data = await storefrontApiRequest(CART_CREATE_MUTATION, {
-    input: { lines: [lineInput(item)], buyerIdentity: buyerIdentity() },
+    input: cartInput([lineInput(item)]),
   });
   const errs = data?.data?.cartCreate?.userErrors ?? [];
   if (errs.length) {
@@ -609,7 +618,40 @@ export async function createShopifyCart(item: {
   if (!cart?.checkoutUrl) return null;
   const lineId = cart.lines.edges[0]?.node?.id;
   if (!lineId) return null;
+  markCreatorRefApplied(cart.id, ref);
   return { cartId: cart.id, checkoutUrl: formatCheckoutUrl(cart.checkoutUrl), lineId };
+}
+
+const CART_ATTRIBUTES_UPDATE_MUTATION = `
+  mutation cartAttributesUpdate($cartId: ID!, $attributes: [AttributeInput!]!) {
+    cartAttributesUpdate(cartId: $cartId, attributes: $attributes) {
+      cart { id attributes { key value } }
+      userErrors { field message }
+    }
+  }
+`;
+
+/**
+ * v241: puts this visit's creator referral on an existing cart, once per name
+ * per cart (lib/creatorRef). Shopify replaces a cart's attributes as a set;
+ * the site sets no others, so creator_ref is the whole set. Never throws.
+ */
+export async function applyCreatorRefToCart(cartId: string | null | undefined): Promise<void> {
+  if (!cartId || !creatorRefNeeded(cartId)) return;
+  const ref = creatorRef();
+  const attributes = creatorRefAttributes();
+  if (!ref || !attributes) return;
+  try {
+    const data = await storefrontApiRequest(CART_ATTRIBUTES_UPDATE_MUTATION, { cartId, attributes });
+    const errs = data?.data?.cartAttributesUpdate?.userErrors ?? [];
+    if (errs.length || !data?.data?.cartAttributesUpdate?.cart) {
+      console.error("Creator referral not saved on the cart:", errs);
+      return;
+    }
+    markCreatorRefApplied(cartId, ref);
+  } catch (e) {
+    console.error("Creator referral not saved on the cart:", e);
+  }
 }
 
 /*
@@ -621,8 +663,9 @@ export async function recreateShopifyCart(
   lines: Array<{ variantId: string; quantity: number; attributes?: CartLineAttributes }>,
 ) {
   if (!lines.length) return null;
+  const ref = creatorRef();
   const data = await storefrontApiRequest(CART_CREATE_MUTATION, {
-    input: { lines: lines.map(lineInput), buyerIdentity: buyerIdentity() },
+    input: cartInput(lines.map(lineInput)),
   });
   const errs = data?.data?.cartCreate?.userErrors ?? [];
   if (errs.length) {
@@ -631,6 +674,7 @@ export async function recreateShopifyCart(
   }
   const cart = data?.data?.cartCreate?.cart;
   if (!cart?.checkoutUrl) return null;
+  markCreatorRefApplied(cart.id, ref);
   // Key line IDs by variant, not by position: Shopify merges lines that share a
   // merchandise ID, so the returned order need not match the order sent.
   const lineIdByVariant: Record<string, string> = {};
