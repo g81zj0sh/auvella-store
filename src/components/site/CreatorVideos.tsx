@@ -4,6 +4,8 @@ import { Check, ChevronLeft, ChevronRight, Pause, Play, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { shopifyImg } from "@/lib/shopify";
 import { pickSource, type CreatorVideo } from "@/lib/creatorVideos";
+import { CheckBadge } from "@/components/site/CheckBadge";
+import { RoundArrow } from "@/components/site/RoundArrow";
 
 /*
  * Creator videos (lib/creatorVideos).
@@ -300,17 +302,9 @@ function PlayDisc() {
   );
 }
 
-/** A blue verified seal - eight rounded scallops - with a white tick. Drawn here. */
+/** The blue verified seal (components/site/CheckBadge). */
 function VerifiedSeal({ className = "" }: { className?: string }) {
-  return (
-    <svg data-verified-seal="" viewBox="0 0 24 24" aria-hidden="true" focusable="false" className={className}>
-      <path
-        fill="#00A3F5"
-        d="M8.603 3.799A4.49 4.49 0 0 1 12 2.25A4.49 4.49 0 0 1 15.397 3.799A4.49 4.49 0 0 1 18.894 5.106A4.49 4.49 0 0 1 20.201 8.603A4.49 4.49 0 0 1 21.75 12A4.49 4.49 0 0 1 20.201 15.397A4.49 4.49 0 0 1 18.894 18.894A4.49 4.49 0 0 1 15.397 20.201A4.49 4.49 0 0 1 12 21.75A4.49 4.49 0 0 1 8.603 20.201A4.49 4.49 0 0 1 5.106 18.894A4.49 4.49 0 0 1 3.799 15.397A4.49 4.49 0 0 1 2.25 12A4.49 4.49 0 0 1 3.799 8.603A4.49 4.49 0 0 1 5.106 5.106A4.49 4.49 0 0 1 8.603 3.799Z"
-      />
-      <path d="M8.4 12.3l2.45 2.45 4.75-5.4" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
+  return <CheckBadge color="#00A3F5" data-verified-seal="" className={className} />;
 }
 
 /* ------------------------------------------------------------------ */
@@ -812,27 +806,12 @@ export function CreatorBand({
           })}
         </ul>
 
-        {/* Desktop only, and only when the slides don't all fit. */}
+        {/* Desktop only, and only when the slides don't all fit. v243 (ads
+            chat): the product photos' 40px round white arrows. */}
         {nav.overflow && (
-          <div className="mt-4 hidden gap-2 md:flex">
-            <button
-              type="button"
-              aria-label="Previous try-on"
-              onClick={() => step(-1)}
-              disabled={nav.start}
-              className="grid h-8 w-8 place-items-center rounded-full border border-[#0a0a0a] bg-white text-[#0a0a0a] transition-opacity disabled:cursor-default disabled:border-[#c4c4c4] disabled:text-[#c4c4c4]"
-            >
-              <ChevronLeft className="h-4 w-4" strokeWidth={1.6} />
-            </button>
-            <button
-              type="button"
-              aria-label="Next try-on"
-              onClick={() => step(1)}
-              disabled={nav.end}
-              className="grid h-8 w-8 place-items-center rounded-full border border-[#0a0a0a] bg-white text-[#0a0a0a] transition-opacity disabled:cursor-default disabled:border-[#c4c4c4] disabled:text-[#c4c4c4]"
-            >
-              <ChevronRight className="h-4 w-4" strokeWidth={1.6} />
-            </button>
+          <div className="mt-4 hidden gap-3 md:flex">
+            <RoundArrow dir="prev" aria-label="Previous try-on" onClick={() => step(-1)} disabled={nav.start} />
+            <RoundArrow dir="next" aria-label="Next try-on" onClick={() => step(1)} disabled={nav.end} />
           </div>
         )}
       </div>

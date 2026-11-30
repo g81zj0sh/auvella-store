@@ -97,13 +97,15 @@ export function PerkUnlocks({
                     : "cursor-pointer border-[#e6e4e0] bg-[#faf9f7] hover:border-[#0a0a0a]"
                 }`}
               >
+                {/* v243 (ads chat): an unlocked gift's tag in the accent, not black. */}
                 <span
-                  className={`absolute -top-2.5 left-1/2 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-pill px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] ${
-                    on ? "bg-[#0a0a0a] text-white" : "bg-[#e6e4e0] text-[#555555]"
+                  data-offer-pill={on ? "" : undefined}
+                  className={`absolute -top-2.5 left-1/2 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-pill border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] ${
+                    on ? "border-[#B99099] bg-[#FAF6F7] text-[#151515]" : "border-transparent bg-[#e6e4e0] text-[#555555]"
                   }`}
                 >
                   Free
-                  {g.value && <s className={on ? "text-white/65" : "text-[#555555]"}>{g.value}</s>}
+                  {g.value && <s className={on ? "text-[#6b6b6b]" : "text-[#555555]"}>{g.value}</s>}
                 </span>
                 <span className="grid h-10 place-items-center">
                   {on ? g.icon : <Lock className="h-5 w-5 text-[#8a8a8a]" aria-hidden="true" />}
