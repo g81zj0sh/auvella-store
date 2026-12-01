@@ -24,13 +24,14 @@ what came off the site, where it lived, and how to bring each piece back.
 | `focusBodysuitsQuery` (the Bodysuits collection, the pool for every recommendation row), `fetchFixes` | `src/lib/focusProducts.ts` |
 | 302 for every `/collections/<handle>` except bodysuits, query string kept | `src/server.ts` (after `legacyRedirect`) and the top of the loader in `src/routes/collections.$handle.tsx` (clicks inside the site) |
 | A product Shopify doesn't return at all is a 302 to `/collections/bodysuits` (it was a real 404 since v188) | end of the loader in `src/routes/product.$handle.tsx` |
-| The fixes row on the homepage (`FixesSection`) and the card's `fromPrice` option | `src/routes/index.tsx`, `src/components/site/ProductCard.tsx` |
+| v247 (owner, 1 Dec 2026): the two fixes only in "Complete the look" — not in the menu, footer, 404 page, homepage or search suggestions (`SHOP_LINKS` is just Bodysuits). v246's homepage fixes row (`FixesSection`) was taken out again; the card's `fromPrice` option it used is still there | `src/lib/focusStore.ts`, `src/routes/index.tsx`, `src/components/site/ProductCard.tsx` |
 
 ## Menu, desktop and phone — `src/components/site/Header.tsx`
 
-Now: **Bodysuits** (`/collections/bodysuits`), **Stick-On Push-Up Bra**
-(`/product/stick-on-push-up-bra`), **Lift Tape** (`/product/lift-tape`).
-Logo, search, favourites, account and bag are unchanged.
+Now: **Bodysuits** (`/collections/bodysuits`) only. v246 also had the
+Stick-On Push-Up Bra and Lift Tape; v247 (owner) took them off — they're made
+for the bodysuits and sold in "Complete the look". Logo, search, favourites,
+account and bag are unchanged.
 
 Removed (each top-level item linked to its collection):
 
@@ -56,8 +57,8 @@ menu's expandable rows (`expanded` state). To bring them back, copy those into
 
 Kept: announcement bar, hero ("Built for the day, not the photo."), "The Daily
 Rotation" December slide, trust bar, "Start with the essentials", "Real
-try-ons", the scrolling bar, the brand quote. New: "The fixes" row after
-"Real try-ons".
+try-ons", the scrolling bar, the brand quote. v246 added a "The fixes" row
+after "Real try-ons" (the bra and the tape); v247 (owner) removed it again.
 
 Removed or changed:
 
@@ -82,7 +83,8 @@ plus the helpers and imports it uses.
 
 ## Footer — `src/components/site/Footer.tsx`
 
-"More" now: Bodysuits, Stick-On Push-Up Bra, Lift Tape, About Us, Size Guide.
+"More" now: Bodysuits, About Us, Size Guide (v246 also had the bra and the
+tape; v247 took them off).
 Removed: Shapewear, Bras, Lounge & Sleep, Dresses, Swim, New In (the
 `shopLinks` list at the tag). Help, newsletter, social icons and policy links
 are unchanged.
@@ -91,15 +93,15 @@ are unchanged.
 
 | Where | Before (at the tag) | Now | File |
 |---|---|---|---|
-| 404 page | Shop all, Shapewear, Bras | the menu's three links | `src/routes/__root.tsx` (`NOT_FOUND_LINKS`) |
+| 404 page | Shop all, Shapewear, Bras | Bodysuits (the menu's links) | `src/routes/__root.tsx` (`NOT_FOUND_LINKS`) |
 | Empty bag | "Shop Best Sellers" (`everyday-support-edit`) and "New In" | "Shop Bodysuits" | `src/components/site/CartDrawer.tsx` |
 | Bag, "Frequently bought together" | Shopify's recommendations | Shopify's picks among the bodysuits, then the Bodysuits collection | `CartDrawer.tsx` |
 | Account | "Continue Shopping" and "Shop Best Sellers" to `everyday-support-edit` | to `bodysuits`; "Shop Bodysuits" | `src/routes/account.index.tsx` |
 | Favourites, empty | "Shop Best Sellers" | "Shop Bodysuits" | `src/routes/favourites.tsx` |
-| Search | suggestions Bodysuit, Shapewear, Bra, Lounge Set, Pyjamas, Thong; first four products of the catalogue before typing; "browse everything new" (`new-in`) | Bodysuit, Stick-on bra, Lift tape; four from the Bodysuits collection; "browse all bodysuits" | `src/components/site/SearchDrawer.tsx` |
+| Search | suggestions Bodysuit, Shapewear, Bra, Lounge Set, Pyjamas, Thong; first four products of the catalogue before typing; "browse everything new" (`new-in`) | Bodysuit; four from the Bodysuits collection; "browse all bodysuits" | `src/components/site/SearchDrawer.tsx` |
 | Product page breadcrumb | one category link worked out from the title (`inferCollection`: Dresses, Swim, Bras, Shapewear…) | "Home / Bodysuits" on bodysuits, "Home" elsewhere (`Crumbs`) | `src/routes/product.$handle.tsx` |
 | Product page "We Think You'd Like" | Shopify's recommendations plus a 30-product search across the categories, bodysuits first on bodysuit pages | the Bodysuits collection | `product.$handle.tsx` (`Rail` call) |
-| Product page visual search | Shopify's recommendations plus a search of the old category; "explore everything new" | recommendations among the bodysuits and the fixes, then the Bodysuits collection; "explore all bodysuits" | `product.$handle.tsx` (`VisualSearchResults`) |
+| Product page visual search | Shopify's recommendations plus a search of the old category; "explore everything new" | recommendations among the bodysuits, then the Bodysuits collection; "explore all bodysuits" | `product.$handle.tsx` (`VisualSearchResults`) |
 | Underwear bundle note | "briefs and thongs" linked to `/collections/underwear` | plain text | `product.$handle.tsx` |
 | Bodysuits page | category tile row (Shapewear, Bras, Underwear, Dresses) | none | `src/routes/collections.$handle.tsx` (the `<CategoryTiles>` call; the component is still in the file) |
 | sitemap.xml | every collection with products, `/collections/all`, every product, help and policy pages | homepage, `/collections/bodysuits`, its products, the two fixes, help and policy pages | `src/routes/sitemap[.]xml.tsx` |
