@@ -31,11 +31,11 @@ import {
 /* ------------------------------------------------------------------ */
 
 /*
- * v246 (ads chat, 1 Dec 2026, "focus the store"): exactly three links -
- * Bodysuits, the Stick-On Push-Up Bra and Lift Tape (lib/focusStore), on
- * desktop and in the phone menu. The seven categories with their mega panels,
- * sub-links, descriptions and colour chips are in the full-store-2026-12-01
- * tag (docs/full-store-2026-12-01.md).
+ * v246 (ads chat, 1 Dec 2026, "focus the store"): the menu is SHOP_LINKS
+ * (lib/focusStore), on desktop and in the phone menu - v247 (owner): just
+ * Bodysuits; the two fixes are sold in "Complete the look". The seven
+ * categories with their mega panels, sub-links, descriptions and colour chips
+ * are in the full-store-2026-12-01 tag (docs/full-store-2026-12-01.md).
  */
 function ShopLinkTo({ link, className, onClick }: { link: ShopLink; className: string; onClick?: () => void }) {
   return link.to === "/collections/$handle" ? (

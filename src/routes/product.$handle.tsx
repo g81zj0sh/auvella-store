@@ -98,7 +98,7 @@ import { useUkDay } from "@/lib/ukDay";
 import { BF_ENDS, BF_TIERS, bfTotal, inBlackFriday, useBlackFriday } from "@/lib/blackFriday";
 import { isBodysuit, useDecemberOffer } from "@/lib/decemberOffer";
 import { AddOnRow, isAddOn } from "@/components/site/AddOns";
-import { FIX_HANDLES, FOCUS_COLLECTION, FOCUS_COLLECTION_PATH } from "@/lib/focusStore";
+import { FOCUS_COLLECTION, FOCUS_COLLECTION_PATH } from "@/lib/focusStore";
 import { focusBodysuitsQuery } from "@/lib/focusProducts";
 import { canonicalColour } from "@/lib/colourAliases";
 
@@ -2882,13 +2882,13 @@ function VisualSearchResults({
   // v239: a live one-item discount (Black Friday) shows here too (lib/livePrice).
   const livePrice = useOneItemPrice();
   /* v246 (ads chat, 1 Dec 2026, "focus the store"): only what the store
-     shows - Shopify's picks among the bodysuits and the two fixes, then the
-     Bodysuits collection (lib/focusProducts). It used to pad with a search of
-     the product's old category. */
+     shows - Shopify's picks among the bodysuits, then the Bodysuits
+     collection (lib/focusProducts). It used to pad with a search of the
+     product's old category. v247 (owner): bodysuits only, no fixes. */
   const { data: bodysuits = [] } = useQuery(focusBodysuitsQuery);
 
   const items = useMemo(() => {
-    const shown = new Set([...bodysuits.map((p) => p.node.handle), ...FIX_HANDLES]);
+    const shown = new Set(bodysuits.map((p) => p.node.handle));
     const seen = new Set<string>();
     const out: ShopifyProduct[] = [];
     for (const p of [...recommendations.filter((r) => shown.has(r.node.handle)), ...bodysuits]) {

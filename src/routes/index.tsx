@@ -14,8 +14,7 @@ import { ProductCard } from "@/components/site/ProductCard";
 import { getCreatorVideos, useCreatorVideos, type CreatorVideo } from "@/lib/creatorVideos";
 import { CreatorBand } from "@/components/site/CreatorVideos";
 import { LockKeyhole, PackageCheck, RotateCcw, Truck } from "lucide-react";
-import { FIXES, FOCUS_COLLECTION } from "@/lib/focusStore";
-import { fetchFixes } from "@/lib/focusProducts";
+import { FOCUS_COLLECTION } from "@/lib/focusStore";
 
 import { mediaUrl } from "@/lib/videoRange";
 /* Videos load from /media/ so they're answered in byte ranges (v198). */
@@ -73,22 +72,15 @@ export const Route = createFileRoute("/")({
   // shifts - but never at the hero's expense: if Shopify fails or is slow the
   // page renders without it and the client fetches it instead.
   // v241: the creator videos too (lib/creatorVideos: a 10-minute copy, 1.5 s at most).
-  // v246: and the two fixes' row, the same way.
-  loader: async ({
-    context,
-  }): Promise<{ essentials: ShopifyProduct[]; fixes: ShopifyProduct[]; creators: CreatorVideo[] }> => {
-    const [essentials, fixes, creators] = await Promise.all([
+  loader: async ({ context }): Promise<{ essentials: ShopifyProduct[]; creators: CreatorVideo[] }> => {
+    const [essentials, creators] = await Promise.all([
       Promise.race([
         context.queryClient.ensureQueryData(essentialsQuery).catch(() => []),
         new Promise<ShopifyProduct[]>((resolve) => setTimeout(() => resolve([]), 2500)),
       ]),
-      Promise.race([
-        context.queryClient.ensureQueryData(fixesQuery).catch(() => []),
-        new Promise<ShopifyProduct[]>((resolve) => setTimeout(() => resolve([]), 2500)),
-      ]),
       getCreatorVideos(),
     ]);
-    return { essentials, fixes, creators };
+    return { essentials, creators };
   },
   component: Index,
 });
@@ -186,59 +178,9 @@ function HomeCreators() {
   return <CreatorBand videos={videos} place="home" />;
 }
 
-/* ------------------------------------------------------------------ */
-/* The fixes — v246 (ads chat, 1 Dec 2026, "focus the store")          */
-/* ------------------------------------------------------------------ */
-
-/*
- * A small two-card row straight after the creator band: the Stick-On Push-Up
- * Bra and Lift Tape (lib/focusStore), each with its first photo and live
- * Shopify price in the essentials row's card (ProductCard), the same width as
- * those cards. Where a product's prices differ (Lift Tape: 5cm / 7.5cm) the
- * card says "From" and the lowest. Phones: the two side by side.
- */
-const fixesQuery = {
-  queryKey: ["home-fixes"],
-  // Like the essentials: throw on nothing, so a failed refetch keeps the cards.
-  queryFn: async () => {
-    const products = await fetchFixes();
-    if (!products.length) throw new Error("fixes unavailable");
-    return products;
-  },
-  staleTime: 5 * 60_000,
-};
-
-function FixesSection() {
-  const initial = Route.useLoaderData().fixes;
-  const { data = [] } = useQuery({
-    ...fixesQuery,
-    initialData: initial.length ? initial : undefined,
-  });
-  const cards = FIXES.flatMap((f) => data.filter((p) => p.node.handle === f.handle));
-  if (!cards.length) return null;
-
-  return (
-    <section aria-labelledby="fixes-heading" data-fixes="" className="bg-white">
-      <div className="container-px pt-10 pb-12 md:pt-14 md:pb-16">
-        <div className="text-center">
-          <span className="inline-block rounded-pill border border-[#B99099] bg-[#FAF6F7] px-3 py-1 text-[11px] font-medium uppercase tracking-[0.08em] text-[#151515]">
-            The fixes
-          </span>
-          <h2 id="fixes-heading" className="mt-3 font-serif text-[28px] font-light text-[#0a0a0a]">
-            For backless, strapless and plunge outfits.
-          </h2>
-        </div>
-        <ul className="mx-auto mt-7 grid grid-cols-2 gap-3 md:max-w-[calc((100%-2rem)/3*2+1rem)] md:gap-4">
-          {cards.map((product) => (
-            <li key={product.node.id}>
-              <ProductCard product={product} fromPrice />
-            </li>
-          ))}
-        </ul>
-      </div>
-    </section>
-  );
-}
+/* v247 (owner, 1 Dec 2026): no "The fixes" row (v246's FixesSection, after
+   the creator band). The Stick-On Push-Up Bra and Lift Tape are made for the
+   bodysuits, so they're sold in "Complete the look" only (lib/focusStore). */
 
 /** Runs a CSS marquee animation only while the row is on screen — giant
     continuously-animating layers are a scroll-jank tax otherwise. */
@@ -771,9 +713,6 @@ function Index() {
       {/* v242: "Real try-ons" - every creator video marked for the homepage
           (v241's "Styled by UK creators" row, restyled after Smooche). */}
       <HomeCreators />
-
-      {/* v246: the two fixes, straight after the creator band. */}
-      <FixesSection />
 
       {/* SECTION 6 — TRUST MARQUEE STRIP */}
       <MarqueeStrip />
