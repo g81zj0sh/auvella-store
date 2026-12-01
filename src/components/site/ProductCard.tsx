@@ -45,7 +45,7 @@ interface Props {
   bleed?: boolean;
   /** One short line under the title (the homepage essentials row). */
   note?: string;
-  /** v246 (the homepage's fixes row): where the product's prices differ
+  /** v246 (the homepage's fixes row; unused since v247 took the row off): where the product's prices differ
       (Lift Tape: 5cm / 7.5cm), "From" and the lowest instead of one colour's
       price. One price everywhere: just that price, as usual. */
   fromPrice?: boolean;

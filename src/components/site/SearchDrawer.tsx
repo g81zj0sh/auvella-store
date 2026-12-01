@@ -10,10 +10,10 @@ import { FOCUS_COLLECTION } from "@/lib/focusStore";
 import { focusBodysuitsQuery } from "@/lib/focusProducts";
 
 /* Popular intents — one tap starts a converting search. v246 (ads chat,
-   1 Dec 2026, "focus the store"): only what the store sells now - the
-   bodysuits and the two fixes. Shapewear, Bra, Lounge Set, Pyjamas and Thong
-   led to the categories that went. */
-const SUGGESTIONS = ["Bodysuit", "Stick-on bra", "Lift tape"];
+   1 Dec 2026, "focus the store"): Shapewear, Bra, Lounge Set, Pyjamas and
+   Thong led to the categories that went. v247 (owner): bodysuits only - the
+   two fixes are sold in "Complete the look". */
+const SUGGESTIONS = ["Bodysuit"];
 
 function useDebounced(value: string, ms = 250) {
   const [v, setV] = useState(value);

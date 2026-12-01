@@ -73,7 +73,8 @@ const socialPath: Record<(typeof socials)[number], React.ReactNode> = {
 };
 
 /* v246 (ads chat, 1 Dec 2026, "focus the store"): the "More" column opens
-   with the menu's three links (lib/focusStore), then About Us and Size Guide.
+   with the menu's links (lib/focusStore; v247: just Bodysuits), then About
+   Us and Size Guide.
    Shapewear, Bras, Lounge & Sleep, Dresses, Swim and New In are in the
    full-store-2026-12-01 tag (docs/full-store-2026-12-01.md). */
 const shopLinks = SHOP_LINKS;
