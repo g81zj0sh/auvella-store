@@ -45,6 +45,10 @@ interface Props {
   bleed?: boolean;
   /** One short line under the title (the homepage essentials row). */
   note?: string;
+  /** v246 (the homepage's fixes row): where the product's prices differ
+      (Lift Tape: 5cm / 7.5cm), "From" and the lowest instead of one colour's
+      price. One price everywhere: just that price, as usual. */
+  fromPrice?: boolean;
 }
 
 /* Bag with a plus at its corner - the quick-add mark. Drawn on the header
@@ -93,8 +97,17 @@ function useHoverCapable(): boolean {
   return can;
 }
 
-export function ProductCard({ product, badge, bleed = false, note }: Props) {
+export function ProductCard({ product, badge, bleed = false, note, fromPrice = false }: Props) {
   const node = product.node;
+  // v246: the lowest price on sale (of all, if none is), only where prices differ.
+  const fromLowest = useMemo(() => {
+    if (!fromPrice) return null;
+    const all = node.variants.edges.map((e) => e.node);
+    const pool = all.some((v) => v.availableForSale) ? all.filter((v) => v.availableForSale) : all;
+    const amounts = pool.map((v) => parseFloat(v.price.amount)).filter((n) => Number.isFinite(n));
+    if (amounts.length < 2 || Math.min(...amounts) === Math.max(...amounts)) return null;
+    return { amount: Math.min(...amounts), currencyCode: pool[0].price.currencyCode };
+  }, [fromPrice, node]);
   const image = node.images.edges[0]?.node;
   const firstAvailable =
     node.variants.edges.find((v) => v.node.availableForSale)?.node ??
@@ -322,7 +335,11 @@ export function ProductCard({ product, badge, bleed = false, note }: Props) {
         {/* relative: keeps the screen-reader labels inside a scrolling
             carousel (unpositioned, they widen the whole phone page). */}
         <div className="relative mt-1 flex items-baseline gap-2 text-[13px]">
-          {salePrice !== null ? (
+          {fromLowest ? (
+            <span className="text-[#0a0a0a]" data-from-price="">
+              From {display(fromLowest.amount, fromLowest.currencyCode)}
+            </span>
+          ) : salePrice !== null ? (
             <>
               <span className="text-[#0a0a0a]">
                 <span className="sr-only">{LIVE_PRICE_LABEL}</span>

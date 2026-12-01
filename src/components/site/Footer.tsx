@@ -5,6 +5,7 @@ import { useState, useEffect } from "react";
 import { subscribeToNewsletter } from "@/lib/klaviyo";
 import { identifyKlaviyo } from "@/lib/klaviyoOnsite";
 import { openCookieSettings } from "@/lib/consent";
+import { SHOP_LINKS } from "@/lib/focusStore";
 import paymentMethodsAssetImg from "@/assets/payment-methods.png";
 const paymentMethodsAsset = { url: paymentMethodsAssetImg };
 
@@ -71,14 +72,11 @@ const socialPath: Record<(typeof socials)[number], React.ReactNode> = {
   ),
 };
 
-const shopLinks = [
-  { label: "Shapewear", handle: "shapewear" },
-  { label: "Bras", handle: "bras" },
-  { label: "Lounge & Sleep", handle: "loungewear-sleepwear" },
-  { label: "Dresses", handle: "dresses" },
-  { label: "Swim", handle: "swim" },
-  { label: "New In", handle: "new-in" },
-];
+/* v246 (ads chat, 1 Dec 2026, "focus the store"): the "More" column opens
+   with the menu's three links (lib/focusStore), then About Us and Size Guide.
+   Shapewear, Bras, Lounge & Sleep, Dresses, Swim and New In are in the
+   full-store-2026-12-01 tag (docs/full-store-2026-12-01.md). */
+const shopLinks = SHOP_LINKS;
 
 export function Footer() {
   const [email, setEmail] = useState("");
@@ -208,13 +206,23 @@ export function Footer() {
           <ul className="mt-5 space-y-3">
             {shopLinks.map((l) => (
               <li key={l.label}>
-                <Link
-                  to="/collections/$handle"
-                  params={{ handle: l.handle }}
-                  className="text-[13px] text-[#555555] transition-colors hover:text-[#0a0a0a]"
-                >
-                  {l.label}
-                </Link>
+                {l.to === "/collections/$handle" ? (
+                  <Link
+                    to="/collections/$handle"
+                    params={{ handle: l.handle }}
+                    className="text-[13px] text-[#555555] transition-colors hover:text-[#0a0a0a]"
+                  >
+                    {l.label}
+                  </Link>
+                ) : (
+                  <Link
+                    to="/product/$handle"
+                    params={{ handle: l.handle }}
+                    className="text-[13px] text-[#555555] transition-colors hover:text-[#0a0a0a]"
+                  >
+                    {l.label}
+                  </Link>
+                )}
               </li>
             ))}
             {more.map((l) => (

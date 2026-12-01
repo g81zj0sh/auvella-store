@@ -12,8 +12,7 @@ import { BF_BAR_MESSAGES, useBlackFriday } from "@/lib/blackFriday";
 import { DEC_BAR_MESSAGE, useDecemberOffer } from "@/lib/decemberOffer";
 import { SearchDrawer } from "@/components/site/SearchDrawer";
 import auvellaWordmarkImg from "@/assets/auvella-wordmark.png";
-import { editorialSrc, editorialSrcSet } from "@/lib/editorialImages";
-import { shopifySrcSet } from "@/lib/shopify";
+import { SHOP_LINKS, type ShopLink } from "@/lib/focusStore";
 const auvellaWordmark = { url: auvellaWordmarkImg };
 import {
   Popover,
@@ -28,315 +27,25 @@ import {
 } from "@/lib/preferences";
 
 /* ------------------------------------------------------------------ */
-/* Nav model — handles match the Shopify collections after the Sept 2026 */
-/* rename (bodysuits, shapewear, bras, swim, mini-dresses, ...). Legacy  */
-/* handles 301 via src/lib/collectionHandles.ts.                         */
+/* Menu                                                                */
 /* ------------------------------------------------------------------ */
-
-type MegaLink = { label: string; handle: string };
-type MegaColumn = { title: string; links: MegaLink[] };
-type MegaImage = { src: string; label: string; desc: string; handle: string };
-
-type NavItem = {
-  label: string;
-  handle: string; // where the top-level item itself links
-  links?: MegaLink[]; // simple anchored dropdown (New In, Sets)
-  primary?: MegaLink[]; // bold left rail in the mega panel
-  columns?: MegaColumn[]; // labelled sub-columns
-  images?: MegaImage[]; // captioned editorial tiles
-};
-
-// Campaign imagery (Higgsfield editorial set). v205: the tiles in use are
-// self-hosted WebP (lib/editorialImages), not the 4-6 MB CloudFront PNGs.
-const IMG = {
-  bodysuits: editorialSrc("bodysuits"),
-  newArrivals: editorialSrc("new-arrivals"),
-  lounge: editorialSrc("lounge"),
-  pyjamas: editorialSrc("pyjamas"),
-  bras: editorialSrc("bras"),
-  braSet: "https://d8j0ntlcm91z4.cloudfront.net/user_3Dp2fhCoTBHUndmGqb1QOGhGNcb/hf_20260703_015323_7426e476-b793-4f04-b6b1-e7f4787b6f61.png",
-  shorts: editorialSrc("shorts"),
-  activewear: "https://d8j0ntlcm91z4.cloudfront.net/user_3Dp2fhCoTBHUndmGqb1QOGhGNcb/hf_20260703_012834_6c3f6143-0be7-40b7-8dd8-587b1a5c5845.png",
-  sculpt: editorialSrc("sculpt"),
-  swimOnePiece: editorialSrc("swim-one-piece"),
-  swimBikini: "https://cdn.shopify.com/s/files/1/0988/0738/2311/collections/hf_20260705_003242_2023938c-1211-4052-aa92-b7febbde4279.png?v=1783297139",
-  robe: "https://cdn.shopify.com/s/files/1/0988/0738/2311/collections/hf_20260705_233801_c1d750cb-1ce8-4b98-bfa1-6c1a82e7d58e.png?v=1783295099",
-};
 
 /*
- * Navigation — seven items, plain shopper nouns, ordered by what the brand
- * leads with. Every sub-link lands on a genuinely different set of products;
- * a sub-link that would show the same page as its sibling is not a sub-link.
- * Collections that don't exist yet (Nursing & Maternity, Warm Layers, Cool
- * Shapewear) are deliberately absent until they have stock — an empty page
- * reads worse than a shorter menu.
+ * v246 (ads chat, 1 Dec 2026, "focus the store"): exactly three links -
+ * Bodysuits, the Stick-On Push-Up Bra and Lift Tape (lib/focusStore), on
+ * desktop and in the phone menu. The seven categories with their mega panels,
+ * sub-links, descriptions and colour chips are in the full-store-2026-12-01
+ * tag (docs/full-store-2026-12-01.md).
  */
-const NAV_ALL: NavItem[] = [
-  {
-    label: "Shapewear",
-    handle: "shapewear",
-    primary: [
-      { label: "All Shapewear", handle: "shapewear" },
-      { label: "Bodysuits", handle: "bodysuits" },
-      { label: "Shorts & Waist", handle: "shorts-and-waist" },
-      { label: "The Everyday Support Edit", handle: "everyday-support-edit" },
-    ],
-    images: [
-      {
-        src: IMG.sculpt,
-        label: "The Everyday Support Edit",
-        desc: "Held where it helps, free where it doesn't. The pieces we'd put in your bag first.",
-        handle: "everyday-support-edit",
-      },
-      {
-        src: IMG.bodysuits,
-        label: "Bodysuits",
-        desc: "One continuous knit, no waistband to dig in — and an open gusset on the one-piece.",
-        handle: "bodysuits",
-      },
-    ],
-  },
-  {
-    label: "Bras",
-    handle: "bras",
-    images: [
-      {
-        src: IMG.bras,
-        label: "Bras",
-        desc: "Wide straps, wide bands, nothing that digs. Strapless that stays where you put it.",
-        handle: "bras",
-      },
-    ],
-  },
-  {
-    label: "Underwear",
-    handle: "underwear",
-  },
-  {
-    label: "Lounge & Sleep",
-    handle: "loungewear-sleepwear",
-    primary: [
-      { label: "All Lounge & Sleep", handle: "loungewear-sleepwear" },
-      { label: "Sets", handle: "sets" },
-      { label: "Robes & Sleep", handle: "robes-and-sleep" },
-    ],
-    images: [
-      {
-        src: IMG.lounge,
-        label: "Sets",
-        desc: "One thing to put on, nothing underneath it. The set with the bra built in.",
-        handle: "sets",
-      },
-      {
-        src: IMG.robe,
-        label: "Robes & Sleep",
-        desc: "For the part of the day after the bra comes off.",
-        handle: "robes-and-sleep",
-      },
-    ],
-  },
-  {
-    label: "Dresses",
-    handle: "dresses",
-    primary: [
-      { label: "All Dresses", handle: "dresses" },
-      { label: "Maxi", handle: "maxi-dresses" },
-      { label: "Midi", handle: "midi-dresses" },
-      { label: "Mini", handle: "mini-dresses" },
-    ],
-  },
-  {
-    label: "Swim",
-    handle: "swim",
-    primary: [
-      { label: "All Swim", handle: "swim" },
-      { label: "One-Piece", handle: "one-piece" },
-      { label: "Bikinis & Bottoms", handle: "bikinis" },
-    ],
-    images: [
-      { src: IMG.swimOnePiece, label: "One-Piece", desc: "Cut to hold its line in and out of the water.", handle: "one-piece" },
-      { src: IMG.swimBikini, label: "Bikinis & Bottoms", desc: "Sets and separates.", handle: "bikinis" },
-    ],
-  },
-  {
-    label: "New In",
-    handle: "new-in",
-  },
-];
-
-/*
- * Swim is a summer category in the UK. From 1 November to the end of February
- * it drops out of the menu (still reachable by URL, search and footer). The
- * check uses the UTC month on both server and client so SSR and hydration
- * agree; month granularity means the 1s of clock skew across the boundary
- * can't produce a mismatch in practice.
- */
-function swimInSeason(now: Date = new Date()): boolean {
-  const m = now.getUTCMonth(); // 0 = Jan … 11 = Dec
-  return !(m === 10 || m === 11 || m === 0 || m === 1);
-}
-
-function currentNav(): NavItem[] {
-  return swimInSeason() ? NAV_ALL : NAV_ALL.filter((item) => item.handle !== "swim");
-}
-
-/* Shop by Colour palette — main catalogue colours plus primaries.
-   Links pre-filter the collection the shopper is already browsing; the
-   fuzzy colour filter handles naming drift, and unstocked colours render
-   a clean empty state. */
-const NAV_PALETTE: { name: string; hex: string; border?: boolean }[] = [
-  { name: "Black", hex: "#0d0d0d" },
-  { name: "White", hex: "#f5f3ee", border: true },
-  { name: "Nude", hex: "#e2c2a4" },
-  { name: "Beige", hex: "#e6d6b8" },
-  { name: "Brown", hex: "#6b3a2a" },
-  { name: "Grey", hex: "#8a8a8a" },
-  { name: "Red", hex: "#a8312b" },
-  { name: "Blue", hex: "#274b73" },
-  { name: "Yellow", hex: "#d9b13b" },
-  { name: "Green", hex: "#3f5a3a" },
-  { name: "Pink", hex: "#e3a5b1" },
-  { name: "Purple", hex: "#5d3a6e" },
-];
-
-function ColourColumn({ handle }: { handle: string }) {
-  return (
-    <div>
-      <p className="mb-4 text-[10px] uppercase tracking-[0.18em] text-[#888888]">
-        Shop by Colour
-      </p>
-      <div className="grid grid-cols-4 gap-x-3 gap-y-3">
-        {NAV_PALETTE.map((c) => (
-          <Link
-            key={c.name}
-            to="/collections/$handle"
-            params={{ handle }}
-            search={{ colour: c.name }}
-            aria-label={c.name}
-            title={c.name}
-            className={`h-6 w-6 rounded-full transition-transform duration-200 hover:scale-110 ${
-              c.border ? "border border-[#0a0a0a]/15" : ""
-            }`}
-            style={{ backgroundColor: c.hex }}
-          />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/* Dropdown panels                                                     */
-/* ------------------------------------------------------------------ */
-
-const panelTransition =
-  "invisible opacity-0 translate-y-1 transition-all duration-200 ease-out group-hover:visible group-hover:opacity-100 group-hover:translate-y-0";
-
-/** Full-width SKIMS-density panel: bold rail + Shop by Colour left,
-    labelled sub-columns centre, large captioned editorial tiles right. */
-function MegaPanel({ item }: { item: NavItem }) {
-  return (
-    <div className={`fixed left-0 right-0 top-[var(--header-h,56px)] z-50 ${panelTransition}`}>
-      <div className="border-b border-[#EBEBEB]/70 bg-white supports-[backdrop-filter]:bg-white/80 backdrop-blur-xl shadow-[0_24px_48px_-32px_rgba(0,0,0,0.15)]">
-        <div className="flex items-start gap-12 px-10 py-11 xl:gap-16">
-          {/* Bold primary rail + colour palette (left side) */}
-          <div className="w-[200px] shrink-0">
-            <ul className="space-y-4">
-              {item.primary?.map((l) => (
-                <li key={l.label}>
-                  <Link
-                    to="/collections/$handle"
-                    params={{ handle: l.handle }}
-                    className="text-[14px] font-medium text-[#0a0a0a] transition-opacity hover:opacity-60"
-                  >
-                    {l.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-            <div className="mt-9">
-              <ColourColumn handle={item.handle} />
-            </div>
-          </div>
-
-          {/* Labelled sub-columns */}
-          {item.columns?.map((col) => (
-            <div key={col.title} className="w-[168px] shrink-0">
-              <p className="mb-4 text-[10px] uppercase tracking-[0.18em] text-[#888888]">
-                {col.title}
-              </p>
-              <ul className="space-y-3">
-                {col.links.map((l) => (
-                  <li key={l.label}>
-                    <Link
-                      to="/collections/$handle"
-                      params={{ handle: l.handle }}
-                      className="text-[13px] text-[#555555] transition-colors hover:text-[#0a0a0a]"
-                    >
-                      {l.label}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-
-          {/* Captioned editorial tiles */}
-          {item.images && (
-            <div className="ml-auto flex shrink-0 gap-4">
-              {item.images.map((img) => (
-                <Link
-                  key={img.label}
-                  to="/collections/$handle"
-                  params={{ handle: img.handle }}
-                  className="group/tile block w-48 xl:w-56"
-                >
-                  <div className="aspect-[3/4] overflow-hidden bg-[#f5f5f5]">
-                    <img
-                      src={img.src}
-                      srcSet={editorialSrcSet(img.src) ?? shopifySrcSet(img.src, 800)}
-                      sizes="(min-width: 1280px) 224px, 192px"
-                      alt={img.label}
-                      loading="lazy"
-                      className="block h-full w-full scale-[1.12] object-cover object-[center_top] transition-transform duration-[400ms] ease-out group-hover/tile:scale-[1.16]"
-                    />
-                  </div>
-                  <p className="mt-2.5 text-[12px] font-medium text-[#0a0a0a]">{img.label}</p>
-                  <p className="mt-0.5 text-[12px] leading-snug text-[#888888]">{img.desc}</p>
-                </Link>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/** Small anchored dropdown for link-only items (New In, Sets). */
-function SimplePanel({ item }: { item: NavItem }) {
-  return (
-    <div className={`absolute left-0 top-full z-50 ${panelTransition}`}>
-      <div className="min-w-[220px] rounded-card border border-[#EBEBEB]/70 bg-white supports-[backdrop-filter]:bg-white/80 backdrop-blur-xl p-5 shadow-[0_24px_48px_-32px_rgba(0,0,0,0.15)]">
-        <ul className="space-y-3">
-          {item.links?.map((l, i) => (
-            <li key={l.label}>
-              <Link
-                to="/collections/$handle"
-                params={{ handle: l.handle }}
-                className={`whitespace-nowrap text-[13px] transition-colors ${
-                  i === 0
-                    ? "text-[#0a0a0a] underline underline-offset-4"
-                    : "text-[#555555] hover:text-[#0a0a0a]"
-                }`}
-              >
-                {l.label}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </div>
+function ShopLinkTo({ link, className, onClick }: { link: ShopLink; className: string; onClick?: () => void }) {
+  return link.to === "/collections/$handle" ? (
+    <Link to="/collections/$handle" params={{ handle: link.handle }} onClick={onClick} className={className}>
+      {link.label}
+    </Link>
+  ) : (
+    <Link to="/product/$handle" params={{ handle: link.handle }} onClick={onClick} className={className}>
+      {link.label}
+    </Link>
   );
 }
 
@@ -510,7 +219,6 @@ function AnnouncementBar() {
 export function Header({ transparent = false }: { transparent?: boolean }) {
   const [open, setOpen] = useState(false); // drawer mounted
   const [menuVisible, setMenuVisible] = useState(false); // drives the slide
-  const [expanded, setExpanded] = useState<string | null>(null);
   const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
@@ -534,7 +242,6 @@ export function Header({ transparent = false }: { transparent?: boolean }) {
     setMenuVisible(false); // slide out…
     window.setTimeout(() => {
       setOpen(false);
-      setExpanded(null);
     }, 300);
   };
 
@@ -575,27 +282,16 @@ export function Header({ transparent = false }: { transparent?: boolean }) {
           {/* Desktop: left nav. v196: from 1440px only - the seven links need
               about 600px, and below that they ran under the centred logo
               (New In couldn't be clicked at 1152-1366px), so laptops get the
-              menu button, like tablets. */}
+              menu button, like tablets. v246: the three links, no panels. */}
           <nav className="hidden min-[1440px]:block">
             <ul
               className={`flex items-center gap-6 xl:gap-7 text-[11px] uppercase tracking-[0.14em] ${
                 light ? "text-white" : "text-[#0a0a0a]"
               }`}
             >
-              {currentNav().map((item) => (
-                <li key={item.label} className="group relative">
-                  <Link
-                    to="/collections/$handle"
-                    params={{ handle: item.handle }}
-                    className="inline-block py-4 transition-opacity hover:opacity-60"
-                  >
-                    {item.label}
-                  </Link>
-                  {item.columns || item.primary || item.images ? (
-                    <MegaPanel item={item} />
-                  ) : item.links ? (
-                    <SimplePanel item={item} />
-                  ) : null}
+              {SHOP_LINKS.map((item) => (
+                <li key={item.label}>
+                  <ShopLinkTo link={item} className="inline-block py-4 transition-opacity hover:opacity-60" />
                 </li>
               ))}
             </ul>
@@ -674,83 +370,28 @@ export function Header({ transparent = false }: { transparent?: boolean }) {
             </div>
 
             <nav className="flex-1 overflow-y-auto px-5 pb-12">
+              {/* v246: the three links (lib/focusStore), no sub-menus. */}
               <ul>
-                {currentNav().map((item, i) => {
-                  const hasSub = !!(item.links || item.columns || item.primary);
-                  const isOpen = expanded === item.label;
-                  return (
-                    <li
-                      key={item.label}
-                      style={{ transitionDelay: menuVisible ? `${80 + i * 40}ms` : "0ms" }}
-                      className={`border-b border-[#EBEBEB] transition-all duration-300 ease-out ${
-                        menuVisible ? "translate-x-0 opacity-100" : "-translate-x-3 opacity-0"
-                      }`}
-                    >
-                      <div className="flex items-center">
-                        <span className="w-8 shrink-0 text-[10px] tabular-nums tracking-[0.14em] text-[#B5B5B5]">
-                          {String(i + 1).padStart(2, "0")}
-                        </span>
-                        <Link
-                          to="/collections/$handle"
-                          params={{ handle: item.handle }}
-                          onClick={closeMenu}
-                          className="flex-1 py-[17px] font-serif text-[21px] font-semibold uppercase tracking-[0.08em]"
-                        >
-                          {item.label}
-                        </Link>
-                        {hasSub && (
-                          <button
-                            aria-label={isOpen ? `Collapse ${item.label}` : `Expand ${item.label}`}
-                            aria-expanded={isOpen}
-                            onClick={() => setExpanded(isOpen ? null : item.label)}
-                            className="-mr-3 p-3"
-                          >
-                            <ChevronDown
-                              className={`h-4 w-4 text-[#555555] transition-transform duration-200 ${
-                                isOpen ? "rotate-180" : ""
-                              }`}
-                              strokeWidth={1.5}
-                            />
-                          </button>
-                        )}
-                      </div>
-
-                      {isOpen && (
-                        <div className="pb-5 pl-8">
-                          {(item.primary ?? item.links ?? []).map((l) => (
-                            <Link
-                              key={l.label}
-                              to="/collections/$handle"
-                              params={{ handle: l.handle }}
-                              onClick={closeMenu}
-                              className="block py-2 text-[13px] font-semibold text-[#0a0a0a]"
-                            >
-                              {l.label}
-                            </Link>
-                          ))}
-                          {item.columns?.map((col) => (
-                            <div key={col.title} className="mt-3">
-                              <p className="mb-1.5 text-[10px] uppercase tracking-[0.18em] text-[#888888]">
-                                {col.title}
-                              </p>
-                              {col.links.map((l) => (
-                                <Link
-                                  key={l.label}
-                                  to="/collections/$handle"
-                                  params={{ handle: l.handle }}
-                                  onClick={closeMenu}
-                                  className="block py-1.5 text-[13px] font-medium text-[#555555]"
-                                >
-                                  {l.label}
-                                </Link>
-                              ))}
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </li>
-                  );
-                })}
+                {SHOP_LINKS.map((item, i) => (
+                  <li
+                    key={item.label}
+                    style={{ transitionDelay: menuVisible ? `${80 + i * 40}ms` : "0ms" }}
+                    className={`border-b border-[#EBEBEB] transition-all duration-300 ease-out ${
+                      menuVisible ? "translate-x-0 opacity-100" : "-translate-x-3 opacity-0"
+                    }`}
+                  >
+                    <div className="flex items-center">
+                      <span className="w-8 shrink-0 text-[10px] tabular-nums tracking-[0.14em] text-[#B5B5B5]">
+                        {String(i + 1).padStart(2, "0")}
+                      </span>
+                      <ShopLinkTo
+                        link={item}
+                        onClick={closeMenu}
+                        className="flex-1 py-[17px] font-serif text-[21px] font-semibold uppercase leading-tight tracking-[0.08em]"
+                      />
+                    </div>
+                  </li>
+                ))}
               </ul>
 
               <MobileRegionRows />

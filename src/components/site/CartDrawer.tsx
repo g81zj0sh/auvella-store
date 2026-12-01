@@ -37,6 +37,8 @@ import {
 import { BF_CODE_NOTE, bfBagLine, bfLabel, isBlackFridayTitle, useBlackFriday } from "@/lib/blackFriday";
 import { DEC_LABEL, decBagLine, isBodysuit, isDecemberTitle, useDecemberOffer } from "@/lib/decemberOffer";
 import { AddOnRow, isAddOn } from "@/components/site/AddOns";
+import { FOCUS_COLLECTION } from "@/lib/focusStore";
+import { focusBodysuitsQuery } from "@/lib/focusProducts";
 import { LIVE_PRICE_LABEL, TODAY_PRICE_LABEL, useOneItemPrice } from "@/lib/livePrice";
 import { CartEditSheet } from "@/components/site/CartEditSheet";
 import { ensurePerks } from "@/components/site/PerkSync";
@@ -275,7 +277,10 @@ export function CartDrawer() {
     staleTime: 60_000,
   });
 
-  /* Frequently bought together — anchored on the first line, minus what's in the bag. */
+  /* Frequently bought together — anchored on the first line, minus what's in
+     the bag. v246 (ads chat, 1 Dec 2026, "focus the store"): filled from the
+     Bodysuits collection (lib/focusProducts) - Shopify's picks among the
+     bodysuits first, then the rest of them. */
   const inBag = new Set(items.map((i) => i.product.node.handle));
   const anchorId = items.find((i) => !isHiddenProduct(i.product.node))?.product.node.id;
   const { data: recos } = useQuery({
@@ -284,7 +289,11 @@ export function CartDrawer() {
     enabled: open && !!anchorId,
     staleTime: 5 * 60_000,
   });
-  const together = (recos ?? []).filter((p) => !inBag.has(p.node.handle)).slice(0, 4);
+  const { data: bodysuits = [] } = useQuery({ ...focusBodysuitsQuery, enabled: open && !!anchorId });
+  const bodysuitHandles = new Set(bodysuits.map((p) => p.node.handle));
+  const together = [...(recos ?? []).filter((p) => bodysuitHandles.has(p.node.handle)), ...bodysuits]
+    .filter((p, i, all) => !inBag.has(p.node.handle) && all.findIndex((q) => q.node.handle === p.node.handle) === i)
+    .slice(0, 4);
 
   /* Recently viewed — by handle, aliased lookups (search ignores handle: filters). */
   const recentWanted = recentHandles.filter((h) => !inBag.has(h)).slice(0, 4);
@@ -374,15 +383,13 @@ export function CartDrawer() {
                     </>
                   )}
                 </p>
+                {/* v246 (ads chat, 1 Dec 2026): one way in - the Bodysuits
+                    page. "Shop Best Sellers" (no sales yet, so not true) and
+                    "New In" led to the categories that went. */}
                 <div className="mx-auto mt-6 flex max-w-[300px] flex-col gap-2">
                   <Button asChild className="h-11 w-full rounded-control bg-ink text-[11px] font-medium uppercase tracking-[0.18em] text-white hover:bg-ink/85">
-                    <Link to="/collections/$handle" params={{ handle: "everyday-support-edit" }} onClick={() => setOpen(false)}>
-                      {t("Shop Best Sellers")}
-                    </Link>
-                  </Button>
-                  <Button asChild variant="outline" className="h-11 w-full rounded-control border-ink text-[11px] font-medium uppercase tracking-[0.18em] text-ink hover:bg-ink hover:text-white">
-                    <Link to="/collections/$handle" params={{ handle: "new-in" }} onClick={() => setOpen(false)}>
-                      New In
+                    <Link to="/collections/$handle" params={{ handle: FOCUS_COLLECTION }} onClick={() => setOpen(false)}>
+                      {t("Shop Bodysuits")}
                     </Link>
                   </Button>
                 </div>
