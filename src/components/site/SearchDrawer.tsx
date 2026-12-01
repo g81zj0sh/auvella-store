@@ -6,9 +6,14 @@ import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/s
 import { fetchProducts, shopifyImg, type ShopifyProduct } from "@/lib/shopify";
 import { useDisplayPrice } from "@/lib/preferences";
 import { LIVE_PRICE_LABEL, TODAY_PRICE_LABEL, useOneItemPrice } from "@/lib/livePrice";
+import { FOCUS_COLLECTION } from "@/lib/focusStore";
+import { focusBodysuitsQuery } from "@/lib/focusProducts";
 
-/* Popular intents — one tap starts a converting search */
-const SUGGESTIONS = ["Bodysuit", "Shapewear", "Bra", "Lounge Set", "Pyjamas", "Thong"];
+/* Popular intents — one tap starts a converting search. v246 (ads chat,
+   1 Dec 2026, "focus the store"): only what the store sells now - the
+   bodysuits and the two fixes. Shapewear, Bra, Lounge Set, Pyjamas and Thong
+   led to the categories that went. */
+const SUGGESTIONS = ["Bodysuit", "Stick-on bra", "Lift tape"];
 
 function useDebounced(value: string, ms = 250) {
   const [v, setV] = useState(value);
@@ -75,13 +80,10 @@ export function SearchDrawer({ light = false }: { light?: boolean }) {
   const q = useDebounced(term.trim());
   const searching = q.length >= 2;
 
-  // Default grid — sell before they type
-  const { data: featured = [] } = useQuery({
-    queryKey: ["search-default"],
-    queryFn: () => fetchProducts(4),
-    enabled: open,
-    staleTime: 5 * 60 * 1000,
-  });
+  // Default grid — sell before they type. v246: four from the Bodysuits
+  // collection (lib/focusProducts), not the first four of the whole catalogue.
+  const { data: bodysuits = [] } = useQuery({ ...focusBodysuitsQuery, enabled: open });
+  const featured = useMemo(() => bodysuits.slice(0, 4), [bodysuits]);
 
   // Live results
   const { data: results = [], isFetching } = useQuery({
@@ -162,11 +164,11 @@ export function SearchDrawer({ light = false }: { light?: boolean }) {
                 Nothing matches “{q}”. Try one of the suggestions above — or browse{" "}
                 <Link
                   to="/collections/$handle"
-                  params={{ handle: "new-in" }}
+                  params={{ handle: FOCUS_COLLECTION }}
                   onClick={close}
                   className="text-[#0a0a0a] underline underline-offset-4"
                 >
-                  everything new
+                  all bodysuits
                 </Link>
                 .
               </p>

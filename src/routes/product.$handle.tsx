@@ -44,7 +44,6 @@ import { chartForHandle, isGuideHidden } from "@/lib/productSizeCharts";
 import {
   fetchProductByHandle,
   fetchProductRecommendations,
-  fetchProducts,
   fetchProductsByHandles,
   shopifyImg,
   shopifySrcSet,
@@ -96,9 +95,11 @@ import {
 import { addedToBagText, deliveryCount, inFreeDeliveryCountry, isUnderwear } from "@/lib/freeDelivery";
 import { deliveryLines } from "@/lib/deliveryEstimate";
 import { useUkDay } from "@/lib/ukDay";
-import { BF_ENDS, BF_HANDLES, BF_TIERS, bfTotal, inBlackFriday, useBlackFriday } from "@/lib/blackFriday";
+import { BF_ENDS, BF_TIERS, bfTotal, inBlackFriday, useBlackFriday } from "@/lib/blackFriday";
 import { isBodysuit, useDecemberOffer } from "@/lib/decemberOffer";
 import { AddOnRow, isAddOn } from "@/components/site/AddOns";
+import { FIX_HANDLES, FOCUS_COLLECTION, FOCUS_COLLECTION_PATH } from "@/lib/focusStore";
+import { focusBodysuitsQuery } from "@/lib/focusProducts";
 import { canonicalColour } from "@/lib/colourAliases";
 
 /*
@@ -137,7 +138,7 @@ export const Route = createFileRoute("/product/$handle")({
       : undefined;
     if (to) throw redirect({ to: "/product/$handle", params: { handle: to }, statusCode: 301 });
   },
-  loader: async ({ params, context }) => {
+  loader: async ({ params, context, location }) => {
     /* v205: on a visit from another page the full catalogue tables come with
        the product (usually they're in already); on the server they always are. */
     const tables = loadCatalogTables();
@@ -187,7 +188,13 @@ export const Route = createFileRoute("/product/$handle")({
       context.queryClient.removeQueries({ queryKey: ["product", params.handle], exact: true });
       throw new Error("Shopify didn't answer for this product");
     }
-    throw notFound();
+    /* v246 (ads chat, 1 Dec 2026, "focus the store"): never a 404 for a
+       product page. Unlisted products still open by direct link (Shopify
+       returns them by handle); one Shopify doesn't return at all - deleted, a
+       draft, a typo - is a temporary redirect to the Bodysuits page, query
+       kept, so an old ad, post or bookmark always lands somewhere
+       (lib/focusStore). */
+    throw redirect({ href: `${FOCUS_COLLECTION_PATH}${location.searchStr}`, statusCode: 302 });
   },
   head: ({ params, loaderData }) => {
     const node = loaderData?.product.node;
@@ -298,6 +305,31 @@ function inferCollection(title: string): { handle: string; label: string; query:
   if (/adhesive|glue/.test(t)) return { handle: "accessories", label: "Accessories", query: "" };
   if (/active|sports/.test(t)) return { handle: "bras", label: "Bras", query: "sports OR bra" };
   return { handle: "new-in", label: "Shop", query: "" };
+}
+
+/* v246 (ads chat, 1 Dec 2026, "focus the store"): "Home / Bodysuits" above a
+   bodysuit's title; just "Home" on the two fixes' pages and on unlisted
+   products' pages, whose categories (inferCollection) have gone. */
+function Crumbs({ bodysuit, linkClass }: { bodysuit: boolean; linkClass: string }) {
+  return (
+    <nav
+      aria-label="Breadcrumb"
+      data-crumbs=""
+      className="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.2em] text-[#888888]"
+    >
+      <Link to="/" className={linkClass}>
+        Home
+      </Link>
+      {bodysuit && (
+        <>
+          <span aria-hidden="true">/</span>
+          <Link to="/collections/$handle" params={{ handle: FOCUS_COLLECTION }} className={linkClass}>
+            Bodysuits
+          </Link>
+        </>
+      )}
+    </nav>
+  );
 }
 
 
@@ -906,6 +938,8 @@ function ProductPage() {
      links to needs them too). */
   const badgeCount = judgeme?.reviews.length ? reviewCount : 0;
   const crumb = inferCollection(node.title);
+  // v246: "Home / Bodysuits" on a bodysuit's page (Crumbs).
+  const crumbBodysuit = isBodysuit(node.handle) || crumb.handle === FOCUS_COLLECTION;
   const sizeGuide = resolveGuide(node.title);
   /* UK size beside each letter ("S (8–10)") — see sizeLabels.ts. */
   const sizeLabelled =
@@ -1460,13 +1494,7 @@ function ProductPage() {
               above the title, so the badge arriving after the reviews load
               doesn't push the page down. */}
           <div className="flex min-h-[34px] items-center justify-between gap-3">
-            <Link
-              to="/collections/$handle"
-              params={{ handle: crumb.handle }}
-              className="text-[10px] uppercase tracking-[0.2em] text-[#888888]"
-            >
-              {crumb.label}
-            </Link>
+            <Crumbs bodysuit={crumbBodysuit} linkClass="" />
             <RatingBadge average={reviewAvg} count={badgeCount} large />
           </div>
           {/* v243 (ads chat): DM Sans 28px 600 in normal case, price 22px 600. */}
@@ -1770,13 +1798,10 @@ function ProductPage() {
             {/* Breadcrumb and rating on one fixed-height line directly above
                 the title (no jump when the reviews load). */}
             <div className="flex min-h-[34px] items-center justify-between gap-4">
-              <Link
-                to="/collections/$handle"
-                params={{ handle: crumb.handle }}
-                className="text-[10px] uppercase tracking-[0.2em] text-[#888888] underline-offset-4 transition-colors hover:text-[#0a0a0a] hover:underline"
-              >
-                {crumb.label}
-              </Link>
+              <Crumbs
+                bodysuit={crumbBodysuit}
+                linkClass="underline-offset-4 transition-colors hover:text-[#0a0a0a] hover:underline"
+              />
               <RatingBadge average={reviewAvg} count={badgeCount} large />
             </div>
 
@@ -2017,16 +2042,10 @@ function ProductPage() {
               </div>
             )}
             {bundle && (
+              /* v246 (ads chat, 1 Dec 2026): no link - the Underwear
+                 collection has gone for now (lib/focusStore). */
               <p className="mt-3 text-[12px] text-[#555555]">
-                Mix and match across our{" "}
-                <Link
-                  to="/collections/$handle"
-                  params={{ handle: "underwear" }}
-                  className="underline underline-offset-2"
-                >
-                  briefs and thongs
-                </Link>
-                . The price updates in your bag.
+                Mix and match across our briefs and thongs. The price updates in your bag.
               </p>
             )}
 
@@ -2372,16 +2391,16 @@ function ProductPage() {
       />
 
       {/* ============ RAIL ============
-          One row only (Joshua, 28 Sept 2026): "Similar Styles" removed. */}
+          One row only (Joshua, 28 Sept 2026): "Similar Styles" removed.
+          v246 (ads chat, 1 Dec 2026, "focus the store"): on every product
+          page it's the Bodysuits collection (lib/focusProducts) - Shopify's
+          recommendations and the 30-piece search across the categories
+          brought in what was unlisted. */}
       <Rail
         title="We Think You'd Like"
-        products={recommendations.length ? recommendations : undefined}
-        queryKey={["rail-picks", handle]}
-        queryFn={() => fetchProducts(30, "bra OR bodysuit OR short OR brief OR thong OR set OR dress OR swim OR bikini OR robe")}
+        queryKey={[...focusBodysuitsQuery.queryKey]}
+        queryFn={focusBodysuitsQuery.queryFn}
         excludeHandle={handle}
-        /* v234 (owner, 11 Nov 2026): on a bodysuit's page the other bodysuits
-           come first - in Black Friday any two or more count together. */
-        lead={inBlackFriday(handle) ? BF_HANDLES : undefined}
         blackFriday={blackFridayLive}
       />
 
@@ -2536,7 +2555,6 @@ function ProductPage() {
           <div className="flex-1 overflow-y-auto px-5 pb-10 pt-5">
             <VisualSearchResults
               recommendations={recommendations}
-              query={crumb.query}
               excludeHandle={handle}
               onNavigate={() => setVisualOpen(false)}
             />
@@ -2853,28 +2871,27 @@ function Rail({
 
 function VisualSearchResults({
   recommendations,
-  query,
   excludeHandle,
   onNavigate,
 }: {
   recommendations: ShopifyProduct[];
-  query: string;
   excludeHandle: string;
   onNavigate: () => void;
 }) {
   const display = useDisplayPrice();
   // v239: a live one-item discount (Black Friday) shows here too (lib/livePrice).
   const livePrice = useOneItemPrice();
-  const { data: categoryMatches = [] } = useQuery({
-    queryKey: ["visual-search", query, excludeHandle],
-    queryFn: () => fetchProducts(12, query || undefined),
-    staleTime: 5 * 60 * 1000,
-  });
+  /* v246 (ads chat, 1 Dec 2026, "focus the store"): only what the store
+     shows - Shopify's picks among the bodysuits and the two fixes, then the
+     Bodysuits collection (lib/focusProducts). It used to pad with a search of
+     the product's old category. */
+  const { data: bodysuits = [] } = useQuery(focusBodysuitsQuery);
 
   const items = useMemo(() => {
+    const shown = new Set([...bodysuits.map((p) => p.node.handle), ...FIX_HANDLES]);
     const seen = new Set<string>();
     const out: ShopifyProduct[] = [];
-    for (const p of [...recommendations, ...categoryMatches]) {
+    for (const p of [...recommendations.filter((r) => shown.has(r.node.handle)), ...bodysuits]) {
       if (p.node.handle === excludeHandle) continue;
       if (seen.has(p.node.id)) continue;
       seen.add(p.node.id);
@@ -2882,7 +2899,7 @@ function VisualSearchResults({
       if (out.length >= 8) break;
     }
     return out;
-  }, [recommendations, categoryMatches, excludeHandle]);
+  }, [recommendations, bodysuits, excludeHandle]);
 
   if (items.length === 0) {
     return (
@@ -2890,11 +2907,11 @@ function VisualSearchResults({
         No similar pieces found right now — explore{" "}
         <Link
           to="/collections/$handle"
-          params={{ handle: "new-in" }}
+          params={{ handle: FOCUS_COLLECTION }}
           onClick={onNavigate}
           className="text-[#0a0a0a] underline underline-offset-4"
         >
-          everything new
+          all bodysuits
         </Link>
         .
       </p>

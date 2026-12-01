@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { FOCUS_COLLECTION } from "@/lib/focusStore";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Check, Loader2 } from "lucide-react";
@@ -98,9 +99,10 @@ function NotReady() {
         In the meantime your bag and favourites are saved right here in your
         browser.
       </p>
+      {/* v246 (ads chat, 1 Dec 2026): to the Bodysuits page (lib/focusStore). */}
       <Link
         to="/collections/$handle"
-        params={{ handle: "everyday-support-edit" }}
+        params={{ handle: FOCUS_COLLECTION }}
         className="mt-8 inline-flex h-11 items-center rounded-control bg-[#0a0a0a] px-8 text-[11px] uppercase tracking-[0.18em] text-white transition-opacity hover:opacity-90"
       >
         Continue Shopping
@@ -294,12 +296,14 @@ function OrderHistory() {
       {!orders || orders.length === 0 ? (
         <div className="mt-8">
           <p className="text-[13px] text-[#888888]">You haven't placed any orders yet.</p>
+          {/* v246 (ads chat, 1 Dec 2026): "Shop Best Sellers" wasn't true
+              with no sales yet, and its collection has gone for now. */}
           <Link
             to="/collections/$handle"
-            params={{ handle: "everyday-support-edit" }}
+            params={{ handle: FOCUS_COLLECTION }}
             className="mt-6 inline-flex h-11 items-center rounded-control bg-[#0a0a0a] px-8 text-[11px] uppercase tracking-[0.18em] text-white transition-opacity hover:opacity-90"
           >
-            Shop Best Sellers
+            Shop Bodysuits
           </Link>
         </div>
       ) : (

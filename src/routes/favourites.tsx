@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { FOCUS_COLLECTION } from "@/lib/focusStore";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Heart, Loader2, Share2 } from "lucide-react";
@@ -117,12 +118,14 @@ function OwnView() {
               Tap the heart on any piece to keep it here — your favourites stay
               saved for whenever you're ready.
             </p>
+            {/* v246 (ads chat, 1 Dec 2026): "Shop Best Sellers" wasn't true
+                with no sales yet, and its collection has gone for now. */}
             <Link
               to="/collections/$handle"
-              params={{ handle: "everyday-support-edit" }}
+              params={{ handle: FOCUS_COLLECTION }}
               className="mt-8 inline-flex h-11 items-center rounded-control bg-[#0a0a0a] px-8 text-[11px] uppercase tracking-[0.18em] text-white transition-opacity hover:opacity-90"
             >
-              Shop Best Sellers
+              Shop Bodysuits
             </Link>
           </div>
         ) : isLoading ? (

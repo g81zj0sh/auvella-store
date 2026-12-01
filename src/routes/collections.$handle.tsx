@@ -1,5 +1,6 @@
 import { createFileRoute, Link, notFound, redirect } from "@tanstack/react-router";
 import { canonicalCollectionHandle, previousShopifyHandle } from "@/lib/collectionHandles";
+import { FOCUS_COLLECTION, FOCUS_COLLECTION_PATH } from "@/lib/focusStore";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import tileBodysuits from "@/assets/tiles/tile-bodysuits.jpg";
@@ -589,7 +590,15 @@ export const Route = createFileRoute("/collections/$handle")({
   component: CollectionPage,
   validateSearch: (search: Record<string, unknown>): { colour?: string } =>
     typeof search.colour === "string" ? { colour: search.colour } : {},
-  loader: async ({ params, context }) => {
+  loader: async ({ params, context, location }) => {
+    /* v246 (ads chat, 1 Dec 2026): only Bodysuits for now. Every other
+       collection is a temporary redirect there, query kept (lib/focusStore;
+       server.ts answers a visit before the router runs, this is for a click
+       inside the site). The code below still serves any handle once this
+       line goes. */
+    if (params.handle !== FOCUS_COLLECTION) {
+      throw redirect({ href: `${FOCUS_COLLECTION_PATH}${location.searchStr}`, statusCode: 302 });
+    }
     // The wash bag's own Shopify collection: the bag is a Buy 3 perk only.
     if (params.handle === "laundry-bag") throw notFound();
     // v188: the discount app's "Buy 2, save 15% (eligible)" list. Internal
@@ -1087,8 +1096,8 @@ function CollectionPage() {
       </section>
       )}
 
-      {/* SKIMS-style category tile row */}
-      <CategoryTiles handle={handle} />
+      {/* v246: no category tile row - it only led to the other collections
+          (CategoryTiles below is unused until they come back). */}
 
       {/* Sticky filter bar — 56px, white, hairline border */}
       <div className="sticky top-[88px] z-30 border-b border-[#EBEBEB] bg-white">
