@@ -1,6 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import type {} from "@tanstack/react-start";
-import { fetchProducts, storefrontApiRequest } from "@/lib/shopify";
+import { fetchCollectionByHandle } from "@/lib/shopify";
+import { FOCUS_COLLECTION, FOCUS_COLLECTION_PATH } from "@/lib/focusStore";
+import { fetchFixes } from "@/lib/focusProducts";
 
 const BASE_URL = "https://auvellawear.com";
 
@@ -18,41 +20,26 @@ const INFO_PATHS = [
   "/tracking",
 ];
 
-/* Published to the storefront but not pages to index: laundry-bag and
-   duo-eligible 404 on purpose (collections route), cool-shapewear has
-   nothing in it. Empty collections are dropped below as well. */
-const UNLISTED_COLLECTIONS = new Set(["all", "laundry-bag", "duo-eligible", "cool-shapewear"]);
-
-// Handles plus one product id each - just enough to skip empty collections.
-const SITEMAP_COLLECTIONS_QUERY = `
-  query SitemapCollections {
-    collections(first: 100) {
-      nodes { handle products(first: 1) { nodes { id } } }
-    }
-  }
-`;
-
-async function collectionPaths(): Promise<string[]> {
-  const data = await storefrontApiRequest(SITEMAP_COLLECTIONS_QUERY);
-  const nodes: Array<{ handle: string; products: { nodes: unknown[] } }> =
-    data?.data?.collections?.nodes ?? [];
-  return nodes
-    .filter((c) => c.products.nodes.length > 0 && !UNLISTED_COLLECTIONS.has(c.handle))
-    .map((c) => `/collections/${c.handle}`);
-}
-
+/* v246 (ads chat, 1 Dec 2026, "focus the store"): only the homepage, the
+   Bodysuits page, the products listed in it, the two fixes and the help and
+   policy pages. Every other collection is a temporary redirect to Bodysuits
+   now and the other products are unlisted (lib/focusStore). The full list
+   (every collection with something in it, /collections/all, every product)
+   is in the full-store-2026-12-01 tag. */
 export const Route = createFileRoute("/sitemap.xml")({
   server: {
     handlers: {
       GET: async () => {
         // Either Shopify call can fail on its own; the rest still lists.
-        const [productPaths, collections] = await Promise.all([
-          fetchProducts(100)
+        const [bodysuitPaths, fixPaths] = await Promise.all([
+          fetchCollectionByHandle(FOCUS_COLLECTION, 100)
+            .then((c) => (c?.products ?? []).map((p) => `/product/${p.node.handle}`))
+            .catch(() => [] as string[]),
+          fetchFixes()
             .then((products) => products.map((p) => `/product/${p.node.handle}`))
             .catch(() => [] as string[]),
-          collectionPaths().catch(() => [] as string[]),
         ]);
-        const paths = ["/", "/collections/all", ...collections, ...productPaths, ...INFO_PATHS];
+        const paths = [...new Set(["/", FOCUS_COLLECTION_PATH, ...bodysuitPaths, ...fixPaths, ...INFO_PATHS])];
 
         const urls = paths.map(
           (path) =>

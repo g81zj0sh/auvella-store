@@ -8,15 +8,14 @@ import { DUO_DEAL } from "@/lib/duoDeal";
 import { BF_ENDS, BF_TIERS, useBlackFriday } from "@/lib/blackFriday";
 import { DEC_HERO_LINES, DEC_HERO_NOTE, useDecemberOffer } from "@/lib/decemberOffer";
 import { usePreferences } from "@/lib/preferences";
-import { EditorialImage } from "@/components/site/EditorialImage";
-import { editorialSrc } from "@/lib/editorialImages";
-import { smoothScrollToId } from "@/lib/smoothScroll";
 import { useQuery } from "@tanstack/react-query";
 import { fetchProductsByHandles, type ShopifyProduct } from "@/lib/shopify";
 import { ProductCard } from "@/components/site/ProductCard";
 import { getCreatorVideos, useCreatorVideos, type CreatorVideo } from "@/lib/creatorVideos";
 import { CreatorBand } from "@/components/site/CreatorVideos";
 import { LockKeyhole, PackageCheck, RotateCcw, Truck } from "lucide-react";
+import { FIXES, FOCUS_COLLECTION } from "@/lib/focusStore";
+import { fetchFixes } from "@/lib/focusProducts";
 
 import { mediaUrl } from "@/lib/videoRange";
 /* Videos load from /media/ so they're answered in byte ranges (v198). */
@@ -53,81 +52,43 @@ const HERO_SPOT_CLASS: Record<HeroSpot, string> = {
 };
 import heroPosterAssetImg from "@/assets/media/hero-poster.jpg";
 const heroPosterAsset = { url: heroPosterAssetImg };
-import madeForBodyVideoImg from "@/assets/media/made-for-your-body.mp4";
-const madeForBodyVideo = { url: mediaUrl(madeForBodyVideoImg) };
-import ugc1Img from "@/assets/ugc/ugc-1.png";
-const ugc1 = { url: ugc1Img };
-import ugc2Img from "@/assets/ugc/ugc-2.png";
-const ugc2 = { url: ugc2Img };
-import ugc3Black from "@/assets/ugc/ugc-3-black.jpg";
-import ugc4Img from "@/assets/ugc/ugc-4.png";
-const ugc4 = { url: ugc4Img };
-import ugc5Img from "@/assets/ugc/ugc-5.png";
-const ugc5 = { url: ugc5Img };
-import ugc6Img from "@/assets/ugc/ugc-6.png";
-const ugc6 = { url: ugc6Img };
-import ugc7Img from "@/assets/ugc/ugc-7.png";
-const ugc7 = { url: ugc7Img };
-import ugc8Img from "@/assets/ugc/ugc-8.png";
-const ugc8 = { url: ugc8Img };
-import ugc9Img from "@/assets/ugc/ugc-9.png";
-const ugc9 = { url: ugc9Img };
-import homeShapewearV7Img from "@/assets/home/shapewear-v7.webp";
-const homeShapewearV7 = { url: homeShapewearV7Img };
-import homeBestsellersV1Img from "@/assets/home/bestsellers-v1.webp";
-const homeBestsellersV1 = { url: homeBestsellersV1Img };
-
-/* Campaign imagery — Higgsfield editorial set. v205: self-hosted WebP
-   (lib/editorialImages) instead of the 4-6 MB PNGs hotlinked from CloudFront. */
-const PANEL_IMG = {
-  bestsellers: homeBestsellersV1.url,
-  shapewear: homeShapewearV7.url,
-  bodysuits: editorialSrc("bodysuits"),
-  loungewear: editorialSrc("lounge"),
-  bras: editorialSrc("bras"),
-  /* Soul 2.0, 11 Oct 2026 — replaces the old activewear shot (crop top and
-     leggings) that had been standing in on the Dresses tile. Has a thin 35mm
-     film border like the rest of the set; the tile's scale crops it out. */
-  dresses: editorialSrc("dresses"),
-  banner: "https://d8j0ntlcm91z4.cloudfront.net/user_3Dp2fhCoTBHUndmGqb1QOGhGNcb/hf_20260703_012841_d9e4e8cc-9579-40e2-9d11-f97a5a5596ba.png",
-  sets: editorialSrc("sets"),
-  shorts: editorialSrc("shorts"),
-  pyjamas: editorialSrc("pyjamas"),
-  newArrivals: editorialSrc("new-arrivals"),
-};
 
 const heroVideo = heroVideoAsset.url;
 const heroPoster = heroPosterAsset.url;
+
+/* v246 (ads chat, 1 Dec 2026, "focus the store"): the hero's line under the
+   headline, and the page's description - bodysuits only now. */
+const HERO_LINE = "Bodysuits built to hold where it helps and stay put all day.";
 
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
       { title: "Auvella — Built for the day, not the photo." },
-      {
-        name: "description",
-        content:
-          "Shapewear, bras and lounge built to hold where it helps and stay put all day. Our shapewear runs S–4XL.",
-      },
+      { name: "description", content: HERO_LINE },
       { property: "og:title", content: "Auvella — Built for the day, not the photo." },
-      {
-        property: "og:description",
-        content: "Shapewear, bras and lounge built to hold where it helps and stay put all day.",
-      },
+      { property: "og:description", content: HERO_LINE },
     ],
   }),
   // Server-rendered so the row is in the first paint and nothing below it
   // shifts - but never at the hero's expense: if Shopify fails or is slow the
   // page renders without it and the client fetches it instead.
   // v241: the creator videos too (lib/creatorVideos: a 10-minute copy, 1.5 s at most).
-  loader: async ({ context }): Promise<{ essentials: ShopifyProduct[]; creators: CreatorVideo[] }> => {
-    const [essentials, creators] = await Promise.all([
+  // v246: and the two fixes' row, the same way.
+  loader: async ({
+    context,
+  }): Promise<{ essentials: ShopifyProduct[]; fixes: ShopifyProduct[]; creators: CreatorVideo[] }> => {
+    const [essentials, fixes, creators] = await Promise.all([
       Promise.race([
         context.queryClient.ensureQueryData(essentialsQuery).catch(() => []),
         new Promise<ShopifyProduct[]>((resolve) => setTimeout(() => resolve([]), 2500)),
       ]),
+      Promise.race([
+        context.queryClient.ensureQueryData(fixesQuery).catch(() => []),
+        new Promise<ShopifyProduct[]>((resolve) => setTimeout(() => resolve([]), 2500)),
+      ]),
       getCreatorVideos(),
     ]);
-    return { essentials, creators };
+    return { essentials, fixes, creators };
   },
   component: Index,
 });
@@ -226,90 +187,58 @@ function HomeCreators() {
 }
 
 /* ------------------------------------------------------------------ */
-/* Panel text treatments                                               */
-/*  - Large editorial tiles: SKIMS-style, refined, premium             */
-/*  - Small 4-up category cards: original compact styling              */
+/* The fixes — v246 (ads chat, 1 Dec 2026, "focus the store")          */
 /* ------------------------------------------------------------------ */
 
-function PanelCaption({ name, sub, cta = "Shop Now" }: { name: string; sub?: string; cta?: string }) {
+/*
+ * A small two-card row straight after the creator band: the Stick-On Push-Up
+ * Bra and Lift Tape (lib/focusStore), each with its first photo and live
+ * Shopify price in the essentials row's card (ProductCard), the same width as
+ * those cards. Where a product's prices differ (Lift Tape: 5cm / 7.5cm) the
+ * card says "From" and the lowest. Phones: the two side by side.
+ */
+const fixesQuery = {
+  queryKey: ["home-fixes"],
+  // Like the essentials: throw on nothing, so a failed refetch keeps the cards.
+  queryFn: async () => {
+    const products = await fetchFixes();
+    if (!products.length) throw new Error("fixes unavailable");
+    return products;
+  },
+  staleTime: 5 * 60_000,
+};
+
+function FixesSection() {
+  const initial = Route.useLoaderData().fixes;
+  const { data = [] } = useQuery({
+    ...fixesQuery,
+    initialData: initial.length ? initial : undefined,
+  });
+  const cards = FIXES.flatMap((f) => data.filter((p) => p.node.handle === f.handle));
+  if (!cards.length) return null;
+
   return (
-    <div className="absolute bottom-6 left-6 right-6 md:bottom-8 md:left-8 md:right-8 z-10">
-      <h3 className="font-sans uppercase text-white text-[16px] md:text-[22px] font-semibold tracking-[0.14em] leading-tight">
-        {name}
-      </h3>
-      {sub && (
-        <p className="mt-1.5 text-white/80 text-[11px] md:text-[13px] font-normal leading-[1.5] max-w-[280px]">
-          {sub}
-        </p>
-      )}
-      <span className="group/cta relative mt-2.5 inline-block uppercase text-white text-[10px] md:text-[12px] tracking-[0.22em] font-medium">
-        {cta}
-        <span
-          aria-hidden
-          className="pointer-events-none absolute left-0 -bottom-0.5 h-px w-0 bg-white transition-all duration-300 ease-out group-hover/cta:w-full"
-        />
-      </span>
-    </div>
+    <section aria-labelledby="fixes-heading" data-fixes="" className="bg-white">
+      <div className="container-px pt-10 pb-12 md:pt-14 md:pb-16">
+        <div className="text-center">
+          <span className="inline-block rounded-pill border border-[#B99099] bg-[#FAF6F7] px-3 py-1 text-[11px] font-medium uppercase tracking-[0.08em] text-[#151515]">
+            The fixes
+          </span>
+          <h2 id="fixes-heading" className="mt-3 font-serif text-[28px] font-light text-[#0a0a0a]">
+            For backless, strapless and plunge outfits.
+          </h2>
+        </div>
+        <ul className="mx-auto mt-7 grid grid-cols-2 gap-3 md:max-w-[calc((100%-2rem)/3*2+1rem)] md:gap-4">
+          {cards.map((product) => (
+            <li key={product.node.id}>
+              <ProductCard product={product} fromPrice />
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
   );
 }
-
-function SmallPanelCaption({ name, sub, cta = "Shop Now" }: { name: string; sub?: string; cta?: string }) {
-  return (
-    <div className="absolute bottom-7 left-7 z-10">
-      <p className="text-[11px] uppercase tracking-widest text-white">{name}</p>
-      {sub && <p className="mt-1 text-[12px] text-white/85 max-w-[240px] leading-snug">{sub}</p>}
-      <span className="group/cta mt-2 inline-block text-[11px] text-white relative">
-        {cta}
-        <span
-          aria-hidden
-          className="pointer-events-none absolute left-0 -bottom-0.5 h-px w-full origin-left scale-x-0 bg-white transition-transform duration-300 ease-out group-hover/cta:scale-x-100"
-        />
-      </span>
-    </div>
-  );
-}
-
-function Panel({
-  image,
-  handle,
-  name,
-  sub,
-  position,
-  scale,
-  className = "aspect-[3/4]",
-  size = "large",
-  cta = "Shop Now",
-}: {
-  image: string;
-  handle: string;
-  name: string;
-  sub?: string;
-  /** Override crop anchor ONLY if a model is being awkwardly cropped, e.g. "center 30%" */
-  position?: string;
-  /** Per-image art-direction zoom, e.g. 1.4 — zooms toward `position` */
-  scale?: number;
-  /** Container dimensions ONLY (aspect/height). The container rules; the image covers. */
-  className?: string;
-  /** "small" restores the original compact caption treatment used on 4-up category cards. */
-  size?: "large" | "small";
-  cta?: string;
-}) {
-  return (
-    <Link
-      to="/collections/$handle"
-      params={{ handle }}
-      className={`group relative block w-full overflow-hidden bg-[#f5f5f5] ${className}`}
-    >
-      <EditorialImage src={image} alt={name} position={position} scale={scale} zoom />
-      <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-black/5 to-transparent" />
-      {size === "small" ? <SmallPanelCaption name={name} sub={sub} cta={cta} /> : <PanelCaption name={name} sub={sub} cta={cta} />}
-    </Link>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-
-
 
 /** Runs a CSS marquee animation only while the row is on screen — giant
     continuously-animating layers are a scroll-jank tax otherwise. */
@@ -324,26 +253,6 @@ function useMarqueeInView() {
         el.style.animationPlayState = entry.isIntersecting ? "running" : "paused";
       },
       { threshold: 0 },
-    );
-    obs.observe(el);
-    return () => obs.disconnect();
-  }, []);
-  return ref;
-}
-
-/** Plays the video only while on screen — off-screen videos pause and stop
-    burning decode time, which is what makes scrolling past them feel snappy. */
-function useVideoInView() {
-  const ref = useRef<HTMLVideoElement>(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || typeof IntersectionObserver === "undefined") return;
-    const obs = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) el.play().catch(() => {});
-        else el.pause();
-      },
-      { threshold: 0.1 },
     );
     obs.observe(el);
     return () => obs.disconnect();
@@ -737,33 +646,22 @@ function Index() {
             <h1 className="font-serif text-3xl md:text-5xl lg:text-6xl text-cream leading-[1.05]">
               Built for the day, not the photo.
             </h1>
+            {/* v246 (ads chat, 1 Dec 2026): bodysuits only, one button. "Shop
+                Best Sellers" and "Loved by women..." went (no sales or
+                customers yet, so neither was true), and "Explore Sleep &
+                Lounge" with the lounge tiles it scrolled to. */}
             <p className="mt-4 text-sm md:text-base text-cream/80 leading-relaxed max-w-md ml-auto">
-              Shapewear, bras and lounge built to hold where it helps and stay put all day.
+              {HERO_LINE}
             </p>
             <div className="mt-6 flex flex-wrap justify-end gap-3">
-              {/* Straight into the collection, same as the bag/favourites/account
-                  buttons — not a scroll down to the tile that links there. */}
               <Link
                 to="/collections/$handle"
-                params={{ handle: "everyday-support-edit" }}
+                params={{ handle: FOCUS_COLLECTION }}
                 className="inline-flex items-center justify-center rounded-control bg-cream text-ink px-6 py-3.5 text-[12px] uppercase tracking-[0.2em] hover:bg-white transition-colors"
               >
-                Shop Best Sellers
+                Shop Bodysuits
               </Link>
-              <a
-                href="#sleep"
-                onClick={(e) => {
-                  // Glide down to the four tiles instead of the instant anchor jump.
-                  if (smoothScrollToId("sleep")) e.preventDefault();
-                }}
-                className="inline-flex items-center justify-center rounded-control bg-transparent text-cream border border-cream/40 px-6 py-3.5 text-[12px] uppercase tracking-[0.2em] hover:bg-cream/10 transition-colors"
-              >
-                Explore Sleep &amp; Lounge
-              </a>
             </div>
-            <p className="mt-4 text-xs text-cream/60 max-w-md ml-auto leading-relaxed">
-              Loved by women for everyday comfort, sculpting support and elevated softness.
-            </p>
           </div>
           {/* v229: the still's words - the multi-buy (lib/duoDeal, lib/perks:
               the wash bag comes with 3+ of one style), no deadline.
@@ -874,76 +772,14 @@ function Index() {
           (v241's "Styled by UK creators" row, restyled after Smooche). */}
       <HomeCreators />
 
-      {/* SECTION 2 — TWO-PANEL EDITORIAL SPLIT */}
-      <section id="bestsellers" className="grid grid-cols-1 md:grid-cols-2 scroll-mt-24">
-        <Panel
-          image={PANEL_IMG.bestsellers}
-          handle="everyday-support-edit"
-          name="The Everyday Support Edit"
-          sub="Holds where it helps. No roll-down, no digging, no adjusting."
-          position="55% 38%"
-          scale={1.18}
-          className="h-[60vh] md:h-[calc(100vh-88px)]"
-        />
-        <Panel
-          image={PANEL_IMG.shapewear}
-          handle="shapewear"
-          name="Shapewear"
-          sub="Holds where it helps. Nowhere else."
-          position="center 18%"
-          scale={1.08}
-          className="h-[60vh] md:h-[calc(100vh-88px)]"
-        />
-      </section>
-
-      {/* SECTION 3 — FOUR-PANEL CATEGORY ROW (small cards keep original caption styling) */}
-      <section id="sleep" className="mt-3 grid grid-cols-2 gap-3 px-3 md:mt-4 md:gap-4 md:px-4 lg:grid-cols-4 scroll-mt-24">
-        <Panel image={PANEL_IMG.bodysuits} handle="bodysuits" name="Bodysuits" position="center 15%" scale={1.18} className="aspect-[3/4] lg:aspect-auto lg:h-[56vh]" size="small" />
-        <Panel image={PANEL_IMG.loungewear} handle="loungewear-sleepwear" name="Lounge & Sleep" className="aspect-[3/4] lg:aspect-auto lg:h-[56vh]" size="small" />
-        <Panel image={PANEL_IMG.bras} handle="bras" name="Bras" className="aspect-[3/4] lg:aspect-auto lg:h-[56vh]" size="small" />
-        <Panel image={PANEL_IMG.dresses} handle="dresses" name="Dresses" position="center 30%" scale={1.07} className="aspect-[3/4] lg:aspect-auto lg:h-[56vh]" size="small" />
-      </section>
-
-      {/* SECTION 4 — FULL-WIDTH EDITORIAL BANNER */}
-      <section className="group relative mt-3 aspect-[16/9] w-full overflow-hidden bg-[#f5f5f5] md:mt-4 md:aspect-[21/9]">
-        <BannerVideo />
-        <div className="absolute inset-0 bg-black/30" />
-        <div className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
-          <h2 className="font-serif text-3xl font-light tracking-[0.15em] text-white md:text-[56px] md:leading-tight">
-            MADE FOR YOUR BODY
-          </h2>
-          <p className="mt-4 text-[12px] uppercase tracking-[0.18em] text-white/80">
-            Stays put. Doesn't dig. Disappears under white.
-          </p>
-          <Link
-            to="/collections/$handle"
-            params={{ handle: "shapewear" }}
-            className="mt-7 inline-flex h-12 w-40 items-center justify-center rounded-control border border-white bg-transparent text-[11px] uppercase tracking-[0.16em] text-white transition-colors duration-[250ms] hover:bg-white hover:text-[#0a0a0a]"
-          >
-            Shop Now
-          </Link>
-        </div>
-      </section>
-
-      {/* SECTION 5 — FOUR-PANEL SECOND CATEGORY ROW (small cards keep original caption styling) */}
-      <section className="mt-3 grid grid-cols-2 gap-3 px-3 md:mt-4 md:gap-4 md:px-4 lg:grid-cols-4">
-        <Panel image={PANEL_IMG.sets} handle="sets" name="Sets" position="center 60%" scale={1.15} className="aspect-[3/4] lg:aspect-auto lg:h-[56vh]" size="small" />
-        <Panel image={PANEL_IMG.shorts} handle="shorts-and-waist" name="Shorts & Waist" scale={1.15} className="aspect-[3/4] lg:aspect-auto lg:h-[56vh]" size="small" />
-        <Panel image={PANEL_IMG.pyjamas} handle="robes-and-sleep" name="Robes & Sleep" className="aspect-[3/4] lg:aspect-auto lg:h-[56vh]" size="small" />
-        <Panel image={PANEL_IMG.newArrivals} handle="new-in" name="New Arrivals" scale={1.22} className="aspect-[3/4] lg:aspect-auto lg:h-[56vh]" size="small" />
-      </section>
+      {/* v246: the two fixes, straight after the creator band. */}
+      <FixesSection />
 
       {/* SECTION 6 — TRUST MARQUEE STRIP */}
       <MarqueeStrip />
 
       {/* BRAND QUOTE — statement */}
       <BrandStatement />
-
-      {/* SECTION 7 — THE AUVELLA EDIT (lifestyle strip)
-          Honest brand-content treatment: product captions linking to
-          collections. Rename to "As Worn By You" ONLY once populated with
-          real customer content you have permission to use. */}
-      <UgcStrip />
 
       <Footer />
     </div>
@@ -1010,7 +846,8 @@ function MarqueeStrip() {
     : "";
   // v235 (owner): "Tracked UK delivery" in place of the delivery time.
   const tracked = country.code === "GB" ? "TRACKED UK DELIVERY" : "TRACKED DELIVERY";
-  const text = `${sale}${free} · ${tracked} · 30-DAY RETURNS · NEW DROPS WEEKLY · AUVELLA · `;
+  // v246 (ads chat, 1 Dec 2026): no "NEW DROPS WEEKLY" - it isn't true.
+  const text = `${sale}${free} · ${tracked} · 30-DAY RETURNS · AUVELLA · `;
   const loop = Array(4).fill(text);
   return (
     <section className="mt-3 overflow-hidden bg-[#0a0a0a] md:mt-4">
@@ -1031,104 +868,6 @@ function MarqueeStrip() {
     </section>
   );
 }
-
-/* ------------------------------------------------------------------ */
-/* Section 7 — UGC strip (HeyShape-inspired). PLACEHOLDER content.     */
-/* ------------------------------------------------------------------ */
-
-const ugcItems = [
-  /* Verified product matches — each image links to the exact piece it features */
-  /* Three of these pointed at products deleted in September; re-matched by
-     eye against the live catalogue on 26 Sept 2026. v243 (ads chat, 30 Nov
-     2026): no @handles under the photos - they weren't real customers or our
-     creators, so they read as fake. The photos and SHOP THIS LOOK stay. */
-  { image: ugc1.url, handle: "one-piece-shapewear-bodysuit-with-tummy-control" },
-  { image: ugc2.url, handle: "long-sleeve-zip-one-piece-swimsuit" },
-  { image: ugc3Black, handle: "high-waist-body-shaping-shorts" },
-  { image: ugc4.url, handle: "satin-tie-waist-robe" },
-  { image: ugc5.url, handle: "strapless-tummy-control-body-shaper" },
-  { image: ugc6.url, handle: "womens-tie-side-triangle-bikini-set" },
-  { image: ugc7.url, handle: "seamless-sculpting-bodysuit" },
-  { image: ugc8.url, handle: "auvella-long-sleeve-sculpting-bodysuit" },
-  { image: ugc9.url, handle: "one-piece-shapewear-bodysuit-with-tummy-control" },
-];
-/** The photo's alt text: the piece it links to, from its handle. */
-const lookAlt = (handle: string) => `Shop this look: the ${handle.replace(/-/g, " ")}`;
-
-/* UGC entries whose handle is a product (not a collection) */
-function UgcStrip() {
-  const scrollerRef = useRef<HTMLDivElement>(null);
-  const dragState = useRef({ active: false, startX: 0, startScroll: 0, moved: false });
-
-  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    const el = scrollerRef.current;
-    if (!el) return;
-    dragState.current = { active: true, startX: e.clientX, startScroll: el.scrollLeft, moved: false };
-    // NOTE: do NOT capture the pointer here — capturing on pointerdown
-    // redirects the eventual click to the container, so taps on the
-    // product links never navigate. Capture only once a drag begins.
-  };
-  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const s = dragState.current;
-    const el = scrollerRef.current;
-    if (!s.active || !el) return;
-    const dx = e.clientX - s.startX;
-    if (!s.moved && Math.abs(dx) > 8) {
-      s.moved = true;
-      el.setPointerCapture(e.pointerId);
-    }
-    if (s.moved) el.scrollLeft = s.startScroll - dx;
-  };
-  const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    const el = scrollerRef.current;
-    if (el && el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
-    dragState.current.active = false;
-  };
-  const onClickCapture = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (dragState.current.moved) {
-      e.preventDefault();
-      e.stopPropagation();
-      dragState.current.moved = false;
-    }
-  };
-
-  return (
-    <section className="bg-white">
-      <div className="container-px pt-4 pb-14 md:pt-6 md:pb-20">
-        <h2 className="text-center font-serif text-[28px] font-light text-[#0a0a0a]">
-          The Auvella Edit
-        </h2>
-        <div
-          ref={scrollerRef}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onPointerCancel={onPointerUp}
-          onClickCapture={onClickCapture}
-          className="mt-6 -mx-5 flex gap-3 overflow-x-auto px-5 md:mx-0 md:px-0 md:gap-4 no-scrollbar cursor-grab active:cursor-grabbing select-none touch-pan-x"
-        >
-          {ugcItems.map((u, i) => (
-            <Link
-              key={i}
-              to="/product/$handle"
-              params={{ handle: u.handle }}
-              draggable={false}
-              className="group relative block w-[42vw] shrink-0 md:w-[calc((100%-1.25rem)/6)]"
-            >
-              <div className="relative aspect-square overflow-hidden bg-[#f5f5f5]">
-                <EditorialImage src={u.image} alt={lookAlt(u.handle)} position="center" />
-                <div className="absolute inset-0 flex items-center justify-center bg-black/0 opacity-0 transition-all duration-[250ms] group-hover:bg-black/35 group-hover:opacity-100">
-                  <span className="text-[10px] uppercase tracking-widest text-white">Shop This Look</span>
-                </div>
-              </div>
-            </Link>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
-
 
 function BrandStatement() {
   return (
@@ -1231,20 +970,5 @@ function OurStory() {
         </Reveal>
       </div>
     </section>
-  );
-}
-function BannerVideo() {
-  const ref = useVideoInView();
-  return (
-    <video
-      ref={ref}
-      src={madeForBodyVideo.url}
-      autoPlay
-      muted
-      loop
-      playsInline
-      preload="metadata"
-      className="absolute inset-0 block h-full w-full scale-[1.12] object-cover"
-    />
   );
 }

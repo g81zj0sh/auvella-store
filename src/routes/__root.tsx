@@ -31,6 +31,7 @@ import { SALE_PHASE_ATTRIBUTE, useSalePhase } from "@/lib/blackFriday";
 import { UK_DAY_ATTRIBUTE, useUkDay } from "@/lib/ukDay";
 import { captureCreatorRef, onCreatorRef } from "@/lib/creatorRef";
 import { applyCreatorRefToCart } from "@/lib/shopify";
+import { SHOP_LINKS } from "@/lib/focusStore";
 // Side-effect import: captures the session's entry path before any route renders.
 import "@/lib/landing";
 
@@ -38,11 +39,9 @@ import "@/lib/landing";
    404 status; this just gives it the site's header, footer and somewhere to
    shop. The title comes from the root head (match._notFound), not a <title>
    here - HeadContent already prints one and React would add a second. */
-const NOT_FOUND_LINKS = [
-  { handle: "all", label: "Shop all" },
-  { handle: "shapewear", label: "Shapewear" },
-  { handle: "bras", label: "Bras" },
-];
+/* v246 (ads chat, 1 Dec 2026, "focus the store"): the menu's three links
+   (lib/focusStore) - Shop all, Shapewear and Bras went with the categories. */
+const NOT_FOUND_LINKS = SHOP_LINKS;
 
 function NotFoundComponent() {
   return (
@@ -57,16 +56,27 @@ function NotFoundComponent() {
           This page has moved or no longer exists. Everything else is still here.
         </p>
         <div className="mt-8 flex flex-wrap justify-center gap-2">
-          {NOT_FOUND_LINKS.map((l) => (
-            <Link
-              key={l.handle}
-              to="/collections/$handle"
-              params={{ handle: l.handle }}
-              className="inline-flex h-11 items-center rounded-control bg-[#0a0a0a] px-6 text-[11px] uppercase tracking-[0.18em] text-white transition-opacity hover:opacity-90"
-            >
-              {l.label}
-            </Link>
-          ))}
+          {NOT_FOUND_LINKS.map((l) =>
+            l.to === "/collections/$handle" ? (
+              <Link
+                key={l.handle}
+                to="/collections/$handle"
+                params={{ handle: l.handle }}
+                className="inline-flex h-11 items-center rounded-control bg-[#0a0a0a] px-6 text-[11px] uppercase tracking-[0.18em] text-white transition-opacity hover:opacity-90"
+              >
+                {l.label}
+              </Link>
+            ) : (
+              <Link
+                key={l.handle}
+                to="/product/$handle"
+                params={{ handle: l.handle }}
+                className="inline-flex h-11 items-center rounded-control bg-[#0a0a0a] px-6 text-[11px] uppercase tracking-[0.18em] text-white transition-opacity hover:opacity-90"
+              >
+                {l.label}
+              </Link>
+            ),
+          )}
         </div>
         <Link
           to="/"
