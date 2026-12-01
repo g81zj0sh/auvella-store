@@ -24,7 +24,6 @@ what came off the site, where it lived, and how to bring each piece back.
 | `focusBodysuitsQuery` (the Bodysuits collection, the pool for every recommendation row), `fetchFixes` | `src/lib/focusProducts.ts` |
 | 302 for every `/collections/<handle>` except bodysuits, query string kept | `src/server.ts` (after `legacyRedirect`) and the top of the loader in `src/routes/collections.$handle.tsx` (clicks inside the site) |
 | A product Shopify doesn't return at all is a 302 to `/collections/bodysuits` (it was a real 404 since v188) | end of the loader in `src/routes/product.$handle.tsx` |
-| Body Adhesive popup off: `GLUE_POPUP_ON = false` (`true` brings it back as it was) | `src/lib/glueOffer.ts`, checked in `src/components/site/GlueOfferPopup.tsx` |
 | The fixes row on the homepage (`FixesSection`) and the card's `fromPrice` option | `src/routes/index.tsx`, `src/components/site/ProductCard.tsx` |
 
 ## Menu, desktop and phone — `src/components/site/Header.tsx`
@@ -104,7 +103,11 @@ are unchanged.
 | Underwear bundle note | "briefs and thongs" linked to `/collections/underwear` | plain text | `product.$handle.tsx` |
 | Bodysuits page | category tile row (Shapewear, Bras, Underwear, Dresses) | none | `src/routes/collections.$handle.tsx` (the `<CategoryTiles>` call; the component is still in the file) |
 | sitemap.xml | every collection with products, `/collections/all`, every product, help and policy pages | homepage, `/collections/bodysuits`, its products, the two fixes, help and policy pages | `src/routes/sitemap[.]xml.tsx` |
-| Body Adhesive popup after adding a strapless or open-back piece | on | off (`GLUE_POPUP_ON`) | `src/lib/glueOffer.ts` |
+
+Not changed, by the owner's choice (1 December 2026): the Body Adhesive popup
+after adding the strapless or open-back bodysuits stays on, so it still offers
+Body Adhesive (by direct link) once that's unlisted — `GLUE_PAIRS` in
+`src/lib/glueOffer.ts`.
 
 ## Redirects now in place
 
