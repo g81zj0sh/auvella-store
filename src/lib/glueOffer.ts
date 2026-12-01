@@ -14,6 +14,12 @@
 
 export const GLUE_HANDLE = "body-adhesive-glue-for-clothing-security";
 
+/* v246 (1 Dec 2026, "focus the store"): off. Body Adhesive is one of the
+   products being unlisted - the store sells bodysuits and the two fixes for
+   now (lib/focusStore) - so nothing offers it. true brings the popup back as
+   it was. */
+export const GLUE_POPUP_ON = false;
+
 export const GLUE_PAIRS: Record<string, string> = {
   "invisible-front-buckle-strapless-bra": "strapless bra",
   "jelly-cup-multi-way-strapless-bra": "strapless bra",
