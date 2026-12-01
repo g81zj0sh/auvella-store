@@ -3,9 +3,10 @@
  * bodysuits plus two fixes, the Stick-On Push-Up Bra and Lift Tape. Every
  * other product is unlisted in Shopify (not deleted) and nothing on the site
  * links to it: the menu, footer and homepage only lead to the Bodysuits page,
- * a bodysuit, the bra, the tape or a help/policy page, and every
- * recommendation row is filled from the Bodysuits collection
- * (lib/focusProducts).
+ * a bodysuit or a help/policy page, and every recommendation row is filled
+ * from the Bodysuits collection (lib/focusProducts). v247 (owner): the fixes
+ * show only in "Complete the look" (components/site/AddOns) - no menu,
+ * footer, homepage or search links of their own.
  *
  * Every other /collections/<handle> is a TEMPORARY redirect (302, the
  * categories may come back) to the Bodysuits page, query string kept
@@ -31,11 +32,13 @@ export const FIXES = [
 ] as const;
 export const FIX_HANDLES: readonly string[] = FIXES.map((f) => f.handle);
 
-/** The menu (desktop and phone), the footer's "More" column and the 404 page. */
+/** The menu (desktop and phone), the footer's "More" column and the 404 page.
+    v247 (owner, 1 Dec 2026): Bodysuits only - the two fixes are made for the
+    bodysuits, so they're sold in "Complete the look" on every bodysuit page
+    and in the bag, not as links of their own (v246 listed them here too). */
 export type ShopLink = { label: string; to: "/collections/$handle" | "/product/$handle"; handle: string };
 export const SHOP_LINKS: readonly ShopLink[] = [
   { label: "Bodysuits", to: "/collections/$handle", handle: FOCUS_COLLECTION },
-  ...FIXES.map((f): ShopLink => ({ label: f.label, to: "/product/$handle", handle: f.handle })),
 ];
 
 /**
