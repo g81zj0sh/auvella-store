@@ -39,8 +39,9 @@ import "@/lib/landing";
    404 status; this just gives it the site's header, footer and somewhere to
    shop. The title comes from the root head (match._notFound), not a <title>
    here - HeadContent already prints one and React would add a second. */
-/* v246 (ads chat, 1 Dec 2026, "focus the store"): the menu's three links
-   (lib/focusStore) - Shop all, Shapewear and Bras went with the categories. */
+/* v246 (ads chat, 1 Dec 2026, "focus the store"): the menu's links
+   (lib/focusStore; v247: just Bodysuits) - Shop all, Shapewear and Bras went
+   with the categories. */
 const NOT_FOUND_LINKS = SHOP_LINKS;
 
 function NotFoundComponent() {
