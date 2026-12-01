@@ -5,6 +5,7 @@ import { FULL_CATALOG_TABLES } from "./lib/catalogTablesFull";
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 import { legacyRedirect } from "./lib/legacyRedirects";
+import { focusCollectionRedirect } from "./lib/focusStore";
 import { adLandingTarget, canSwapAddress, withAddressSwap } from "./lib/adLanding";
 import { productViews } from "./lib/productViewsApi";
 import { countryApi } from "./lib/countryApi";
@@ -157,6 +158,12 @@ export default {
             headers: { Location: legacy.location },
           });
         }
+
+        // v246 (ads chat, 1 Dec 2026): bodysuits plus two fixes for now. Any
+        // other collection is a TEMPORARY redirect to Bodysuits, query kept -
+        // the categories may come back (lib/focusStore).
+        const focus = focusCollectionRedirect(url);
+        if (focus) return new Response(null, { status: 302, headers: { Location: focus } });
       }
       return await renderPage(request, env, ctx);
     } catch (error) {
