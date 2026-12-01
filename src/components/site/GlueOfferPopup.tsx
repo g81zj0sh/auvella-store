@@ -26,7 +26,6 @@ import {
   GLUE_OFFER,
   GLUE_OFFER_MINUTES,
   GLUE_PAIRS,
-  GLUE_POPUP_ON,
   GLUE_POPUP_ATTRIBUTE,
   glueOfferSeen,
   markGlueOfferSeen,
@@ -68,8 +67,7 @@ export function GlueOfferPopup() {
   useEffect(() => {
     const onAdd = async (e: Event) => {
       const handle = (e as CustomEvent<{ handle: string }>).detail?.handle;
-      // v246: switched off while Body Adhesive is unlisted (lib/glueOffer).
-      const forNoun = GLUE_POPUP_ON && handle ? GLUE_PAIRS[handle] : undefined;
+      const forNoun = handle ? GLUE_PAIRS[handle] : undefined;
       // A multi-buy add fires once per line: handle only the first.
       if (!forNoun || checking.current) return;
       const { items, cartId } = useCartStore.getState();
