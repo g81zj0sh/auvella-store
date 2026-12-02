@@ -11,11 +11,11 @@ import { useCatalogTables } from "@/lib/catalogTables";
 import { backdropCss, cachedBackdrop, sampleBackdrop, type Backdrop } from "@/lib/imageBackdrop";
 import { buildColorImageMap } from "@/lib/colorImages";
 import { colourSwatchStyle } from "@/lib/swatch";
-import { sizeLabel } from "@/lib/sizeLabels";
+import { sizeButtonLabel } from "@/lib/sizeLabels";
 import { resolveGuide } from "@/lib/sizeGuides";
 import { chartForHandle, isGuideHidden } from "@/lib/productSizeCharts";
 import { useJudgemeReviews } from "@/lib/judgeme";
-import { useDisplayPrice, usePreferences } from "@/lib/preferences";
+import { useDisplayPrice, useSizeSystem } from "@/lib/preferences";
 import { bundleUnitOffGBP } from "@/lib/bundleDeal";
 import { fitNote, introText } from "@/lib/productStory";
 import { bundleCanBuy, bundleVariant, type BundlePick } from "@/lib/bundlePicks";
@@ -139,7 +139,7 @@ function PairViewBody({
   const photoSource = full ?? (isError || full === null ? style : undefined);
   const { data: reviews } = useJudgemeReviews(pick.handle);
   const displayPrice = useDisplayPrice();
-  const sizeRegion = usePreferences((s) => s.sizeRegion);
+  const sizeSystem = useSizeSystem(); // v250: Size Guide pick, else Ship to's
 
   const [colour, setColour] = useState(pick.colour);
   const [size, setSize] = useState<string | undefined>(pick.size ?? pageSize);
@@ -341,7 +341,7 @@ function PairViewBody({
                 {sizeOption.values.map((s) => {
                   const active = s === size;
                   const ok = bundleCanBuy(product, colour, s);
-                  const regional = sizeLabel(node.handle, s, sizeRegion, guide.guideType);
+                  const regional = sizeButtonLabel(node.handle, s, sizeSystem, guide.guideType);
                   return (
                     <button
                       key={s}
