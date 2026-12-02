@@ -1,22 +1,13 @@
 import { useEffect } from "react";
-import { useCartStore, type CartItem } from "@/stores/cartStore";
+import { useCartStore } from "@/stores/cartStore";
 import {
   addLineToShopifyCart,
+  cartLineKey,
   fetchCartLines,
-  fetchProductsByHandles,
   removeLineFromShopifyCart,
   updateShopifyCartLine,
-  type LiveCartLine,
-  type ShopifyProduct,
 } from "@/lib/shopify";
-import {
-  HIDDEN_HANDLES,
-  PERK_ATTRIBUTE,
-  PROTECTION,
-  WASH_BAG,
-  perkKindOf,
-  perkPlan,
-} from "@/lib/perks";
+import { PERK_ATTRIBUTE, PROTECTION, WASH_BAG, perkKindOf, perkPlan } from "@/lib/perks";
 
 /*
  * Keeps the multi-buy perks in the bag in step with what the bag qualifies
@@ -34,50 +25,14 @@ import {
  * Every pass works from the lines Shopify actually holds (fetchCartLines),
  * not the bag's saved copy, so another tab, a lost response or Shopify's own
  * /cart page can't double a perk or leave one that no longer applies; then
- * it mirrors Shopify's perk lines into the bag. One pass at a time, debounced
+ * (v248) the bag is rebuilt from Shopify's cart. The perk rules count the
+ * bodysuits in Shopify's lines, however Shopify splits a variant across them
+ * (lib/perks perkPlan sums by product). One pass at a time, debounced
  * so a two-line Buy 2 add settles first, never while the bag is mid-update,
  * and only on a cart that already exists. A pass that can't reach Shopify
  * tries again with a growing delay instead of hammering it. Checkout paths
  * call ensurePerks() so the cart is right before Shopify takes payment.
  */
-
-/** The _perk attribute each perk variant carries (an order label only). */
-const PERK_VALUE: Record<string, string> = {
-  [PROTECTION.freeVariantId]: "protection-free",
-  [PROTECTION.paidVariantId]: "protection-optin",
-  [WASH_BAG.giftVariantId]: "washbag-gift",
-};
-
-let perkProducts: Promise<ShopifyProduct[]> | null = null;
-/** The two perk products (hidden everywhere else), fetched once. */
-function loadPerkProducts(): Promise<ShopifyProduct[]> {
-  if (!perkProducts) {
-    perkProducts = fetchProductsByHandles(HIDDEN_HANDLES, { includeHidden: true }).then((p) => {
-      if (p.length < HIDDEN_HANDLES.length) perkProducts = null; // retry next time
-      return p;
-    });
-  }
-  return perkProducts;
-}
-
-/** The bag's copy of a perk line Shopify holds. */
-function bagLine(products: ShopifyProduct[], line: LiveCartLine): CartItem | null {
-  for (const product of products) {
-    const v = product.node.variants.edges.find((e) => e.node.id === line.variantId)?.node;
-    if (v)
-      return {
-        lineId: line.id,
-        product,
-        variantId: line.variantId,
-        variantTitle: v.title,
-        price: v.price,
-        quantity: line.quantity,
-        selectedOptions: v.selectedOptions ?? [],
-        attributes: [{ key: PERK_ATTRIBUTE, value: PERK_VALUE[line.variantId] ?? "perk" }],
-      };
-  }
-  return null;
-}
 
 /** Adds Shopify definitely refused for a bag (sold out, rejected) - so a pass
  *  can't loop on them. Network failures aren't recorded: they're retried. */
@@ -137,23 +92,12 @@ async function reconcile(): Promise<Pass> {
     else refused.add(key);
   }
 
-  // Mirror what Shopify now holds into the bag.
-  const after = changed ? await fetchCartLines(cartId) : live;
-  if (!after) return "retry";
-  if (after.gone) return "done";
+  /* v248: the bag is Shopify's cart (stores/cartStore) - every line, not just
+     the perks. Rebuilt whenever a perk changed or Shopify's lines and the
+     bag's differ (a variant split across lines, another tab). */
   if (useCartStore.getState().cartId !== cartId) return "done";
-  if (after.lines.length === 0) {
-    useCartStore.getState().clearCart();
-    return "done";
-  }
-  const perkLines = after.lines.filter((l) => perkKindOf(l.variantId));
-  if (perkLines.length) {
-    const products = await loadPerkProducts();
-    const mirrored = perkLines.map((l) => bagLine(products, l));
-    if (mirrored.some((m) => !m)) return "retry";
-    useCartStore.getState().mirrorPerkLines(mirrored as CartItem[]);
-  } else {
-    useCartStore.getState().mirrorPerkLines([]);
+  if (changed || cartLineKey(live.lines) !== cartLineKey(useCartStore.getState().items)) {
+    return (await useCartStore.getState().reloadFromShopify()) ? "done" : "retry";
   }
   return "done";
 }
