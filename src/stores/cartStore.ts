@@ -3,21 +3,23 @@ import { persist, createJSONStorage, type StateStorage } from "zustand/middlewar
 import {
   CART_QUERY,
   ShopifyProduct,
-  addLineToShopifyCart,
-  createShopifyCart,
-  removeLineFromShopifyCart,
   storefrontApiRequest,
-  updateShopifyCartLine,
-  recreateShopifyCart,
   formatCheckoutUrl,
   withoutVisitorConsent,
   storefrontCountry,
   cartLineKey,
-  swapShopifyCartLine,
   setShopifyDiscountCodes,
   updateShopifyCartCountry,
   fetchCartTotals,
   applyCreatorRefToCart,
+  addCartLines,
+  createCartWithSnapshot,
+  fetchCartSnapshot,
+  fetchProductsByHandles,
+  removeCartLines,
+  updateCartLines,
+  type CartSnapshot,
+  type CartSnapshotLine,
   type CartTotals,
   type CartLineAttributes,
 } from "@/lib/shopify";
@@ -39,7 +41,12 @@ import {
 import { startDeliveryOffer } from "@/lib/deliveryOffer.functions";
 
 export interface CartItem {
+  /** The variant's first Shopify cart line. */
   lineId: string | null;
+  /** v248: every Shopify cart line holding this variant - Shopify splits a
+   *  variant across lines (full price / discounted) for the December offer.
+   *  The bag shows them as one row; quantity is their sum. */
+  lineIds?: string[];
   product: ShopifyProduct;
   variantId: string;
   variantTitle: string;
@@ -68,6 +75,14 @@ interface CartStore {
   totals: CartTotals | null;
   refreshTotals: () => Promise<void>;
   syncCart: () => Promise<void>;
+  /** v248: makes the bag exactly what Shopify's cart holds - its lines (one
+   *  row per variant), Shopify's totals and checkout link. `products`: product
+   *  snapshots for lines the bag doesn't hold yet; `adopt`: the snapshot is a
+   *  new cart (else answers for a cart the bag has left are ignored). */
+  applySnapshot: (snap: CartSnapshot, opts?: { products?: ShopifyProduct[]; adopt?: boolean }) => Promise<void>;
+  /** v248: reads Shopify's cart and rebuilds the bag from it (applySnapshot).
+   *  false when Shopify couldn't be reached. */
+  reloadFromShopify: () => Promise<boolean>;
   getCheckoutUrl: () => string | null;
   /** Resolve a checkout URL that is valid right now, rebuilding the cart if needed. */
   resolveCheckoutUrl: () => Promise<string | null>;
@@ -199,6 +214,168 @@ const latestFirst = ((f: StateCreator<unknown, [], []>): StateCreator<unknown, [
     return f(freshSet, freshGet, api);
   }) as unknown as LatestFirst;
 
+/*
+ * v248 (ads chat, 1 Dec 2026, URGENT): Shopify's cart is the bag.
+ *
+ * The December "second bodysuit half price" makes Shopify split one variant
+ * into separate lines (full price and discounted, each with its own id). The
+ * bag kept one line id per variant and set it to its own count, so a Buy 2
+ * plus one more left 3 in the bag and 4 at checkout. Now:
+ * - every change asks Shopify for the whole cart back and the bag is rebuilt
+ *   from it (applySnapshot): one row per variant, its lines summed, all their
+ *   ids kept (CartItem.lineIds) - never a count of the bag's own;
+ * - adds go through cartLinesAdd (Shopify decides the lines);
+ * - a quantity change or Remove works on ALL of a variant's lines, read fresh
+ *   from Shopify first (setVariantUnits);
+ * - changes run one at a time (inOrder), so an older answer never lands
+ *   after a newer one;
+ * - a visit, the bag opening and PerkSync rebuild the bag from Shopify, which
+ *   also mends a bag that had already drifted.
+ */
+let cartQueue: Promise<unknown> = Promise.resolve();
+function inOrder<T>(fn: () => Promise<T>): Promise<T> {
+  const run = cartQueue.then(fn, fn);
+  cartQueue = run.catch(() => undefined);
+  return run;
+}
+
+/** A plain product for a line whose product can't be fetched: enough to show it. */
+function bareProduct(l: CartSnapshotLine): ShopifyProduct {
+  return {
+    node: {
+      id: l.product.id,
+      title: l.product.title,
+      description: "",
+      handle: l.product.handle,
+      productType: l.product.productType,
+      priceRange: { minVariantPrice: l.price },
+      images: { edges: l.image ? [{ node: l.image }] : [] },
+      variants: {
+        edges: [
+          {
+            node: {
+              id: l.variantId,
+              title: l.variantTitle,
+              price: l.price,
+              compareAtPrice: null,
+              availableForSale: true,
+              selectedOptions: l.selectedOptions,
+              image: l.image,
+            },
+          },
+        ],
+      },
+      options: l.selectedOptions.map((o) => ({ name: o.name, values: [o.value] })),
+    },
+  };
+}
+
+/** The bag Shopify's lines make: one row per variant (its lines summed), in
+ *  the bag's own order with new variants after. Product snapshots come from
+ *  the bag, the caller (`extra`), or Shopify for lines the bag never saw. */
+async function itemsOf(snap: CartSnapshot, current: CartItem[], extra: ShopifyProduct[] = []): Promise<CartItem[]> {
+  const groups = new Map<string, CartSnapshotLine[]>();
+  for (const l of snap.lines) {
+    if (l.quantity <= 0) continue;
+    const g = groups.get(l.variantId);
+    if (g) g.push(l);
+    else groups.set(l.variantId, [l]);
+  }
+  const products = new Map<string, ShopifyProduct>();
+  for (const p of extra) products.set(p.node.handle, p);
+  for (const i of current) if (!products.has(i.product.node.handle)) products.set(i.product.node.handle, i.product);
+  const missing = [...new Set([...groups.values()].map((g) => g[0].product.handle))].filter((h) => !products.has(h));
+  if (missing.length) {
+    const fetched = await fetchProductsByHandles(missing, { includeHidden: true }).catch(() => []);
+    for (const p of fetched) products.set(p.node.handle, p);
+  }
+  const order = [
+    ...current.map((i) => i.variantId).filter((v) => groups.has(v)),
+    ...[...groups.keys()].filter((v) => !current.some((i) => i.variantId === v)),
+  ];
+  return order.map((variantId) => {
+    const lines = groups.get(variantId)!;
+    const first = lines[0];
+    return {
+      lineId: first.id,
+      lineIds: lines.map((l) => l.id),
+      product: products.get(first.product.handle) ?? bareProduct(first),
+      variantId,
+      variantTitle: first.variantTitle,
+      price: first.price,
+      quantity: lines.reduce((s, l) => s + l.quantity, 0),
+      selectedOptions: first.selectedOptions,
+      ...(first.attributes.length ? { attributes: first.attributes } : {}),
+    };
+  });
+}
+
+/** What the bag shows, as one string - a rebuild that changes nothing writes nothing. */
+const itemsKey = (items: CartItem[]) =>
+  JSON.stringify(
+    items.map((i) => [i.variantId, i.quantity, i.lineIds ?? [i.lineId], i.price.amount, i.price.currencyCode, i.attributes ?? []]),
+  );
+
+/** Reads Shopify's cart and rebuilds the bag from it. false: unreachable. */
+async function reloadNow(): Promise<boolean> {
+  const cartId = useCartStore.getState().cartId;
+  if (!cartId) return true;
+  const res = await fetchCartSnapshot(cartId);
+  if (!res) return false;
+  if (useCartStore.getState().cartId !== cartId) return true; // another tab moved the bag
+  if (res.gone) {
+    useCartStore.getState().clearCart();
+    return true;
+  }
+  await useCartStore.getState().applySnapshot(res.snap);
+  return true;
+}
+
+/**
+ * Sets a variant's units across ALL of its Shopify lines - the first line
+ * takes them, the others go (quantity 0), in one cartLinesUpdate, so it
+ * changes as a whole or not at all; 0 removes every line of it. The line ids
+ * are read fresh first: Shopify re-splits lines as the discounts move. A line
+ * that went in between: read again and try once more. The bag is rebuilt
+ * from Shopify's answer.
+ */
+async function setVariantUnits(variantId: string, quantity: number): Promise<{ ok: boolean; message?: string }> {
+  const cartId = useCartStore.getState().cartId;
+  if (!cartId) return { ok: false };
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const live = await fetchCartSnapshot(cartId);
+    if (!live) return { ok: false };
+    if (live.gone) {
+      useCartStore.getState().clearCart();
+      return { ok: false };
+    }
+    const lines = live.snap.lines.filter((l) => l.variantId === variantId);
+    if (!lines.length) {
+      await useCartStore.getState().applySnapshot(live.snap);
+      return { ok: quantity === 0 };
+    }
+    const res =
+      quantity > 0
+        ? await updateCartLines(cartId, lines.map((l, i) => ({ id: l.id, quantity: i === 0 ? quantity : 0 })))
+        : await removeCartLines(cartId, lines.map((l) => l.id));
+    if (res.ok) {
+      await useCartStore.getState().applySnapshot(res.snap);
+      return { ok: true };
+    }
+    if (res.cartNotFound) {
+      useCartStore.getState().clearCart();
+      return { ok: false };
+    }
+    if (!res.lineGone) {
+      console.error("Bag change failed:", res.message);
+      await useCartStore.getState().applySnapshot(live.snap);
+      return { ok: false, message: res.message };
+    }
+  }
+  await reloadNow();
+  return { ok: false };
+}
+
 export const useCartStore = create<CartStore>()(
   persist(
     latestFirst((set, get) => ({
@@ -292,10 +469,10 @@ export const useCartStore = create<CartStore>()(
         set({ items: [...items.filter((i) => !perkKindOf(i.variantId)), ...perks] });
       },
 
-      addItem: async (item, opts) => {
+      addItem: (item, opts) => inOrder(async () => {
         // v225: the latest save (latestFirst) - a cart another tab made since
         // this one loaded is this tab's too, and so is the offer's start time.
-        const { items, cartId, clearCart, offerStartedAt } = get();
+        const { cartId, offerStartedAt } = get();
         // v226: an add that starts the offer starts it as it's tapped, and
         // asks for the offer's code alongside its own Shopify call.
         const offerStart = Date.now();
@@ -307,66 +484,28 @@ export const useCartStore = create<CartStore>()(
         ) {
           void askOfferCode(offerStart);
         }
-        const existing = items.find((i) => i.variantId === item.variantId);
+        const before = get().items.find((i) => i.variantId === item.variantId)?.quantity ?? 0;
         set({ isLoading: true });
         // Only report AddToCart to Meta once Shopify has actually accepted the
         // line — a failed or recovered-from-error add is not a cart addition.
         let added = false;
         try {
-          if (!cartId) {
-            const result = await createShopifyCart({
-              variantId: item.variantId,
-              quantity: item.quantity,
-              attributes: item.attributes,
-            });
-            if (result) {
-              set({
-                cartId: result.cartId,
-                checkoutUrl: result.checkoutUrl,
-                items: [{ ...item, lineId: result.lineId }],
-              });
-              added = true;
-            }
-          } else if (existing) {
-            const newQty = existing.quantity + item.quantity;
-            if (!existing.lineId) return false;
-            // A new attribute (the latest tier picked) replaces the line's old one.
-            const result = await updateShopifyCartLine(
-              cartId,
-              existing.lineId,
-              newQty,
-              item.attributes,
-            );
-            if (result.success) {
-              const current = get().items;
-              set({
-                items: current.map((i) =>
-                  i.variantId === item.variantId
-                    ? {
-                        ...i,
-                        quantity: newQty,
-                        ...(item.attributes ? { attributes: item.attributes } : {}),
-                      }
-                    : i,
-                ),
-              });
-              added = true;
-            } else if (result.cartNotFound) {
-              clearCart();
-            }
-          } else {
-            const result = await addLineToShopifyCart(cartId, {
-              variantId: item.variantId,
-              quantity: item.quantity,
-              attributes: item.attributes,
-            });
-            if (result.success) {
-              const current = get().items;
-              set({ items: [...current, { ...item, lineId: result.lineId ?? null }] });
-              added = true;
-            } else if (result.cartNotFound) {
-              clearCart();
-            }
+          /* v248: always cartLinesAdd - never "the bag's count + n" on a line
+             id - and the bag is rebuilt from the cart Shopify answers with. */
+          const line = { variantId: item.variantId, quantity: item.quantity, attributes: item.attributes };
+          let fresh = !cartId;
+          let res = cartId ? await addCartLines(cartId, [line]) : await createCartWithSnapshot([line]);
+          if (!res.ok && res.cartNotFound) {
+            // The bag's cart has gone (expired, or ordered): a new one with this line.
+            get().clearCart();
+            fresh = true;
+            res = await createCartWithSnapshot([line]);
+          }
+          if (res.ok) {
+            await get().applySnapshot(res.snap, { products: [item.product], adopt: fresh });
+            // Shopify took the units (a sold-out variant comes back unchanged).
+            const after = res.snap.lines.filter((l) => l.variantId === item.variantId).reduce((s, l) => s + l.quantity, 0);
+            added = after >= (fresh ? 0 : before) + item.quantity;
           }
         } catch (e) {
           console.error("Failed to add item:", e);
@@ -408,116 +547,78 @@ export const useCartStore = create<CartStore>()(
           else await get().syncDeliveryCode();
         }
         return added;
-      },
+      }),
 
+      /* v248: a quantity change works on ALL of the variant's Shopify lines
+         (setVariantUnits) and the bag is rebuilt from Shopify's answer. */
       updateQuantity: async (variantId, quantity) => {
         if (quantity <= 0) {
           await get().removeItem(variantId);
           return;
         }
-        const { items, cartId, clearCart } = get();
-        const item = items.find((i) => i.variantId === variantId);
-        if (!item?.lineId || !cartId) return;
-        set({ isLoading: true });
-        try {
-          const result = await updateShopifyCartLine(cartId, item.lineId, quantity);
-          if (result.success) {
-            const current = get().items;
-            set({
-              items: current.map((i) => (i.variantId === variantId ? { ...i, quantity } : i)),
-            });
-            void applyCreatorRefToCart(cartId); // v241
-          } else if (result.cartNotFound) {
-            clearCart();
+        await inOrder(async () => {
+          const cartId = get().cartId;
+          if (!cartId || !get().items.some((i) => i.variantId === variantId)) return;
+          set({ isLoading: true });
+          try {
+            if ((await setVariantUnits(variantId, quantity)).ok) void applyCreatorRefToCart(cartId); // v241
+          } finally {
+            set({ isLoading: false });
           }
-        } finally {
-          set({ isLoading: false });
-        }
+        });
       },
 
+      /* v248: Remove takes out every Shopify line of the variant. */
       removeItem: async (variantId) => {
-        const { items, cartId, clearCart } = get();
-        const item = items.find((i) => i.variantId === variantId);
-        if (!item?.lineId || !cartId) return;
-        set({ isLoading: true });
-        try {
-          const result = await removeLineFromShopifyCart(cartId, item.lineId);
-          if (result.success) {
-            const current = get().items;
-            const next = current.filter((i) => i.variantId !== variantId);
-            if (next.length === 0) clearCart();
-            else {
-              set({ items: next });
-              void applyCreatorRefToCart(cartId); // v241
-            }
-          } else if (result.cartNotFound) {
-            clearCart();
+        await inOrder(async () => {
+          const cartId = get().cartId;
+          if (!cartId || !get().items.some((i) => i.variantId === variantId)) return;
+          set({ isLoading: true });
+          try {
+            if ((await setVariantUnits(variantId, 0)).ok && get().cartId) void applyCreatorRefToCart(cartId); // v241
+          } finally {
+            set({ isLoading: false });
           }
-        } finally {
-          set({ isLoading: false });
-        }
+        });
       },
 
       swapVariant: async (variantId, next) => {
-        const { items, cartId } = get();
-        const item = items.find((i) => i.variantId === variantId);
-        if (!item || next.variantId === variantId) return;
-        // Local-only cart (no Shopify id yet): just rewrite the line.
-        if (!cartId || !item.lineId) {
-          set({
-            items: items.map((i) => (i.variantId === variantId ? { ...i, ...next } : i)),
-          });
-          return;
-        }
-        set({ isLoading: true });
-        try {
-          /*
-           * The new variant already has its own line. Shopify merges two lines
-           * only when their attributes match too, and lines from the product
-           * page carry the multi-buy tier, so a swap could leave two lines for
-           * one variant while the bag shows one. Remove this line and add its
-           * quantity to the existing one instead.
-           */
-          const target = get().items.find((i) => i.variantId === next.variantId);
-          if (target?.lineId) {
-            const removed = await removeLineFromShopifyCart(cartId, item.lineId);
-            if (!removed.success) return;
-            const qty = target.quantity + item.quantity;
-            const updated = await updateShopifyCartLine(cartId, target.lineId, qty);
+        await inOrder(async () => {
+          const { items, cartId } = get();
+          const item = items.find((i) => i.variantId === variantId);
+          if (!item || next.variantId === variantId) return;
+          // Local-only cart (no Shopify id yet): just rewrite the line.
+          if (!cartId || !item.lineId) {
             set({
-              items: get()
-                .items.filter((i) => i.variantId !== variantId)
-                .map((i) =>
-                  i.variantId === next.variantId && updated.success ? { ...i, quantity: qty } : i,
-                ),
+              items: items.map((i) => (i.variantId === variantId ? { ...i, ...next } : i)),
             });
             return;
           }
-          const res = await swapShopifyCartLine(cartId, item.lineId, next.variantId, item.quantity);
-          const current = get().items;
-          // If the new variant was already in the bag Shopify merged the two
-          // lines; reflect that by dropping the old entry and taking Shopify's
-          // quantity for the survivor rather than adding ours on top.
-          const existing = current.find((i) => i.variantId === next.variantId);
-          const merged = current
-            .filter((i) => i.variantId !== variantId)
-            .map((i) =>
-              i.variantId === next.variantId && res
-                ? { ...i, lineId: res.lineId, quantity: res.quantity }
-                : i,
-            );
-          if (!existing) {
-            merged.splice(current.findIndex((i) => i.variantId === variantId), 0, {
-              ...item,
-              ...next,
-              lineId: res?.lineId ?? item.lineId,
-              quantity: res?.quantity ?? item.quantity,
-            });
+          set({ isLoading: true });
+          try {
+            /* v248: the new variant goes in first (Shopify merges it with a
+               line of it already there), and only once Shopify has taken it
+               do the old variant's lines - all of them - come out. If it's
+               refused (sold out, say), the old one stays. */
+            const before = items.find((i) => i.variantId === next.variantId)?.quantity ?? 0;
+            const add = await addCartLines(cartId, [
+              { variantId: next.variantId, quantity: item.quantity, attributes: item.attributes },
+            ]);
+            if (!add.ok) {
+              if (add.cartNotFound) {
+                get().clearCart();
+                return;
+              }
+              throw new Error(add.message ?? "Couldn't update that item.");
+            }
+            await get().applySnapshot(add.snap, { products: [item.product] });
+            const after = add.snap.lines.filter((l) => l.variantId === next.variantId).reduce((s, l) => s + l.quantity, 0);
+            if (after < before + item.quantity) throw new Error("Couldn't update that item.");
+            await setVariantUnits(variantId, 0);
+          } finally {
+            set({ isLoading: false });
           }
-          set({ items: merged });
-        } finally {
-          set({ isLoading: false });
-        }
+        });
       },
 
       applyDiscountCode: async (code) => {
@@ -572,6 +673,12 @@ export const useCartStore = create<CartStore>()(
         try {
           const t = await fetchCartTotals(cartId);
           if (!t) return;
+          // v248: Shopify's cart holds a different bag (a split line, another
+          // tab, Shopify's own /cart page): rebuild the bag from it.
+          if (t.lineKey !== cartLineKey(get().items)) {
+            void get().reloadFromShopify();
+            return;
+          }
           // Line prices come back in the market's currency: keep the bag's
           // lines on the same numbers checkout will use. Only write when
           // something changed, so this can't loop.
@@ -636,48 +743,57 @@ export const useCartStore = create<CartStore>()(
 
         if (!items.length) return null;
 
-        const rebuilt = await recreateShopifyCart(
-          items.map((i) => ({
-            variantId: i.variantId,
-            quantity: i.quantity,
-            attributes: i.attributes,
-          })),
+        // v248: the new cart's lines, as Shopify made them, become the bag.
+        const rebuilt = await createCartWithSnapshot(
+          items.map((i) => ({ variantId: i.variantId, quantity: i.quantity, attributes: i.attributes })),
         );
-        if (!rebuilt) return checkoutUrl;
-
-        set({
-          cartId: rebuilt.cartId,
-          checkoutUrl: rebuilt.checkoutUrl,
-          items: items.map((i) => ({
-            ...i,
-            lineId: rebuilt.lineIdByVariant[i.variantId] ?? i.lineId,
-          })),
-          deliveryCode: null,
-          deliveryCodeApplies: false,
-        });
+        if (!rebuilt.ok) return checkoutUrl;
+        set({ deliveryCode: null, deliveryCodeApplies: false });
+        await get().applySnapshot(rebuilt.snap, { adopt: true });
         // v224: a new cart has no codes - its free-delivery code first.
         await delivery;
         await get().syncDeliveryCode().catch(() => {});
         // v220: the rebuilt cart's link with the choice too.
-        return (await linkFor(rebuilt.cartId).catch(() => null)) ?? rebuilt.checkoutUrl;
+        return (await linkFor(rebuilt.snap.cartId).catch(() => null)) ?? rebuilt.snap.checkoutUrl;
       },
 
+      /* v248: a visit, the bag opening, a tab shown again: the bag is rebuilt
+         from Shopify's cart (reloadNow), which also mends a bag that drifted
+         before v248. v225: only while it is still the bag's cart - another
+         tab may have moved the bag to a new one meanwhile. */
       syncCart: async () => {
-        const { cartId, isSyncing, clearCart } = get();
-        if (!cartId || isSyncing) return;
+        if (!get().cartId) return;
         set({ isSyncing: true });
         try {
-          const data = await storefrontApiRequest(CART_QUERY, { id: cartId });
-          if (!data) return;
-          const cart = data?.data?.cart;
-          // v225: only while it is still the bag's cart - another tab may
-          // have moved the bag to a new one meanwhile.
-          if ((!cart || cart.totalQuantity === 0) && get().cartId === cartId) clearCart();
+          await inOrder(reloadNow);
         } catch (e) {
           console.error("Sync failed:", e);
         } finally {
           set({ isSyncing: false });
         }
+      },
+
+      reloadFromShopify: () => inOrder(reloadNow).catch(() => false),
+
+      applySnapshot: async (snap, opts) => {
+        // An answer for a cart the bag has since left is ignored, unless it's
+        // the bag's new cart.
+        if (!opts?.adopt && get().cartId && get().cartId !== snap.cartId) return;
+        if (snap.totalQuantity <= 0 || snap.lines.every((l) => l.quantity <= 0)) {
+          get().clearCart();
+          return;
+        }
+        const items = await itemsOf(snap, get().items, opts?.products);
+        const now = get();
+        if (!opts?.adopt && now.cartId && now.cartId !== snap.cartId) return;
+        const patch: Partial<CartStore> = {};
+        if (now.cartId !== snap.cartId) patch.cartId = snap.cartId;
+        const url = snap.checkoutUrl ? withoutVisitorConsent(snap.checkoutUrl) : null;
+        if (url && url !== now.checkoutUrl) patch.checkoutUrl = url;
+        if (itemsKey(items) !== itemsKey(now.items)) patch.items = items;
+        // Shopify's totals for exactly these lines, in the same write.
+        if (snap.totals && JSON.stringify(snap.totals) !== JSON.stringify(now.totals)) patch.totals = snap.totals;
+        if (Object.keys(patch).length) set(patch);
       },
     })),
     {
