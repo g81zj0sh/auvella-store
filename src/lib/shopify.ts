@@ -429,7 +429,12 @@ const CART_TOTALS_QUERY = `
 
 export async function fetchCartTotals(cartId: string): Promise<CartTotals | null> {
   const data = await storefrontApiRequest(CART_TOTALS_QUERY, { id: cartId });
-  const cart = data?.data?.cart;
+  return totalsOfCart(data?.data?.cart);
+}
+
+/** Shopify's totals for a cart object that has CART_TOTALS_QUERY's fields
+ *  (v248: CART_SNAPSHOT_FIELDS has them too). */
+function totalsOfCart(cart: any): CartTotals | null {
   if (!cart?.cost?.totalAmount) return null;
   /* v224: the goods only. A cart that has been to checkout carries the
      delivery picked there - in cost.totalAmount, and as a shipping allocation
@@ -731,6 +736,183 @@ export async function removeLineFromShopifyCart(cartId: string, lineId: string) 
   if (isLineGoneError(errs)) return { success: true } as const;
   if (errs.length) return { success: false } as const;
   return { success: true } as const;
+}
+
+/* ---------- v248: Shopify's cart is the bag ----------
+ *
+ * Ads chat, 1 Dec 2026 (URGENT): the December "second bodysuit half price"
+ * makes Shopify split one variant into separate cart lines (full price and
+ * discounted, different line ids). The bag kept one line id per variant and
+ * set it to its own count, so the other line kept its units: a Buy 2 plus one
+ * more showed 3 in the bag and 4 at checkout. Now every cart change asks for
+ * the whole cart back (CART_SNAPSHOT_FIELDS) and the bag is rebuilt from it
+ * (stores/cartStore applySnapshot), one row per variant with all its lines.
+ */
+const ALLOCATION_FIELDS = `
+  targetType
+  discountedAmount { amount }
+  ... on CartAutomaticDiscountAllocation { title }
+  ... on CartCodeDiscountAllocation { code }
+`;
+const CART_SNAPSHOT_FIELDS = `
+  id checkoutUrl totalQuantity
+  cost { totalAmount { amount currencyCode } }
+  discountCodes { code applicable }
+  discountAllocations { ${ALLOCATION_FIELDS} }
+  lines(first: 100) {
+    edges { node {
+      id quantity
+      attributes { key value }
+      cost { totalAmount { amount } }
+      discountAllocations { ${ALLOCATION_FIELDS} }
+      merchandise { ... on ProductVariant {
+        id title
+        price { amount currencyCode }
+        compareAtPrice { amount currencyCode }
+        selectedOptions { name value }
+        image { url altText }
+        product { id handle title productType }
+      } }
+    } }
+  }
+`;
+
+/** One Shopify cart line, as the bag rebuilds from it. */
+export type CartSnapshotLine = {
+  id: string;
+  quantity: number;
+  attributes: CartLineAttributes;
+  variantId: string;
+  variantTitle: string;
+  price: { amount: string; currencyCode: string };
+  selectedOptions: Array<{ name: string; value: string }>;
+  image: { url: string; altText: string | null } | null;
+  product: { id: string; handle: string; title: string; productType: string };
+};
+
+/** The whole cart as Shopify holds it: its lines and its own totals. */
+export type CartSnapshot = {
+  cartId: string;
+  checkoutUrl: string | null;
+  totalQuantity: number;
+  lines: CartSnapshotLine[];
+  totals: CartTotals | null;
+};
+
+function snapshotOf(cart: any): CartSnapshot | null {
+  if (!cart?.id) return null;
+  const lines: CartSnapshotLine[] = [];
+  for (const e of cart.lines?.edges ?? []) {
+    const n = e?.node;
+    const m = n?.merchandise;
+    if (!n?.id || !m?.id || !m.product) continue;
+    lines.push({
+      id: n.id,
+      quantity: n.quantity ?? 0,
+      attributes: (n.attributes ?? []).filter((a: any) => a?.key).map((a: any) => ({ key: a.key, value: a.value ?? "" })),
+      variantId: m.id,
+      variantTitle: m.title ?? "",
+      price: m.price,
+      selectedOptions: m.selectedOptions ?? [],
+      image: m.image ?? null,
+      product: { id: m.product.id, handle: m.product.handle, title: m.product.title, productType: m.product.productType ?? "" },
+    });
+  }
+  return {
+    cartId: cart.id,
+    checkoutUrl: cart.checkoutUrl ? formatCheckoutUrl(cart.checkoutUrl) : null,
+    totalQuantity: cart.totalQuantity ?? lines.reduce((s, l) => s + l.quantity, 0),
+    lines,
+    totals: totalsOfCart(cart),
+  };
+}
+
+const CART_SNAPSHOT_QUERY = `query cartSnapshot($id: ID!) { cart(id: $id) { ${CART_SNAPSHOT_FIELDS} } }`;
+
+/** The cart as Shopify holds it now. null: Shopify couldn't be reached. */
+export async function fetchCartSnapshot(
+  cartId: string,
+): Promise<{ gone: true } | { gone: false; snap: CartSnapshot } | null> {
+  try {
+    const data = await storefrontApiRequest(CART_SNAPSHOT_QUERY, { id: cartId });
+    if (!data?.data) return null;
+    const snap = snapshotOf(data.data.cart);
+    return snap ? { gone: false, snap } : { gone: true };
+  } catch {
+    return null;
+  }
+}
+
+/** What a cart change answered: the cart after it, or why not. */
+export type CartChange =
+  | { ok: true; snap: CartSnapshot }
+  | { ok: false; cartNotFound?: boolean; lineGone?: boolean; message?: string };
+
+function changeOf(payload: any): CartChange {
+  const errs = payload?.userErrors ?? [];
+  if (isCartNotFoundError(errs)) return { ok: false, cartNotFound: true };
+  if (errs.length) return { ok: false, lineGone: isLineGoneError(errs), message: errs[0]?.message };
+  const snap = snapshotOf(payload?.cart);
+  return snap ? { ok: true, snap } : { ok: false };
+}
+
+const CART_CREATE_SNAPSHOT = `
+  mutation cartCreateSnapshot($input: CartInput!) {
+    cartCreate(input: $input) { cart { ${CART_SNAPSHOT_FIELDS} } userErrors { field message } }
+  }
+`;
+const CART_ADD_SNAPSHOT = `
+  mutation cartAddSnapshot($cartId: ID!, $lines: [CartLineInput!]!) {
+    cartLinesAdd(cartId: $cartId, lines: $lines) { cart { ${CART_SNAPSHOT_FIELDS} } userErrors { field message } }
+  }
+`;
+const CART_UPDATE_SNAPSHOT = `
+  mutation cartUpdateSnapshot($cartId: ID!, $lines: [CartLineUpdateInput!]!) {
+    cartLinesUpdate(cartId: $cartId, lines: $lines) { cart { ${CART_SNAPSHOT_FIELDS} } userErrors { field message } }
+  }
+`;
+const CART_REMOVE_SNAPSHOT = `
+  mutation cartRemoveSnapshot($cartId: ID!, $lineIds: [ID!]!) {
+    cartLinesRemove(cartId: $cartId, lineIds: $lineIds) { cart { ${CART_SNAPSHOT_FIELDS} } userErrors { field message } }
+  }
+`;
+
+/** A new cart with these lines (this visit's creator referral on it). */
+export async function createCartWithSnapshot(
+  lines: Array<{ variantId: string; quantity: number; attributes?: CartLineAttributes }>,
+): Promise<CartChange> {
+  const ref = creatorRef();
+  const data = await storefrontApiRequest(CART_CREATE_SNAPSHOT, { input: cartInput(lines.map(lineInput)) });
+  const res = changeOf(data?.data?.cartCreate);
+  if (res.ok) markCreatorRefApplied(res.snap.cartId, ref);
+  else console.error("Cart creation failed:", res.message);
+  return res;
+}
+
+/** Adds units; Shopify puts them on a line of its choosing (it merges a
+ *  variant with the same attributes and may split it for a discount). */
+export async function addCartLines(
+  cartId: string,
+  lines: Array<{ variantId: string; quantity: number; attributes?: CartLineAttributes }>,
+): Promise<CartChange> {
+  const data = await storefrontApiRequest(CART_ADD_SNAPSHOT, { cartId, lines: lines.map(lineInput) });
+  return changeOf(data?.data?.cartLinesAdd);
+}
+
+/** Sets lines' quantities in one go - 0 removes a line - so a variant split
+ *  across lines changes as a whole, or not at all. */
+export async function updateCartLines(
+  cartId: string,
+  lines: Array<{ id: string; quantity: number }>,
+): Promise<CartChange> {
+  const data = await storefrontApiRequest(CART_UPDATE_SNAPSHOT, { cartId, lines });
+  return changeOf(data?.data?.cartLinesUpdate);
+}
+
+/** Removes lines (every line of a variant, for the bag's Remove). */
+export async function removeCartLines(cartId: string, lineIds: string[]): Promise<CartChange> {
+  const data = await storefrontApiRequest(CART_REMOVE_SNAPSHOT, { cartId, lineIds });
+  return changeOf(data?.data?.cartLinesRemove);
 }
 
 const CART_LINES_QUERY = `

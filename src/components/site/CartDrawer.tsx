@@ -181,7 +181,12 @@ export function CartDrawer() {
     baseCurrency, duoSaving, duoOneShort, duoPercents, bundleSaving, bfUnits, bfPercent, bfSaving,
     decUnits, decSaving, shopifyTotals, payable, pending,
   } = bagTotals(items, totals, displayCurrency, discountCodes, blackFriday, december);
-  /* Bundle: how many eligible underwear lines are in the bag. */
+  /* v248 (ads chat, 1 Dec 2026, URGENT): the subtotal, the checkout button's
+     amount and the "applied at checkout" lines come from Shopify's cart only -
+     its totals for exactly the lines in the bag - never the bag's own
+     arithmetic. While they're on their way the amounts wait. */
+  const shopPayable = shopifyTotals ? shopifyTotals.total : null;
+  /* Bundle: how many eligible underwear lines are in the bag (its nudge only). */
   const bundleQty = items.filter((i) => inBundleDeal(i.product.node.handle)).reduce((s, i) => s + i.quantity, 0);
   const savingLines: Array<{ label: string; amount: number }> = shopifyTotals
     ? shopifyTotals.discounts.map((d) =>
@@ -195,12 +200,7 @@ export function CartDrawer() {
               ? { ...d, label: duoLabel(duoPercents) }
               : d,
       )
-    : [
-        ...(bundleSaving > 0 ? [{ label: bundleLabel(baseCurrency, bundleQty), amount: bundleSaving }] : []),
-        ...(duoSaving > 0 ? [{ label: duoLabel(duoPercents), amount: duoSaving }] : []),
-        ...(bfSaving > 0 ? [{ label: bfLabel(bfPercent), amount: bfSaving }] : []),
-        ...(decSaving > 0 ? [{ label: DEC_LABEL, amount: decSaving }] : []),
-      ];
+    : [];
   /* v231: Black Friday's tier progress (brief: "Add 1 more bodysuit for 30%
      off both", ...), from the bodysuits in the bag. Quiet while a shopper's
      code is on (Black Friday doesn't combine with codes) or once Shopify has
@@ -211,9 +211,8 @@ export function CartDrawer() {
      half price."; two or more - "Second bodysuit half price applied.", only
      while Shopify applies it (before its totals arrive: while the mirror
      does). Quiet while a shopper's code is on, as Black Friday was. */
-  const decApplied = shopifyTotals
-    ? shopifyTotals.discounts.some((d) => isDecemberTitle(d.label))
-    : decSaving > 0;
+  // v248: "applied" only on Shopify's word.
+  const decApplied = !!shopifyTotals && shopifyTotals.discounts.some((d) => isDecemberTitle(d.label));
   const decLine =
     december && discountCodes.length === 0 && (decUnits === 1 || (decUnits >= 2 && decApplied))
       ? decBagLine(decUnits)
@@ -667,7 +666,14 @@ export function CartDrawer() {
                 ) : null}
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] uppercase tracking-[0.2em] text-cocoa">{t("Subtotal")}</span>
-                  <span className="font-serif text-[20px] text-ink">{display(payable, baseCurrency)}</span>
+                  {/* v248: Shopify's figure, or a wait - never the bag's own. */}
+                  <span data-bag-subtotal="" className="font-serif text-[20px] text-ink">
+                    {shopPayable !== null ? (
+                      display(shopPayable, baseCurrency)
+                    ) : (
+                      <Loader2 className="h-4 w-4 animate-spin text-cocoa" aria-label="Updating" />
+                    )}
+                  </span>
                 </div>
                 <Button
                   onClick={handleCheckout}
@@ -676,8 +682,10 @@ export function CartDrawer() {
                 >
                   {isLoading || isSyncing || isCheckingOut ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : shopPayable !== null ? (
+                    <>{t("Checkout securely")} — {display(shopPayable, baseCurrency)}</>
                   ) : (
-                    <>{t("Checkout securely")} — {display(payable, baseCurrency)}</>
+                    t("Checkout securely")
                   )}
                 </Button>
               </div>
