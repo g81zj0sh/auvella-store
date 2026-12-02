@@ -6,8 +6,8 @@ import { toast } from "sonner";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useCartStore } from "@/stores/cartStore";
 import { addedToBagText } from "@/lib/freeDelivery";
-import { useDisplayPrice, usePreferences } from "@/lib/preferences";
-import { sizeLabel } from "@/lib/sizeLabels";
+import { useDisplayPrice, useSizeSystem } from "@/lib/preferences";
+import { sizeButtonLabel } from "@/lib/sizeLabels";
 import { fetchProductByHandle, shopifyImg, type ShopifyProduct } from "@/lib/shopify";
 import { buildColorImageMap } from "@/lib/colorImages";
 import { colourSwatchStyle } from "@/lib/swatch";
@@ -84,7 +84,7 @@ function QuickAddBody({
   });
   const product = full ?? card;
   const node = product.node;
-  const sizeRegion = usePreferences((st) => st.sizeRegion);
+  const sizeSystem = useSizeSystem(); // v250: Size Guide pick, else Ship to's
   const addItem = useCartStore((s) => s.addItem);
   const isSyncing = useCartStore((s) => s.isSyncing);
   const displayPrice = useDisplayPrice();
@@ -353,10 +353,10 @@ function QuickAddBody({
               )}
             </div>
             <div
-              className={`mt-2.5 grid gap-1.5 ${sizeOption.values.some((v) => sizeLabel(node.handle, v, sizeRegion, guide.guideType)) ? "grid-cols-3" : "grid-cols-5"}`}
+              className={`mt-2.5 grid gap-1.5 ${sizeOption.values.some((v) => sizeButtonLabel(node.handle, v, sizeSystem, guide.guideType)) ? (sizeSystem.named ? "grid-cols-2" : "grid-cols-3") : "grid-cols-5"}`}
             >
               {sizeOption.values.map((sz) => {
-                const regional = sizeLabel(node.handle, sz, sizeRegion, guide.guideType);
+                const regional = sizeButtonLabel(node.handle, sz, sizeSystem, guide.guideType);
                 const active = sz === selSize;
                 const inStock = sizeInStock(sz);
                 return (
@@ -364,7 +364,9 @@ function QuickAddBody({
                     key={sz}
                     disabled={!inStock}
                     onClick={() => setSelSize(sz)}
-                    className={`relative h-10 whitespace-nowrap rounded-control border px-1 text-[11px] uppercase tracking-[0.06em] transition ${
+                    // v250: a named size ("XXL (AUS-NZ 22–24)") may drop its
+                    // bracket under the letter on the smallest phones.
+                    className={`relative ${sizeSystem.named ? "flex min-h-10 flex-wrap items-center justify-center gap-x-1 py-1" : "h-10"} whitespace-nowrap rounded-control border px-1 text-[11px] uppercase tracking-[0.06em] transition ${
                       active
                         ? "border-[#0a0a0a] bg-[#0a0a0a] text-white"
                         : inStock
@@ -373,7 +375,7 @@ function QuickAddBody({
                     }`}
                   >
                     {sz}
-                    {regional && <span className="ml-1 normal-case">({regional})</span>}
+                    {regional && <span className={sizeSystem.named ? "normal-case" : "ml-1 normal-case"}>({regional})</span>}
                   </button>
                 );
               })}

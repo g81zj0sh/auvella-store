@@ -14,6 +14,39 @@ export const SIZE_REGIONS: { value: SizeRegion; label: string }[] = [
   { value: "AUS", label: "AUS-NZ" },
 ];
 
+/*
+ * v250 (ads chat brief, 2 Dec 2026): the size system a shopper sees first
+ * follows her Ship to country, until she picks one in the Size Guide
+ * (lib/preferences useSizeSystem). Anything not listed - the UK, Ireland,
+ * the UAE, Singapore, any other country - stays on UK sizes, as before.
+ */
+const REGION_BY_COUNTRY: Record<string, SizeRegion> = {
+  US: "US",
+  CA: "US",
+  DE: "EU",
+  NL: "EU",
+  IT: "EU",
+  ES: "EU",
+  BE: "EU",
+  AT: "EU",
+  PL: "EU",
+  DK: "EU",
+  SE: "EU",
+  NO: "EU",
+  CH: "EU",
+  AU: "AUS",
+  NZ: "AUS",
+};
+
+export function sizeRegionForCountry(code?: string | null): SizeRegion {
+  return REGION_BY_COUNTRY[(code ?? "").toUpperCase()] ?? "UK";
+}
+
+/** "US", "EU", "AUS-NZ", "UK": the name a size button puts before its number. */
+export function sizeRegionName(region: SizeRegion): string {
+  return SIZE_REGIONS.find((r) => r.value === region)?.label ?? region;
+}
+
 /* ------------------------------------------------------------------ */
 /* Letter sizes: S/M/L stay as-is; the strip shows the regional        */
 /* dress-size equivalent. AUS-NZ mirrors UK; US = UK − 4; EU = UK + 28.*/

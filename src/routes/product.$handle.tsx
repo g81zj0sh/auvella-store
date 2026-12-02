@@ -1,7 +1,7 @@
 import { createFileRoute, Link, notFound, redirect } from "@tanstack/react-router";
 import { isHiddenHandle } from "@/lib/perks";
 import { LEGACY_PRODUCT_HANDLES } from "@/lib/productHandles";
-import { sizeLabel } from "@/lib/sizeLabels";
+import { sizeButtonLabel } from "@/lib/sizeLabels";
 import { galleryUrls, indexedGhost, GALLERY_INDEX } from "@/lib/galleryIndex";
 import { GALLERY_VIDEO_HANDLES, galleryVideoFrom, type GalleryVideo } from "@/lib/galleryVideo";
 import { safeDescriptionHtml, hasStructure } from "@/lib/safeDescription";
@@ -77,7 +77,7 @@ import { Loader2, Heart, ChevronLeft, ChevronRight, ScanSearch, Share2, Pause, P
 import { shareLink } from "@/lib/share";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { toast } from "sonner";
-import { useDisplayPrice, usePreferences, useT } from "@/lib/preferences";
+import { useDisplayPrice, usePreferences, useSizeSystem, useT } from "@/lib/preferences";
 import {
   BUNDLE_DEAL,
   BUNDLE_ATTRIBUTE,
@@ -411,7 +411,8 @@ function ProductPage() {
   const [readMore, setReadMore] = useState(false);
   useEffect(() => setReadMore(false), [handle]);
   const [sizePulse, setSizePulse] = useState(false);
-  const sizeRegion = usePreferences((st) => st.sizeRegion);
+  // v250: the shopper's size system - her Size Guide pick, else Ship to's.
+  const sizeSystem = useSizeSystem();
   const atcRef = useRef<HTMLButtonElement>(null);
   const sizesRef = useRef<HTMLDivElement>(null);
   const addItem = useCartStore((s) => s.addItem);
@@ -941,9 +942,9 @@ function ProductPage() {
   // v246: "Home / Bodysuits" on a bodysuit's page (Crumbs).
   const crumbBodysuit = isBodysuit(node.handle) || crumb.handle === FOCUS_COLLECTION;
   const sizeGuide = resolveGuide(node.title);
-  /* UK size beside each letter ("S (8–10)") — see sizeLabels.ts. */
+  /* The shopper's size beside each letter ("S (8–10)", "S (US 4–6)") — see sizeLabels.ts. */
   const sizeLabelled =
-    !!sizeOption && sizeOption.values.some((v) => sizeLabel(node.handle, v, sizeRegion, sizeGuide.guideType));
+    !!sizeOption && sizeOption.values.some((v) => sizeButtonLabel(node.handle, v, sizeSystem, sizeGuide.guideType));
   const sizeFitLabel = fitLabel(sizeGuide.guideType, sizeGuide.fitOverride);
   // Real supplier chart (by handle) beats the category guide; the hide list
   // beats everything.
@@ -1948,11 +1949,19 @@ function ProductPage() {
                     </button>
                   )}
                 </div>
-                <div data-size-grid="" className={`mt-3 grid gap-1.5 ${sizeLabelled ? "grid-cols-3 sm:grid-cols-4" : "grid-cols-5"}`}>
+                {/* v250: a named size ("XXL (AUS-NZ 22–24)") is wider than a
+                    third of a phone, so named sizes go two across (three on
+                    wider screens), and on the smallest phones the bracket
+                    moves under the letter rather than past the edge.
+                    "S (8–10)" keeps three across (four), exactly as before. */}
+                <div
+                  data-size-grid=""
+                  className={`mt-3 grid gap-1.5 ${sizeLabelled ? (sizeSystem.named ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-3 sm:grid-cols-4") : "grid-cols-5"}`}
+                >
                   {sizeOption.values.map((v) => {
                     const active = currentSelected[sizeOption.name] === v;
                     const available = sizeAvailable(v);
-                    const regional = sizeLabel(node.handle, v, sizeRegion, sizeGuide.guideType);
+                    const regional = sizeButtonLabel(node.handle, v, sizeSystem, sizeGuide.guideType);
                     return (
                       <button
                         key={v}
@@ -1960,7 +1969,7 @@ function ProductPage() {
                         aria-label={available ? undefined : `${v}, sold out`}
                         onClick={() => setOpt(sizeOption.name, v)}
                         // v243: 14px 500 on a #D0D0D0 edge; chosen = black, white text.
-                        className={`flex h-10 items-center justify-center whitespace-nowrap rounded-control border px-1 text-[14px] font-medium transition-colors ${
+                        className={`flex ${sizeSystem.named ? "min-h-10 flex-wrap gap-x-1 py-1" : "h-10"} items-center justify-center whitespace-nowrap rounded-control border px-1 text-[14px] font-medium transition-colors ${
                           active && available
                             ? "border-[#0a0a0a] bg-[#0a0a0a] text-white"
                             : active
@@ -1971,7 +1980,7 @@ function ProductPage() {
                         }`}
                       >
                         {v}
-                        {regional && <span className="ml-1">({regional})</span>}
+                        {regional && <span className={sizeSystem.named ? undefined : "ml-1"}>({regional})</span>}
                       </button>
                     );
                   })}

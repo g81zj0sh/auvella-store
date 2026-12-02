@@ -410,7 +410,9 @@ function FaqSection() {
     {
       id: "size",
       q: "Which size am I?",
-      a: "Choose your usual UK size using the Size Guide on each bodysuit page.",
+      // v250 (ads chat brief): the same answer everywhere, no "UK" - the
+      // guide opens on the shopper's own size system.
+      a: "Use the Size Guide on each bodysuit page. It shows UK, US and EU sizes, with measurements in cm and inches.",
       link: { label: "Size Guide", slug: "size-guide" },
     },
   ];

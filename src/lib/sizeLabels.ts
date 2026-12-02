@@ -11,9 +11,15 @@
  * contradicts the chart in their size guide. Bras show the chart's band + cup
  * ("32A–C"); a dress size never decides a bra size, so structured bras without
  * band data stay plain. A chart can opt out entirely with regionLabels: false.
+ *
+ * v250 (ads chat brief, 2 Dec 2026): the region follows Ship to until the
+ * shopper picks one in the Size Guide (lib/preferences useSizeSystem), and the
+ * size buttons name it outside the UK - "S (US 4–6)", "M (EU 40–42)" - so a
+ * US 8 can't read "S (8–10)" as her size (sizeButtonLabel). A UK shopper on
+ * UK sizes keeps "S (8–10)".
  */
 import { chartForHandle } from "@/lib/productSizeCharts";
-import { letterEquivalent, normalizeLetter, type SizeRegion } from "@/lib/sizeRegions";
+import { letterEquivalent, normalizeLetter, sizeRegionName, type SizeRegion } from "@/lib/sizeRegions";
 
 export const UK_SIZE_LABELS: Record<string, Record<string, string>> = {
   // chart's bra fits (EU 70A–C → UK 32A–C)
@@ -91,6 +97,19 @@ export function sizeLabel(
   if (chart?.regionLabels === false) return null;
   if ((chart?.guideType ?? guideType) === "bra") return null;
   return defaultSizeLabel(size, region);
+}
+
+/** v250: what a size button shows in brackets after the letter: "8–10" for a
+    UK shopper on UK sizes, otherwise with the system named - "US 4–6",
+    "EU 40–42", "AUS-NZ 8–10", "UK 8–10". Null where sizeLabel is. */
+export function sizeButtonLabel(
+  handle: string,
+  size: string,
+  system: { region: SizeRegion; named: boolean },
+  guideType?: string,
+): string | null {
+  const label = sizeLabel(handle, size, system.region, guideType);
+  return label && system.named ? `${sizeRegionName(system.region)} ${label}` : label;
 }
 
 export function hasSizeLabels(handle: string | undefined): boolean {

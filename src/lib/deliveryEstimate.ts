@@ -46,11 +46,13 @@ export const UK_BANK_HOLIDAYS: readonly string[] = [
   "2028-01-03", // New Year's Day (substitute day)
 ];
 
-/** The Christmas cut-off (UK dates, both days included): from
- *  CHRISTMAS_LINE_FROM to CHRISTMAS_CUTOFF the UK line adds "Order by Thu 10 Dec
- *  for delivery before Christmas". 10 Dec + 9 working days = Wed 23 Dec. */
+/** The Christmas line (UK dates, both days included): from CHRISTMAS_LINE_FROM
+ *  to a country's own cut-off, "Order by Thu 10 Dec for delivery before
+ *  Christmas". v250 (ads chat brief, 2 Dec 2026): every country with a transit
+ *  figure gets one, not just the UK - christmasCutoff(). */
 export const CHRISTMAS_LINE_FROM = "2026-12-01";
-export const CHRISTMAS_CUTOFF = "2026-12-10";
+/** The latest arrival that still counts as "before Christmas". */
+export const CHRISTMAS_DELIVER_BY = "2026-12-23";
 
 const LONDON = "Europe/London";
 
@@ -183,12 +185,42 @@ export function estimateDelivery(
   };
 }
 
+const cutoffs = new Map<string, string | null>();
+
+/**
+ * v250: a country's Christmas cut-off (UK date "YYYY-MM-DD"): the last order
+ * day whose latest estimated arrival - the same sum as the dates under Add to
+ * Bag, PROCESSING_DAYS max + the country's transit max in working days - is on
+ * or before CHRISTMAS_DELIVER_BY. UK 3 + 6 = 9 → Thu 10 Dec; US 3 + 8 = 11 →
+ * Tue 8 Dec; Germany 12 → Mon 7 Dec; Canada and Australia 13 → Fri 4 Dec.
+ * Null for a country with no transit figure, or none that makes it in
+ * December.
+ */
+export function christmasCutoff(country: Country | null | undefined): string | null {
+  const code = country?.code ?? "GB";
+  if (cutoffs.has(code)) return cutoffs.get(code)!;
+  let found: string | null = null;
+  // Arrival only moves later as the order day does, so walking back from the
+  // deliver-by day, the first day that makes it is the last one.
+  for (const d = fromIso(CHRISTMAS_DELIVER_BY); iso(d) >= CHRISTMAS_LINE_FROM; d.setUTCDate(d.getUTCDate() - 1)) {
+    const w = estimateDelivery(country, iso(d));
+    if (!w) break;
+    if (iso(w.to) <= CHRISTMAS_DELIVER_BY) {
+      found = iso(d);
+      break;
+    }
+  }
+  cutoffs.set(code, found);
+  return found;
+}
+
 /**
  * The delivery lines under Add to Bag and in the bag (v235), for an order
  * placed on `today` (UK date): "Tracked UK delivery: arrives Thu 19 – Thu 26 Nov"
- * (elsewhere "Tracked delivery to Germany: arrives …"), and in the UK, from
- * CHRISTMAS_LINE_FROM to CHRISTMAS_CUTOFF, "Order by Thu 10 Dec for delivery
- * before Christmas". No price, ever: delivery is priced at checkout.
+ * (elsewhere "Tracked delivery to Germany: arrives …"), and from
+ * CHRISTMAS_LINE_FROM to the country's own christmasCutoff (v250; the UK's
+ * alone before), "Order by Thu 10 Dec for delivery before Christmas". No
+ * price, ever: delivery is priced at checkout.
  */
 export function deliveryLines(
   country: Country | null | undefined,
@@ -197,11 +229,12 @@ export function deliveryLines(
   const w = estimateDelivery(country, today);
   if (!w) return null;
   const uk = (country?.code ?? "GB") === "GB";
+  const cutoff = christmasCutoff(country);
   return {
     arrives: uk ? `Tracked UK delivery: arrives ${w.label}` : `Tracked delivery to ${w.countryName}: arrives ${w.label}`,
     christmas:
-      uk && today >= CHRISTMAS_LINE_FROM && today <= CHRISTMAS_CUTOFF
-        ? `Order by ${fmt(fromIso(CHRISTMAS_CUTOFF))} for delivery before Christmas`
+      cutoff && today >= CHRISTMAS_LINE_FROM && today <= cutoff
+        ? `Order by ${fmt(fromIso(cutoff))} for delivery before Christmas`
         : null,
   };
 }

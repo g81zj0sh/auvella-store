@@ -8,7 +8,7 @@ import {
   type FitOverride,
 } from "@/lib/sizeGuides";
 import type { ProductChart } from "@/lib/productSizeCharts";
-import { usePreferences } from "@/lib/preferences";
+import { usePreferences, useSizeSystem } from "@/lib/preferences";
 import {
   SIZE_REGIONS,
   detectRegionSupport,
@@ -63,7 +63,9 @@ export function SizeGuide({
      the guard above these reads, that swing changed the hook count between two
      renders of the same instance and crashed the page. */
   // ---------- Regional size labelling (labels only; measurements never change) ----------
-  const region = usePreferences((st) => st.sizeRegion);
+  /* v250: opens on the shopper's size system - her own pick here, else the one
+     for her Ship to country (US, EU, AUS-NZ or UK). A tap is her pick. */
+  const { region } = useSizeSystem();
   const setRegion = usePreferences((st) => st.setSizeRegion);
   /* The "Size Guide" button that opened this gets focus back on close. Radix
      only does that for its own Dialog.Trigger, which none of the openers use,
@@ -173,10 +175,12 @@ export function SizeGuide({
           <div className="px-6 py-6 md:px-8">
             {/* Region toggle — converts size labels only */}
             {support.supported && (
-              <div className="mb-5 flex flex-wrap gap-1.5">
+              <div role="group" aria-label="Size system" data-size-regions="" className="mb-5 flex flex-wrap gap-1.5">
                 {SIZE_REGIONS.map((r) => (
                   <button
                     key={r.value}
+                    type="button"
+                    aria-pressed={region === r.value}
                     onClick={() => setRegion(r.value as SizeRegion)}
                     className={`h-8 rounded-control border px-3 text-[11px] uppercase tracking-[0.1em] transition-colors ${
                       region === r.value
