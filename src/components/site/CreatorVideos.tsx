@@ -853,6 +853,16 @@ export function CreatorBand({
             <RoundArrow dir="next" aria-label="Next try-on" onClick={() => step(1)} disabled={nav.end} />
           </div>
         )}
+        {/* v249 (ads chat, homepage brief): one plain line under the cards,
+            the captions' size, no link. Homepage only. */}
+        {place === "home" && (
+          <p
+            data-share-line=""
+            className="mt-5 text-[18px] leading-[1.3] tracking-[-0.6px] text-[#151515] md:text-[20px]"
+          >
+            Wearing yours? Share it with #MyDailyRotation
+          </p>
+        )}
       </div>
       <CreatorViewer
         videos={videos}

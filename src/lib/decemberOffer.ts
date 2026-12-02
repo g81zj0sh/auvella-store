@@ -51,7 +51,15 @@ export const DEC_FAQ = `Until ${DEC_ENDS}: add a second bodysuit and it's half p
  *  words come back by themselves. Its small print takes the brief's own rule,
  *  as the Multi-buy's "one style" doesn't apply to this offer. */
 export const DEC_HERO_LINES = ["Second bodysuit half price.", `Until ${DEC_ENDS}.`] as const;
-export const DEC_HERO_NOTE = "Mix any bodysuits. If they're different prices, the cheaper one is half price.";
+/** v249 (ads chat, 1 Dec 2026, homepage brief): the still's small line under
+ *  its button. True: the discount is automatic, no code. The free-delivery
+ *  sentence follows it where that offer applies (routes/index). */
+export const DEC_HERO_NOTE = "Mix any bodysuits: the cheaper one is half price, taken off automatically at checkout.";
+
+/** v249: the homepage FAQ's December answers (brief wording; every second
+ *  bodysuit is half price, no limit per order - see the Shopify rule above). */
+export const DEC_FAQ_HOW = `Add any two bodysuits and the cheaper one is half price, taken off automatically at checkout. Add four and two of them are half price. Until ${DEC_ENDS}.`;
+export const DEC_FAQ_MIX = "Yes. Any bodysuits count. If they're different prices, the cheaper one is half price.";
 
 /** The bag's line for the bodysuits in it (brief). */
 export function decBagLine(bodysuits: number): string | null {

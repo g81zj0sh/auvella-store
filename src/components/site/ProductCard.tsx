@@ -18,6 +18,8 @@ import { indexedEntry, indexedGhost, indexedHex, indexedRestImage, indexedSwatch
 import { shopifyImg, shopifySrcSet } from "@/lib/shopify";
 import { inBundleDeal, useBundleLabel } from "@/lib/bundleDeal";
 import { LIVE_PRICE_LABEL, TODAY_PRICE_LABEL, useOneItemPrice } from "@/lib/livePrice";
+import { isBodysuit, useDecemberOffer } from "@/lib/decemberOffer";
+import { bundleTotal } from "@/lib/bodysuitBundles";
 
 // v205: the full catalogue tables (lib/catalogTables), in before this renders.
 installCatalogTables(FULL_CATALOG_TABLES);
@@ -49,6 +51,10 @@ interface Props {
       (Lift Tape: 5cm / 7.5cm), "From" and the lowest instead of one colour's
       price. One price everywhere: just that price, as usual. */
   fromPrice?: boolean;
+  /** v249 (the homepage essentials row): "2 for £X" under the price while the
+      December offer runs - two of this bodysuit at the live December price,
+      the bundle cards' own maths (lib/bodysuitBundles). Gone on 1 Jan. */
+  twoFor?: boolean;
 }
 
 /* Bag with a plus at its corner - the quick-add mark. Drawn on the header
@@ -97,7 +103,7 @@ function useHoverCapable(): boolean {
   return can;
 }
 
-export function ProductCard({ product, badge, bleed = false, note, fromPrice = false }: Props) {
+export function ProductCard({ product, badge, bleed = false, note, fromPrice = false, twoFor = false }: Props) {
   const node = product.node;
   // v246: the lowest price on sale (of all, if none is), only where prices differ.
   const fromLowest = useMemo(() => {
@@ -214,6 +220,11 @@ export function ProductCard({ product, badge, bleed = false, note, fromPrice = f
   const shownPrice = colorVariant?.price ?? price;
   // v239: a live one-item discount (Black Friday), else today's price alone.
   const salePrice = livePrice(node.handle, parseFloat(shownPrice.amount));
+  // v249: two of the shown price at the December offer (cheaper one half price).
+  const december = useDecemberOffer();
+  const unit = parseFloat(shownPrice.amount);
+  const twoForTotal =
+    twoFor && december && isBodysuit(node.handle) && Number.isFinite(unit) ? bundleTotal("december", [unit, unit], 0) : null;
 
   const onSwatch = (e: React.MouseEvent, c: string) => {
     e.preventDefault();
@@ -361,6 +372,11 @@ export function ProductCard({ product, badge, bleed = false, note, fromPrice = f
             </span>
           )}
         </div>
+        {twoForTotal !== null && (
+          <p data-two-for="" className="mt-0.5 text-[12px] font-medium leading-snug text-[#0a0a0a]">
+            2 for {display(twoForTotal, shownPrice.currencyCode)}
+          </p>
+        )}
         {/* Phones: 24 px dots, 8 px apart, ring 4 px out - SKIMS's sizes -
             five then "+N" so the row fits a half-width tile. Desktop: 16 px
             dots, six then "+N". */}
