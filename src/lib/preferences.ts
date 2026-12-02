@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
-import type { SizeRegion } from "@/lib/sizeRegions";
+import { sizeRegionForCountry, type SizeRegion } from "@/lib/sizeRegions";
 
 export type LanguageCode =
   | "en" | "fr" | "es" | "de" | "it" | "nl" | "pt" | "ar" | "zh" | "ja";
@@ -115,7 +115,9 @@ interface PreferencesState {
   currency: string;
   shippingCountry: ShippingCountry | null;
   setLanguage: (l: LanguageCode) => void;
-  sizeRegion: SizeRegion;
+  /** v250: the size system the shopper picked herself in the Size Guide, or
+      null while she hasn't - sizes then follow Ship to (useSizeSystem). */
+  sizeRegion: SizeRegion | null;
   setSizeRegion: (r: SizeRegion) => void;
   setCurrency: (c: string) => void;
   setShippingCountry: (c: ShippingCountry) => void;
@@ -128,7 +130,7 @@ export const usePreferences = create<PreferencesState>()(
       currency: "GBP",
       shippingCountry: null,
       setLanguage: (language) => set({ language }),
-      sizeRegion: "UK",
+      sizeRegion: null,
       setSizeRegion: (sizeRegion) => set({ sizeRegion }),
       setCurrency: (currency) => set({ currency }),
       setShippingCountry: (shippingCountry) =>
@@ -153,18 +155,40 @@ export const usePreferences = create<PreferencesState>()(
       // the shipping modal then announced their country while quoting British
       // prices. Re-derive currency from the stored country once on rehydrate;
       // choices made after this migration are left alone as before.
-      version: 1,
+      // v2 (v250): "UK" was everyone's starting size system, saved whether or
+      // not she chose it, so it no longer counts as a pick - sizes follow Ship
+      // to until she picks one. Any other saved system was a tap in the Size
+      // Guide and stays.
+      version: 2,
       migrate: (persisted, version) => {
         const state = (persisted ?? {}) as Partial<PreferencesState>;
         if (version < 1 && state.shippingCountry) {
           const c = state.shippingCountry.currency;
           state.currency = CURRENCIES.some((x) => x.code === c) ? c : "GBP";
         }
+        if (version < 2 && (state.sizeRegion === "UK" || state.sizeRegion === undefined)) {
+          state.sizeRegion = null;
+        }
         return state as PreferencesState;
       },
     },
   ),
 );
+
+/**
+ * v250 (ads chat brief, 2 Dec 2026): the size system for the size buttons,
+ * quick add and the Size Guide's first tab. The shopper's own pick in the
+ * Size Guide wins; until she makes one it follows Ship to
+ * (sizeRegionForCountry), and changing Ship to moves it. `named`: put the
+ * system before the number ("S (US 4–6)", "S (UK 8–10)") everywhere except
+ * a UK shopper on UK sizes, who keeps "S (8–10)".
+ */
+export function useSizeSystem(): { region: SizeRegion; named: boolean } {
+  const picked = usePreferences((s) => s.sizeRegion);
+  const code = usePreferences((s) => s.shippingCountry?.code) ?? "GB";
+  const region = picked ?? sizeRegionForCountry(code);
+  return { region, named: !(region === "UK" && code.toUpperCase() === "GB") };
+}
 
 /** Convenience hook: takes a Shopify price and returns the localized display string. */
 export function useDisplayPrice() {
