@@ -10,7 +10,7 @@ import paymentMethodsAssetImg from "@/assets/payment-methods.png";
 const paymentMethodsAsset = { url: paymentMethodsAssetImg };
 
 /* Footer — SKIMS layout: white, three centred columns
-   (HELP · STAY IN THE KNOW · MORE), slim legal bar with payment icons. */
+   (HELP · JOIN THE ROTATION · MORE), slim legal bar with payment icons. */
 
 const help: { label: string; slug?: string; to?: string }[] = [
   { label: "Order Tracking", to: "/tracking" },
@@ -112,13 +112,14 @@ export function Footer() {
           </ul>
         </div>
 
-        {/* STAY IN THE KNOW */}
+        {/* v249 (ads chat, homepage brief): "The Rotation" - was STAY IN THE
+            KNOW. No discount promised here; the consent line and form stay. */}
         <div id="newsletter" className="scroll-mt-24">
           <p className="text-[13px] font-medium uppercase tracking-[0.12em] text-[#0a0a0a]">
-            Stay In The Know
+            Join the Rotation
           </p>
           <p className="mx-auto mt-4 max-w-xs text-[13px] leading-relaxed text-[#555555]">
-            Be the first to discover new drops, private offers, and all things Auvella.
+            First look at new colours and restocks, and a say in which colour comes next.
           </p>
           {/* Signs up to the Klaviyo Newsletter list (double opt-in): the
               confirmation email comes first, then the welcome email with the
