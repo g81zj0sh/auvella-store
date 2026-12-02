@@ -6,15 +6,18 @@ import { freeShippingThresholdFmt, useShippingCountry } from "@/lib/shipping";
 import { inFreeDeliveryCountry } from "@/lib/freeDelivery";
 import { DUO_DEAL } from "@/lib/duoDeal";
 import { BF_ENDS, BF_TIERS, useBlackFriday } from "@/lib/blackFriday";
-import { DEC_HERO_LINES, DEC_HERO_NOTE, useDecemberOffer } from "@/lib/decemberOffer";
+import { DEC_FAQ_HOW, DEC_FAQ_MIX, DEC_HERO_LINES, DEC_HERO_NOTE, useDecemberOffer } from "@/lib/decemberOffer";
 import { usePreferences } from "@/lib/preferences";
 import { useQuery } from "@tanstack/react-query";
-import { fetchProductsByHandles, type ShopifyProduct } from "@/lib/shopify";
+import { fetchProductsByHandles, shopifyImg, shopifySrcSet, type ShopifyProduct } from "@/lib/shopify";
 import { ProductCard } from "@/components/site/ProductCard";
 import { getCreatorVideos, useCreatorVideos, type CreatorVideo } from "@/lib/creatorVideos";
 import { CreatorBand } from "@/components/site/CreatorVideos";
-import { LockKeyhole, PackageCheck, RotateCcw, Truck } from "lucide-react";
+import { CircleDot, DoorOpen, LockKeyhole, PackageCheck, RotateCcw, Truck, Waves } from "lucide-react";
 import { FOCUS_COLLECTION } from "@/lib/focusStore";
+import { deliveryLines, estimateDelivery } from "@/lib/deliveryEstimate";
+import { useUkDay } from "@/lib/ukDay";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 
 import { mediaUrl } from "@/lib/videoRange";
 /* Videos load from /media/ so they're answered in byte ranges (v198). */
@@ -40,6 +43,11 @@ const HERO_STILL_MS = 6000;
 const HERO_STILL_HANDLE = "seamless-shaping-long-sleeve-bodysuit";
 /** The hero's turns: the bedroom film, the still, the staircase walk. */
 type HeroTurn = 0 | 1 | 2;
+/** The order they play in: the film first, or - while the December offer
+    runs (v249, ads chat's homepage brief) - the Daily Rotation still first,
+    the film second, then the staircase walk. */
+const HERO_ORDER: readonly HeroTurn[] = [0, 1, 2];
+const HERO_ORDER_STILL_FIRST: readonly HeroTurn[] = [1, 0, 2];
 /** Where a turn's layer is: showing, slid out to the left, or waiting on the right. */
 type HeroSpot = "in" | "left" | "right";
 /* Sliding in or out takes HERO_SLIDE_MS (set inline); going back to wait on
@@ -89,6 +97,8 @@ export const Route = createFileRoute("/")({
 /* Start with the essentials — the three launch bodysuits under the    */
 /* hero (v186, owner's brief 14 Oct 2026). Labels and lines are the    */
 /* owner's; each line is backed by the product's own description.      */
+/* v249 (ads chat, homepage brief): the Strapless fourth, with the     */
+/* brief's own line (owner's pick, 2 Dec 2026).                        */
 /* ------------------------------------------------------------------ */
 const ESSENTIALS = [
   {
@@ -106,6 +116,11 @@ const ESSENTIALS = [
     label: "Best for low-back outfits",
     line: "Low U-back. Shape without showing.",
   },
+  {
+    handle: "strapless-tummy-control-body-shaper",
+    label: "Best for strapless outfits",
+    line: "Strapless. Wear it under off-shoulder and bandeau tops.",
+  },
 ];
 
 const essentialsQuery = {
@@ -120,15 +135,21 @@ const essentialsQuery = {
   staleTime: 5 * 60_000,
 };
 
-function EssentialsSection() {
-  // Seeded from the loader; a live query so a Ship-to switch refetches it in
-  // the shopper's currency like every other price on the site (root route).
-  // An empty loader result (Shopify down/slow) seeds nothing, so it retries.
+/** The essentials' products. Seeded from the loader; a live query so a
+    Ship-to switch refetches them in the shopper's currency like every other
+    price on the site (root route). An empty loader result (Shopify down/slow)
+    seeds nothing, so it retries. */
+function useEssentials(): ShopifyProduct[] {
   const initial = Route.useLoaderData().essentials;
   const { data = [] } = useQuery({
     ...essentialsQuery,
     initialData: initial.length ? initial : undefined,
   });
+  return data;
+}
+
+function EssentialsSection() {
+  const data = useEssentials();
   const cards = ESSENTIALS.flatMap((e) => {
     const product = data.find((p) => p.node.handle === e.handle);
     return product ? [{ ...e, product }] : [];
@@ -143,16 +164,17 @@ function EssentialsSection() {
             Start with the essentials
           </h2>
           <p className="mt-2 text-[13px] leading-relaxed text-[#555555]">
-            Three ways to feel held, smooth and comfortable all day.
+            Four ways to feel held, smooth and comfortable all day.
           </p>
         </div>
         {/* Phones: a swipe row with the next card peeking (pb-2 keeps the
             selected swatch's ring from being clipped by the scroller).
-            Desktop: three columns. */}
-        <ul className="no-scrollbar -mx-5 mt-7 flex snap-x snap-mandatory scroll-px-5 gap-3 overflow-x-auto overscroll-x-contain px-5 pb-2 md:mx-0 md:grid md:grid-cols-3 md:gap-4 md:overflow-visible md:px-0 md:pb-0">
+            Desktop: four columns. v249: "2 for £X" under each price while
+            the December offer runs (ProductCard). */}
+        <ul className="no-scrollbar -mx-5 mt-7 flex snap-x snap-mandatory scroll-px-5 gap-3 overflow-x-auto overscroll-x-contain px-5 pb-2 md:mx-0 md:grid md:grid-cols-4 md:gap-4 md:overflow-visible md:px-0 md:pb-0">
           {cards.map(({ product, label, line }) => (
             <li key={product.node.id} className="w-[78%] shrink-0 snap-start md:w-auto">
-              <ProductCard product={product} badge={label} note={line} />
+              <ProductCard product={product} badge={label} note={line} twoFor />
             </li>
           ))}
         </ul>
@@ -170,12 +192,258 @@ function EssentialsSection() {
   );
 }
 
+/* ------------------------------------------------------------------ */
+/* v249 (ads chat, 1 Dec 2026, homepage brief) — "What's the outfit?"  */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Four tiles, each the bodysuit made for that outfit: 2x2 on phones, four
+ * across from 768px, about 480px tall on a phone with the heading, so the
+ * words sit on the photo. The photos are the products' own studio shots,
+ * named here (the row's product query carries only the first six images of
+ * each), in the colour the link opens on while that colour is in stock. The
+ * product name is Shopify's own title once loaded, the brief's until then.
+ */
+const STORE_FILES = "https://cdn.shopify.com/s/files/1/0988/0738/2311/files/";
+/* zoom/focus: the studio shots are full length with the model small in the
+   square, so each is enlarged about the point given (x% y%) to bring the
+   bodysuit up above the words. */
+const OUTFITS = [
+  {
+    label: "Backless or low-back dress",
+    handle: "seamless-sculpting-bodysuit",
+    name: "Open-Back Sculpting Bodysuit",
+    photo: "open-back-sculpting-bodysuit-coffee-3.jpg",
+    colour: "Coffee",
+    zoom: 1.12,
+    focus: "50% 0%",
+  },
+  {
+    label: "Strapless or off-shoulder",
+    handle: "strapless-tummy-control-body-shaper",
+    name: "Strapless Tummy Control Bodysuit",
+    photo: "strapless-tummy-control-bodysuit-black-1.jpg",
+    colour: "Black",
+    zoom: 1.5,
+    focus: "50% 12%",
+  },
+  {
+    label: "Worn as a top, with jeans or a skirt",
+    handle: "seamless-shaping-long-sleeve-bodysuit",
+    name: "Seamless Long Sleeve Shaping Bodysuit",
+    photo: "seamless-long-sleeve-shaping-bodysuit-bright-red-1.jpg",
+    colour: "Bright Red",
+    zoom: 1.45,
+    focus: "50% 8%",
+  },
+  {
+    label: "Under everyday outfits",
+    handle: "one-piece-shapewear-bodysuit-with-tummy-control",
+    name: "Tummy Control Sculpting Bodysuit",
+    photo: "tummy-control-sculpting-bodysuit-nude-1.jpg",
+    colour: "Nude",
+    zoom: 1.45,
+    focus: "50% 10%",
+  },
+] as const;
+
+function inStockIn(product: ShopifyProduct | undefined, colour: string): boolean {
+  return !!product?.node.variants.edges.some(
+    ({ node: v }) => v.availableForSale && v.selectedOptions.some((o) => /colou?r/i.test(o.name) && o.value === colour),
+  );
+}
+
+function OutfitSection() {
+  const data = useEssentials();
+  return (
+    <section aria-labelledby="outfit-heading" data-outfits="" className="bg-white">
+      <div className="container-px pt-8 pb-8 md:pt-12 md:pb-14">
+        <div className="text-center">
+          <h2 id="outfit-heading" className="font-serif text-[28px] font-light text-[#0a0a0a]">
+            What's the outfit?
+          </h2>
+          <p className="mt-1 text-[13px] leading-relaxed text-[#555555]">Pick the bodysuit made for it.</p>
+        </div>
+        <ul className="mt-5 grid grid-cols-2 gap-2.5 md:mt-8 md:grid-cols-4 md:gap-4">
+          {OUTFITS.map((o) => {
+            const product = data.find((p) => p.node.handle === o.handle);
+            const src = `${STORE_FILES}${o.photo}`;
+            return (
+              <li key={o.handle}>
+                <Link
+                  to="/product/$handle"
+                  params={{ handle: o.handle }}
+                  search={inStockIn(product, o.colour) ? { colour: o.colour } : {}}
+                  data-outfit={o.handle}
+                  className="group relative block aspect-square overflow-hidden bg-[#eeeeee]"
+                >
+                  <span
+                    aria-hidden="true"
+                    style={{ transform: `scale(${o.zoom})`, transformOrigin: o.focus }}
+                    className="absolute inset-0"
+                  >
+                    <img
+                      src={shopifyImg(src, 800)}
+                      srcSet={shopifySrcSet(src, 1600)}
+                      sizes="(min-width: 768px) 33vw, 70vw"
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                      className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+                    />
+                  </span>
+                  <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/60 via-black/25 to-transparent" />
+                  <span className="absolute inset-x-0 bottom-0 p-2.5 md:p-4">
+                    <span className="block text-[13px] font-medium leading-tight text-white md:text-[15px]">{o.label}</span>
+                    <span className="mt-0.5 block text-[11px] leading-snug text-white/80 md:text-[12px]">
+                      {product?.node.title ?? o.name}
+                    </span>
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
 /* v242: the homepage's "Real try-ons" band (show_on_homepage entries), in
-   v241's spot under the three bodysuits. */
+   v241's spot under the three bodysuits. v249: after "What's the outfit?". */
 function HomeCreators() {
   const all = useCreatorVideos(Route.useLoaderData().creators);
   const videos = all.filter((v) => v.showOnHomepage);
   return <CreatorBand videos={videos} place="home" />;
+}
+
+/* ------------------------------------------------------------------ */
+/* v249 (ads chat, homepage brief) — "The details"                     */
+/* ------------------------------------------------------------------ */
+
+/* Three facts about how two of the bodysuits are made, each naming the one
+   it's true of (owner, 2 Dec 2026). About 330px tall on a phone. */
+const DETAILS = [
+  {
+    icon: Waves,
+    title: "One continuous knit",
+    text: "The Tummy Control Sculpting one-piece is one continuous knit from bust to thigh, so there's no waistband to dig in and no seam to print through a dress.",
+  },
+  {
+    icon: DoorOpen,
+    title: "Open gusset",
+    text: "The Tummy Control Sculpting one-piece has an open gusset, so you never undress in a cubicle.",
+  },
+  {
+    icon: CircleDot,
+    title: "Front buttons",
+    text: "The Seamless Long Sleeve does up at the front: no makeup on the collar.",
+  },
+];
+
+function DetailsSection() {
+  return (
+    <section aria-labelledby="details-heading" data-details="" className="bg-white">
+      <div className="container-px pt-8 pb-4 md:pt-14 md:pb-8">
+        <h2 id="details-heading" className="text-center font-serif text-[28px] font-light text-[#0a0a0a]">
+          The details
+        </h2>
+        <ul className="mx-auto mt-4 grid max-w-xl gap-3.5 md:mt-8 md:max-w-5xl md:grid-cols-3 md:gap-10">
+          {DETAILS.map(({ icon: Icon, title, text }) => (
+            <li key={title} className="flex gap-3">
+              <Icon aria-hidden="true" className="mt-px h-5 w-5 shrink-0 text-[#B99099]" strokeWidth={1.5} />
+              <div>
+                <p className="text-[14px] font-semibold leading-snug text-[#0a0a0a]">{title}</p>
+                <p className="mt-0.5 text-[13px] leading-[1.45] text-[#555555]">{text}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* v249 (ads chat, homepage brief) — "Questions"                       */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Five questions, all shut; one tap opens one (and shuts the last). The two
+ * about the offer go with it on Fri 1 Jan. Delivery comes from the product
+ * pages' own logic (lib/deliveryEstimate) - no dates written here, and the
+ * Christmas line only while it's true. Returns say exactly what the policy
+ * does: no "free returns", no money-back promise.
+ */
+function FaqSection() {
+  const december = useDecemberOffer();
+  const { country } = useShippingCountry();
+  const ukDay = useUkDay();
+  const lines = deliveryLines(country, ukDay);
+  const where = country.code === "GB" ? "Tracked UK delivery." : `Tracked delivery to ${estimateDelivery(country, ukDay)?.countryName}.`;
+  const items: { id: string; q: string; a: string; link?: { label: string; slug: string } }[] = [
+    ...(december
+      ? [
+          { id: "offer", q: "How does the December offer work?", a: DEC_FAQ_HOW },
+          { id: "mix", q: "Can I mix styles and colours?", a: DEC_FAQ_MIX },
+        ]
+      : []),
+    lines
+      ? {
+          id: "delivery",
+          q: "When will it arrive?",
+          a: `${where} Every bodysuit page shows the dates for an order placed today.${lines.christmas ? ` ${lines.christmas}.` : ""}`,
+        }
+      : {
+          // No courier figure for this country, so no dates on the pages either.
+          id: "delivery",
+          q: "When will it arrive?",
+          a: "Tracked delivery. Delivery times are on our Shipping page.",
+          link: { label: "Shipping", slug: "shipping" },
+        },
+    {
+      id: "returns",
+      q: "Can I return it?",
+      a: "Yes, within 30 days of delivery, unworn and unwashed with the tags on, for a refund or exchange.",
+      link: { label: "Returns & Exchanges", slug: "returns" },
+    },
+    {
+      id: "size",
+      q: "Which size am I?",
+      a: "Choose your usual UK size using the Size Guide on each bodysuit page.",
+      link: { label: "Size Guide", slug: "size-guide" },
+    },
+  ];
+  return (
+    <section aria-labelledby="faq-heading" data-faq="" className="bg-white">
+      <div className="container-px pt-8 pb-8 md:pt-12 md:pb-14">
+        <h2 id="faq-heading" className="text-center font-serif text-[28px] font-light text-[#0a0a0a]">
+          Questions
+        </h2>
+        <Accordion type="single" collapsible className="mx-auto mt-4 max-w-2xl border-t border-[#e5e5e5] md:mt-6">
+          {items.map((item) => (
+            <AccordionItem key={item.id} value={item.id} data-faq-item={item.id} className="border-[#e5e5e5]">
+              <AccordionTrigger className="gap-4 py-3 font-sans text-[14px] font-medium leading-snug text-[#0a0a0a] hover:no-underline">
+                {item.q}
+              </AccordionTrigger>
+              <AccordionContent className="pb-4 pr-8 text-[13px] leading-relaxed text-[#555555]">
+                <p>{item.a}</p>
+                {item.link && (
+                  <Link
+                    to="/pages/$slug"
+                    params={{ slug: item.link.slug }}
+                    className="mt-1.5 inline-block text-[#0a0a0a] underline underline-offset-4 transition-opacity hover:opacity-60"
+                  >
+                    {item.link.label}
+                  </Link>
+                )}
+              </AccordionContent>
+            </AccordionItem>
+          ))}
+        </Accordion>
+      </div>
+    </section>
+  );
 }
 
 /* v247 (owner, 1 Dec 2026): no "The fixes" row (v246's FixesSection, after
@@ -203,6 +471,15 @@ function useMarqueeInView() {
 }
 
 function Index() {
+  /* v249 (ads chat, homepage brief): while the December offer runs the hero
+     opens on the Daily Rotation still - the offer - with the bedroom film
+     second; from Fri 1 Jan 00:00 UK (the same clock, lib/blackFriday) it
+     opens on the film again. Set once per visit: the phase the page was
+     rendered with (hydration-safe), so a page left open past midnight keeps
+     its order and only the still's words change. */
+  const december = useDecemberOffer();
+  const [stillFirst] = useState(december);
+  const firstTurn: HeroTurn = stillFirst ? 1 : 0;
   const [videoReady, setVideoReady] = useState(false);
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
   const [introGone, setIntroGone] = useState(true);
@@ -213,17 +490,17 @@ function Index() {
   const video2Ref = useRef<HTMLVideoElement>(null);
   const stillRef = useRef<HTMLImageElement>(null);
   const barRefs = useRef<(HTMLSpanElement | null)[]>([]);
-  const turnRef = useRef<HeroTurn>(0);
-  const [turn, setTurn] = useState<HeroTurn>(0);
-  const [spots, setSpots] = useState<HeroSpot[]>(["in", "right", "right"]);
-  const [loadStill, setLoadStill] = useState(false);
+  const turnRef = useRef<HeroTurn>(firstTurn);
+  const [turn, setTurn] = useState<HeroTurn>(firstTurn);
+  const [spots, setSpots] = useState<HeroSpot[]>(stillFirst ? ["right", "in", "right"] : ["in", "right", "right"]);
+  // Opening on the still, it's in the first paint (server-rendered).
+  const [loadStill, setLoadStill] = useState(stillFirst);
   const pausedRef = useRef(false);
   const [paused, setPaused] = useState(false);
   const pauseHeroRef = useRef<(paused: boolean) => void>(() => {});
   const { country } = useShippingCountry();
   const freeFromTwo = inFreeDeliveryCountry(country.code);
   const blackFriday = useBlackFriday();
-  const december = useDecemberOffer();
 
   /* v228/v229 (owner): the hero takes three turns - the bedroom film, the
      Daily Rotation still, then the staircase walk - like a slideshow: the
@@ -235,17 +512,27 @@ function Index() {
      up the opening frame; one that isn't ready in time is skipped. One bar
      per turn fills as it plays. Off screen, in a hidden tab or paused,
      nothing moves on (the hero video used to decode frames for the entire
-     scroll). */
+     scroll).
+     v249: in December the still opens (HERO_ORDER_STILL_FIRST) and is in
+     the first paint; the film loads once the still has, and is started out
+     of sight to see that it plays - it only takes its turn once it has, so a
+     phone that won't autoplay (Low Power Mode, data saver) keeps the still
+     rather than sliding to a frozen film. */
   useEffect(() => {
     const a = videoRef.current;
     const b = video2Ref.current;
     if (!a || !b) return;
     const slideS = HERO_SLIDE_MS / 1000;
+    const order = stillFirst ? HERO_ORDER_STILL_FIRST : HERO_ORDER;
     const clip = (t: HeroTurn) => (t === 0 ? a : t === 2 ? b : null);
     const stillReady = () => {
       const img = stillRef.current;
       return !!img && img.complete && img.naturalWidth > 0;
     };
+    /** The film has played (opening on it, it autoplays from the start). */
+    let filmPlays = !stillFirst;
+    /** Whether a turn can be handed to now. */
+    const ready = (t: HeroTurn) => (t === 1 ? stillReady() : t === 0 ? filmPlays : b.readyState >= 3 && filmPlays);
     let inView = true;
     let sliding = false;
     let slideTimer: number | undefined;
@@ -254,6 +541,41 @@ function Index() {
     /** How long the still has been up this turn, its slide in included. */
     let stillMs = 0;
     let restAsked = false;
+
+    /* v249: opening on the still - the film starts loading once the still
+       has (2.5 s at most), and plays for a moment out of sight. */
+    let filmAsked = false;
+    let probing = false;
+    let filmTimer: number | undefined;
+    const onFilmPlaying = () => {
+      filmPlays = true;
+    };
+    const tryFilm = () => {
+      if (filmPlays || probing || turnRef.current === 0) return;
+      probing = true;
+      a.play()
+        .then(() => {
+          if (turnRef.current === 0) return;
+          a.pause();
+          a.currentTime = 0;
+        })
+        .catch(() => {})
+        .finally(() => {
+          probing = false;
+        });
+    };
+    const loadFilm = () => {
+      if (filmAsked) return;
+      filmAsked = true;
+      window.clearTimeout(filmTimer);
+      a.preload = "auto";
+      a.load();
+      tryFilm();
+    };
+    // A tap lets a phone play what it wouldn't autoplay.
+    const retryFilm = () => {
+      if (filmAsked) tryFilm();
+    };
 
     /* On the first clip's first timeupdate, not its "playing" event: the clip
        usually starts before this effect is listening, and the rest then only
@@ -292,16 +614,18 @@ function Index() {
       }, HERO_SLIDE_MS);
       return true;
     };
-    /** After the first clip the still, else the staircase, else nothing (the
-        clip loops); after the still the staircase, else the first clip. */
+    /** The next turn in the order that's ready, skipping any that isn't (the
+        still not loaded, the staircase clip not buffered, the film not yet
+        playing) - or false to stay on this one (a clip then loops). Opening
+        on the film: after it the still, else the staircase; after the still
+        the staircase, else the film; after the staircase the film. */
     const advance = () => {
-      const t = turnRef.current;
-      if (t === 0) {
-        if (stillReady()) return handTo(1);
-        if (b.readyState >= 3) return handTo(2);
-        return false;
+      const at = order.indexOf(turnRef.current);
+      for (let i = 1; i < order.length; i++) {
+        const next = order[(at + i) % order.length];
+        if (ready(next)) return handTo(next);
       }
-      return handTo(t === 1 && b.readyState >= 3 ? 2 : 0);
+      return false;
     };
     const onTime = (e: Event) => {
       const v = e.currentTarget as HTMLVideoElement;
@@ -325,9 +649,12 @@ function Index() {
       const t = turnRef.current;
       if (t === 1) stillMs += dt;
       if (t === 1 && !sliding && stillMs >= HERO_STILL_MS) advance();
-      const fill = t === 0 ? [filled(a), 0, 0] : t === 1 ? [1, Math.min(1, stillMs / HERO_STILL_MS), 0] : [1, 1, filled(b)];
-      barRefs.current.forEach((el, i) => {
-        if (el) el.style.transform = `scaleX(${fill[i]})`;
+      // The bars go in the order the turns play: full before this one, empty after.
+      const at = order.indexOf(turnRef.current);
+      const progress = (u: HeroTurn) => (u === 1 ? Math.min(1, stillMs / HERO_STILL_MS) : filled(u === 0 ? a : b));
+      order.forEach((u, i) => {
+        const el = barRefs.current[i];
+        if (el) el.style.transform = `scaleX(${i < at ? 1 : i > at ? 0 : progress(u)})`;
       });
       run();
     };
@@ -372,19 +699,40 @@ function Index() {
       v.addEventListener("timeupdate", onTime);
       v.addEventListener("ended", onEnded);
     }
+    a.addEventListener("playing", onFilmPlaying);
     document.addEventListener("visibilitychange", onVisibility);
+    // v249: opening on the still, the film follows it in.
+    const img = stillRef.current;
+    if (stillFirst) {
+      if (!img || img.complete) loadFilm();
+      else {
+        img.addEventListener("load", loadFilm);
+        img.addEventListener("error", loadFilm);
+        filmTimer = window.setTimeout(loadFilm, 2500);
+      }
+      window.addEventListener("touchend", retryFilm, { passive: true });
+      window.addEventListener("click", retryFilm);
+    }
     run();
     return () => {
       window.clearTimeout(slideTimer);
+      window.clearTimeout(filmTimer);
       halt();
       obs?.disconnect();
       for (const v of [a, b]) {
         v.removeEventListener("timeupdate", onTime);
         v.removeEventListener("ended", onEnded);
       }
+      a.removeEventListener("playing", onFilmPlaying);
+      img?.removeEventListener("load", loadFilm);
+      img?.removeEventListener("error", loadFilm);
+      window.removeEventListener("touchend", retryFilm);
+      window.removeEventListener("click", retryFilm);
       document.removeEventListener("visibilitychange", onVisibility);
       pauseHeroRef.current = () => {};
     };
+    // stillFirst is fixed for the visit (useState above).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const togglePaused = () => {
@@ -503,7 +851,7 @@ function Index() {
 
 
       {/* HERO */}
-      <section className="relative w-full overflow-hidden">
+      <section data-hero-turn={turn} className="relative w-full overflow-hidden">
         {/* Full-width landscape video */}
         {/* v203 (owner): straight into the video - no still poster first. Until
             the first frame arrives the box is the video's own opening colour
@@ -511,15 +859,17 @@ function Index() {
             to autoplay (iPhone Low Power Mode, data saver). v229: 4:3 on
             tablets, not 21:9 - the words ran up into the header there. */}
         <div className="relative w-full h-screen overflow-hidden bg-[#7c6952] md:aspect-[4/3] md:h-auto md:max-h-screen lg:aspect-auto lg:h-screen">
-          {/* v229: each turn's layer slides in and out (HERO_SPOT_CLASS). */}
+          {/* v229: each turn's layer slides in and out (HERO_SPOT_CLASS).
+              v249: opening on the still, the film waits its turn - nothing
+              loads until the still has (see above). */}
           <video
             ref={videoRef}
             src={heroVideo}
-            autoPlay
+            autoPlay={!stillFirst}
             muted
             loop
             playsInline
-            preload="auto"
+            preload={stillFirst ? "none" : "auto"}
             style={{ transitionDuration: `${HERO_SLIDE_MS}ms` }}
             className={`absolute inset-0 h-full w-full object-cover will-change-transform ease-[cubic-bezier(0.77,0,0.175,1)] ${HERO_SPOT_CLASS[spots[0]]}`}
           />
@@ -544,6 +894,7 @@ function Index() {
                   srcSet={`${heroStillPhoneImg} 960w, ${heroStillPhoneLargeImg} 1440w`}
                   sizes="125vw"
                   alt=""
+                  fetchPriority={stillFirst ? "high" : undefined}
                   decoding="async"
                   className="absolute inset-0 h-full w-full object-cover md:object-[80%_50%]"
                 />
@@ -563,7 +914,9 @@ function Index() {
             style={{ transitionDuration: `${HERO_SLIDE_MS}ms` }}
             className={`absolute inset-0 h-full w-full object-cover will-change-transform ease-[cubic-bezier(0.77,0,0.175,1)] ${HERO_SPOT_CLASS[spots[2]]}`}
           />
-          {autoplayBlocked && (
+          {/* v249: never over the still - opening on it, a film that won't
+              play just doesn't take its turn. */}
+          {autoplayBlocked && !stillFirst && (
             <img
               src={heroPoster}
               alt=""
@@ -654,18 +1007,23 @@ function Index() {
                 Shop the Long Sleeve
               </Link>
             </div>
-            <p className="mt-4 text-xs text-cream/60 leading-relaxed">
+            {/* v249 (ads chat): in December one line, the brief's: the offer
+                note, then free delivery where that offer applies. */}
+            <p data-hero-note="" className="mt-4 text-xs text-cream/60 leading-relaxed">
               {blackFriday
                 ? `${BF_TIERS[0].percent}% off one. Mix any bodysuits. Ends ${BF_ENDS}.`
                 : december
                   ? DEC_HERO_NOTE
                   : "Mix sizes and colours of one style. Selected styles."}
-              {freeFromTwo && (
-                <>
-                  <br />
-                  Free delivery on 2+ items (excl. underwear).
-                </>
-              )}
+              {freeFromTwo &&
+                (december ? (
+                  " Free delivery on 2+ items (excl. underwear)."
+                ) : (
+                  <>
+                    <br />
+                    Free delivery on 2+ items (excl. underwear).
+                  </>
+                ))}
             </p>
           </div>
         </div>
@@ -710,9 +1068,16 @@ function Index() {
 
       <EssentialsSection />
 
+      {/* v249 (ads chat, homepage brief): which bodysuit for which outfit. */}
+      <OutfitSection />
+
       {/* v242: "Real try-ons" - every creator video marked for the homepage
           (v241's "Styled by UK creators" row, restyled after Smooche). */}
       <HomeCreators />
+
+      {/* v249: how they're made, then the questions people ask first. */}
+      <DetailsSection />
+      <FaqSection />
 
       {/* SECTION 6 — TRUST MARQUEE STRIP */}
       <MarqueeStrip />
