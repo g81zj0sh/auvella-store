@@ -1,5 +1,4 @@
 import { PROCESSING_LABEL, COUNTRIES, transitLabel, FREE_SHIPPING_GBP } from "@/lib/shipping";
-import { OFFER_END_TEXT, OFFER_MINUTES } from "@/lib/freeDelivery";
 import { Link } from "@tanstack/react-router";
 
 /*
@@ -227,20 +226,13 @@ export const PAGES: Record<string, { title: string; description: string; body: R
             currency, the £{FREE_SHIPPING_GBP} is converted automatically at checkout.
           </LI>
         </ul>
-        {/* v224 (owner's brief): free delivery on 2+ items and the 10-minute
-            offer (lib/freeDelivery). v226 (owner): the order has to be placed
-            within the minutes. */}
+        {/* v224 (owner's brief): free delivery on 2+ items (lib/freeDelivery).
+            v251 (owner, 2 Dec 2026): the 10-minute offer's paragraph is gone -
+            the offer ended 30 Nov 23:59 UK. */}
         <P>
           Free delivery on 2 or more items (or orders of £{FREE_SHIPPING_GBP}+). Underwear doesn't
           count towards the 2; an order of underwear only ships free from 5 pairs. Free delivery
           on 2 or more items isn't available for delivery to Australia.
-        </P>
-        <P>
-          Free delivery offer: until {OFFER_END_TEXT}, an order that would otherwise pay for
-          delivery ships free if you check out within {OFFER_MINUTES} minutes of first adding an
-          item other than underwear to your bag. The {OFFER_MINUTES} minutes start at that first
-          add and don't restart; an order placed after them pays for delivery as usual. Not for
-          underwear-only orders, and not available for delivery to Australia.
         </P>
         <H2>Delivery times</H2>
         <P>
