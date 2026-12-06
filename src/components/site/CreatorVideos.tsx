@@ -1,11 +1,20 @@
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Link } from "@tanstack/react-router";
 import { Check, ChevronLeft, ChevronRight, Pause, Play, X } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ButtonHTMLAttributes,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { shopifyImg } from "@/lib/shopify";
 import { pickSource, type CreatorVideo } from "@/lib/creatorVideos";
 import { CheckBadge } from "@/components/site/CheckBadge";
-import { RoundArrow } from "@/components/site/RoundArrow";
 
 /*
  * Creator videos (lib/creatorVideos).
@@ -40,6 +49,20 @@ import { RoundArrow } from "@/components/site/RoundArrow";
  * - The card: the caption as a Title Case title, her quote, the display name,
  *   a blue verified seal and the badge text from the data ("Verified creator" or
  *   "Verified buyer" - never written here), and a grey product box with SHOP NOW.
+ *
+ * v252 (ads chat, 5 Dec 2026, after Smooche's video strip): computers (768px and
+ * wider) only - phones are exactly as before.
+ * - A slide is one vertical card: the video (2:3, centred, 12px corners) on top,
+ *   the words 8px under it. 5 across from 1280px, 4 from 1024px, 3 from 768px,
+ *   16px apart, all the same height with the product box at the bottom.
+ * - All of them fit: the row is centred, with no arrows and no dragging. More
+ *   than fit: it starts at the left edge; a mouse can drag it (more than 6px is
+ *   not a click, and it settles on a card edge), trackpads and Shift + wheel
+ *   scroll it, Left/Right move it when it has focus, and two 32px grey arrows on
+ *   the headline's line move it a screenful at a time (faded at the ends).
+ * - Hover-play waits while a mouse button is held, and just after a drag.
+ * - The viewer shows her full quote under the title (the card cuts it at 3
+ *   lines); on phones the viewer is as before.
  */
 
 /* ------------------------------------------------------------------ */
@@ -48,6 +71,14 @@ import { RoundArrow } from "@/components/site/RoundArrow";
 
 const HOVER_QUERY = "(hover: hover) and (pointer: fine)";
 const REDUCE_QUERY = "(prefers-reduced-motion: reduce)";
+/** v252: computers' layout (Tailwind md) - the cards row; under it, phones' slides. */
+const WIDE_QUERY = "(min-width: 768px)";
+/** v252: a mouse press that moves further than this is a drag, not a click. */
+const DRAG_SLOP = 6;
+/** v252: after a drag the pointer is over a video when the button comes up - hover-play waits this long. */
+const AFTER_DRAG_MS = 400;
+/** v252: no hover-play before this (performance.now()). */
+let hoverQuietUntil = 0;
 /** On screen: 60% of it showing (touch autoplay, and the viewer). */
 const ON = 0.6;
 /** Left the screen: under 10% of it showing. */
@@ -273,6 +304,8 @@ function subscribeTo(query: string) {
 }
 const subscribeHover = subscribeTo(HOVER_QUERY);
 const subscribeReduce = subscribeTo(REDUCE_QUERY);
+const subscribeWide = subscribeTo(WIDE_QUERY);
+const wideScreen = () => matches(WIDE_QUERY);
 const serverFalse = () => false;
 
 function focusVisible(el: Element): boolean {
@@ -311,7 +344,8 @@ function VerifiedSeal({ className = "" }: { className?: string }) {
 /* The band's video                                                    */
 /* ------------------------------------------------------------------ */
 
-const BAND_POSITION = "50% 30%";
+/* Framing: phones' 4:5 slide keeps 50% 30%; computers' 2:3 card is centred (v252). */
+const BAND_FRAMING = "object-cover object-[50%_30%] md:object-center";
 
 function BandVideo({
   video,
@@ -348,12 +382,17 @@ function BandVideo({
     <button
       type="button"
       onClick={onOpen}
-      onMouseEnter={() => ref.current && want(ref.current)}
+      onMouseEnter={(e) => {
+        // v252: not while a mouse button is held (dragging the row), nor just after a drag.
+        if (e.buttons !== 0 || performance.now() < hoverQuietUntil) return;
+        if (ref.current) want(ref.current);
+      }}
       onFocus={(e) => {
         if (ref.current && focusVisible(e.currentTarget)) want(ref.current);
       }}
       aria-label={label}
-      className="relative block aspect-[4/5] w-full shrink-0 overflow-hidden rounded-[12px] bg-[#e9e6e1] md:aspect-auto md:h-[338px] md:w-[190px]"
+      // v252: cursor inherited - the row's grab cursor over the video when it can be dragged.
+      className="relative block aspect-[4/5] w-full shrink-0 cursor-[inherit] overflow-hidden rounded-[12px] bg-[#e9e6e1] md:aspect-[2/3]"
     >
       <video
         ref={ref}
@@ -368,8 +407,7 @@ function BandVideo({
         onPause={() => setShowing(false)}
         onEmptied={() => setShowing(false)}
         onEnded={() => ref.current && ended(ref.current)}
-        style={{ objectPosition: BAND_POSITION }}
-        className="pointer-events-none absolute inset-0 h-full w-full select-none object-cover"
+        className={`pointer-events-none absolute inset-0 h-full w-full select-none ${BAND_FRAMING}`}
       />
       <span
         aria-hidden="true"
@@ -381,8 +419,7 @@ function BandVideo({
           alt=""
           loading="lazy"
           decoding="async"
-          style={{ objectPosition: BAND_POSITION }}
-          className="h-full w-full object-cover"
+          className={`h-full w-full ${BAND_FRAMING}`}
         />
         <span className="absolute inset-0 grid place-items-center">
           <PlayDisc />
@@ -501,7 +538,7 @@ const STAR_POINTS = "12,2.8 14.645,9.159 21.511,9.71 16.28,14.19 17.878,20.89 12
  */
 function CardStars({ rating, gifted }: { rating: number; gifted: boolean }) {
   return (
-    <div data-creator-stars="" className="mb-3 flex items-center">
+    <div data-creator-stars="" className="mb-3 flex items-center md:mb-2">
       <span role="img" aria-label={`Rated ${rating} out of 5`} className="flex gap-0.5">
         {[1, 2, 3, 4, 5].map((i) => {
           const colour = i <= rating ? "#B99099" : "#E9DDE0";
@@ -512,7 +549,7 @@ function CardStars({ rating, gifted }: { rating: number; gifted: boolean }) {
               aria-hidden="true"
               focusable="false"
               data-star={i <= rating ? "on" : "off"}
-              className="h-[15px] w-[15px] md:h-4 md:w-4"
+              className="h-[15px] w-[15px] md:h-[14px] md:w-[14px]"
             >
               <polygon points={STAR_POINTS} fill={colour} stroke={colour} strokeWidth="1" strokeLinejoin="round" />
             </svg>
@@ -528,18 +565,21 @@ function CardStars({ rating, gifted }: { rating: number; gifted: boolean }) {
   );
 }
 
-/** The card's name line: the name, 12px, the blue seal, 6px, the badge text. */
+/** The card's name line: the name, 12px, the blue seal, 6px, the badge text.
+    v252 computers: 14px name, 8px, 15px seal, 4px, 13px badge; it may wrap. */
 function CardNameLine({ video }: { video: CreatorVideo }) {
   if (!video.displayName && !video.badge) return null;
   return (
-    <p className="mt-4 flex flex-wrap items-center">
+    <p data-name-line="" className="mt-4 flex flex-wrap items-center md:mt-3 md:first:mt-0">
       {video.displayName && (
-        <span className="mr-3 text-[15px] leading-[23px] text-[#151515] md:text-[16px]">{video.displayName}</span>
+        <span className="mr-3 text-[15px] leading-[23px] text-[#151515] md:mr-2 md:text-[14px] md:leading-[20px]">
+          {video.displayName}
+        </span>
       )}
       {video.badge && (
         <span className="inline-flex items-center">
-          <VerifiedSeal className="h-4 w-4 shrink-0 md:w-[17px]" />
-          <span className="ml-1.5 text-[13px] leading-[23px] text-[#585858] md:text-[14px]">{video.badge}</span>
+          <VerifiedSeal className="h-4 w-4 shrink-0 md:h-[15px] md:w-[15px]" />
+          <span className="ml-1.5 text-[13px] leading-[23px] text-[#585858] md:ml-1 md:leading-[20px]">{video.badge}</span>
         </span>
       )}
     </p>
@@ -616,14 +656,30 @@ function CreatorViewer({
                   aria-label={[v.displayName, v.caption].filter(Boolean).join(": ") || "Try-on video"}
                   className="flex h-full w-full shrink-0 snap-center flex-col items-center justify-center px-4 pb-6 pt-16"
                 >
-                  <div className="relative aspect-[9/16] h-[min(76dvh,calc((100vw-32px)*16/9))] max-h-full overflow-hidden rounded-[16px] bg-[#1a1a1a]">
+                  {/* v252 computers: min-h-0 - with a long quote under it, the
+                      video gives up the room rather than the page overflowing. */}
+                  <div className="relative aspect-[9/16] h-[min(76dvh,calc((100vw-32px)*16/9))] max-h-full overflow-hidden rounded-[16px] bg-[#1a1a1a] md:min-h-0">
                     <ViewerVideo video={v} />
                     <div className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/45 to-transparent" />
                     <div className="pointer-events-none absolute left-3.5 right-3.5 top-3">
                       <NameLine video={v} />
                     </div>
                   </div>
-                  {v.caption && <p className="mt-3 text-center text-[13px] text-white/90">{v.caption}</p>}
+                  {/* The title, then (v252, computers - their card cuts it at 3
+                      lines) her full quote. Phones: the title alone, as before. */}
+                  {(v.caption || v.quote) && (
+                    <div
+                      data-viewer-words=""
+                      className={`mt-3 w-full text-center md:max-w-[420px] ${v.caption ? "" : "hidden md:block"}`}
+                    >
+                      {v.caption && <p className="text-[13px] text-white/90">{v.caption}</p>}
+                      {v.quote && (
+                        <p data-viewer-quote="" className="mt-1 hidden text-[13px] leading-[18px] text-white/75 md:block">
+                          {v.quote}
+                        </p>
+                      )}
+                    </div>
+                  )}
                   <div className="mt-3 flex flex-wrap justify-center gap-2">
                     {here && colours.length ? (
                       colours.map((c) => (
@@ -687,6 +743,62 @@ function CreatorViewer({
 }
 
 /* ------------------------------------------------------------------ */
+/* v252: moving the row on computers                                   */
+/* ------------------------------------------------------------------ */
+
+/** The scroll position that puts each card at the left edge (the last screenful ends the row). */
+function cardStops(el: HTMLElement): number[] {
+  const max = Math.max(0, el.scrollWidth - el.clientWidth);
+  return [...el.children].map((c) => Math.min((c as HTMLElement).offsetLeft, max));
+}
+
+/** The card edge nearest to where the row is now. */
+function nearestStop(el: HTMLElement): number {
+  const stops = cardStops(el);
+  let best = stops[0] ?? 0;
+  for (const s of stops) if (Math.abs(s - el.scrollLeft) < Math.abs(best - el.scrollLeft)) best = s;
+  return best;
+}
+
+/** How many cards fit across the row (5, 4 or 3). */
+function cardsAcross(el: HTMLElement): number {
+  const first = el.children[0] as HTMLElement | undefined;
+  if (!first) return 1;
+  const gap = parseFloat(getComputedStyle(el).columnGap) || 0;
+  return Math.max(1, Math.round((el.clientWidth + gap) / (first.getBoundingClientRect().width + gap)));
+}
+
+/** The position `cards` cards on (or back) from the card at the left edge - now, or where the row is already heading. */
+function stopAfter(el: HTMLElement, cards: number, from: number | null = null): number {
+  const stops = cardStops(el);
+  if (!stops.length) return 0;
+  const now = from ?? el.scrollLeft;
+  let at = 0;
+  stops.forEach((s, i) => {
+    if (Math.abs(s - now) < Math.abs(stops[at] - now)) at = i;
+  });
+  return stops[Math.max(0, Math.min(stops.length - 1, at + cards))];
+}
+
+/** Smooche's small arrows: 32px, round, #EFF0F0, no border, a dark chevron; faded (40%) and disabled at the ends. */
+function BandArrow({
+  dir,
+  ...rest
+}: { dir: "prev" | "next" } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, "type" | "className">) {
+  const Icon = dir === "prev" ? ChevronLeft : ChevronRight;
+  return (
+    <button
+      type="button"
+      data-band-arrow={dir}
+      {...rest}
+      className="grid h-8 w-8 place-items-center rounded-full border-0 bg-[#EFF0F0] text-[#151515] transition-[background-color,opacity] hover:bg-[#E4E5E5] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#151515] disabled:opacity-40 disabled:hover:bg-[#EFF0F0]"
+    >
+      <Icon aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
+    </button>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* The band                                                            */
 /* ------------------------------------------------------------------ */
 
@@ -716,6 +828,18 @@ export function CreatorBand({
   const [nav, setNav] = useState({ overflow: false, start: true, end: true });
   const computer = useSyncExternalStore(subscribeHover, hoverDevice, serverFalse);
   const reduced = useSyncExternalStore(subscribeReduce, reducedMotion, serverFalse);
+  const wide = useSyncExternalStore(subscribeWide, wideScreen, serverFalse);
+  // v252: computers' layout with more cards than fit - the row can be dragged,
+  // moved with Left/Right, and the arrows show. All fitting: none of that.
+  const browse = wide && nav.overflow;
+  /** The mouse press on the row: where it started, and whether it has become a drag. */
+  const drag = useRef<{ id: number; x: number; left: number; moved: boolean } | null>(null);
+  const [dragging, setDragging] = useState(false);
+  /** The click that comes with the release of a drag isn't a click. */
+  const swallowClick = useRef(false);
+  /** The latest glide (a newer one, or a drag, takes over), and where it's heading. */
+  const glideId = useRef(0);
+  const aim = useRef<number | null>(null);
   // Computers: the band is near the screen (load the first videos), and how
   // many slides have come near in the carousel (load those too).
   const [near, setNear] = useState(false);
@@ -725,11 +849,11 @@ export function CreatorBand({
     const el = scroller.current;
     if (!el) return;
     const update = () => {
-      setNav({
-        overflow: el.scrollWidth > el.clientWidth + 2,
-        start: el.scrollLeft <= 2,
-        end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 2,
-      });
+      const overflow = el.scrollWidth > el.clientWidth + 2;
+      const start = el.scrollLeft <= 2;
+      const end = el.scrollLeft + el.clientWidth >= el.scrollWidth - 2;
+      // v252: only when something changed - a drag scrolls on every mouse move.
+      setNav((was) => (was.overflow === overflow && was.start === start && was.end === end ? was : { overflow, start, end }));
       // Near: showing in the carousel, or within 100px of it.
       const box = el.getBoundingClientRect();
       let n = 0;
@@ -758,17 +882,100 @@ export function CreatorBand({
 
   if (!videos.length) return null;
 
-  const step = (dir: 1 | -1) => {
-    const el = scroller.current;
-    const slide = el?.querySelector("li");
-    if (!el) return;
-    const width = slide ? slide.getBoundingClientRect().width + 12 : el.clientWidth * 0.8;
-    el.scrollBy({ left: dir * width, behavior: "smooth" });
+  /** v252: ease the row to `left` (a card edge); scroll-snap waits until it's there. */
+  const glide = (el: HTMLUListElement, left: number) => {
+    const id = ++glideId.current;
+    aim.current = left;
+    el.style.scrollSnapType = "none";
+    let timer = 0;
+    const settle = () => {
+      el.removeEventListener("scrollend", settle);
+      window.clearTimeout(timer);
+      if (glideId.current !== id) return;
+      aim.current = null;
+      el.style.scrollSnapType = "";
+    };
+    el.addEventListener("scrollend", settle);
+    timer = window.setTimeout(settle, 1000);
+    el.scrollTo({ left, behavior: reduced ? "auto" : "smooth" });
   };
+  /** The arrows: a screenful of cards on or back. */
+  const page = (dir: 1 | -1) => {
+    const el = scroller.current;
+    if (el) glide(el, stopAfter(el, dir * cardsAcross(el), aim.current));
+  };
+
+  // v252: dragging the row with a mouse (touch scrolls it natively).
+  const onPointerDown = (e: ReactPointerEvent<HTMLUListElement>) => {
+    if (!browse || e.pointerType !== "mouse" || e.button !== 0) return;
+    drag.current = { id: e.pointerId, x: e.clientX, left: e.currentTarget.scrollLeft, moved: false };
+  };
+  const endDrag = (el: HTMLUListElement, pointerId: number) => {
+    const d = drag.current;
+    if (!d || d.id !== pointerId) return;
+    drag.current = null;
+    if (!d.moved) return;
+    try {
+      if (el.hasPointerCapture(pointerId)) el.releasePointerCapture(pointerId);
+    } catch {
+      /* already released */
+    }
+    setDragging(false);
+    hoverQuietUntil = performance.now() + AFTER_DRAG_MS;
+    swallowClick.current = true;
+    window.setTimeout(() => {
+      swallowClick.current = false;
+    }, 0);
+    glide(el, nearestStop(el));
+  };
+  const onPointerMove = (e: ReactPointerEvent<HTMLUListElement>) => {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId) return;
+    const el = e.currentTarget;
+    if (e.buttons === 0) {
+      // The button came up where the row didn't hear it.
+      endDrag(el, e.pointerId);
+      return;
+    }
+    const dx = e.clientX - d.x;
+    if (!d.moved) {
+      if (Math.abs(dx) <= DRAG_SLOP) return;
+      // A drag, not a click: from here the point she grabbed stays under the
+      // mouse (counted from where the row is now, in case an arrow's glide
+      // was still moving it).
+      d.moved = true;
+      d.left = el.scrollLeft;
+      glideId.current++;
+      aim.current = null;
+      el.style.scrollSnapType = "none";
+      try {
+        el.setPointerCapture(e.pointerId);
+      } catch {
+        /* the pointer is gone */
+      }
+      setDragging(true);
+    }
+    el.scrollLeft = d.left - dx;
+  };
+  const onClickCapture = (e: ReactMouseEvent<HTMLUListElement>) => {
+    if (!swallowClick.current) return;
+    swallowClick.current = false;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  /** The row itself focused: Left/Right move it a card. */
+  const onKeyDown = (e: ReactKeyboardEvent<HTMLUListElement>) => {
+    if (!browse || e.target !== e.currentTarget || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    e.preventDefault();
+    glide(e.currentTarget, stopAfter(e.currentTarget, e.key === "ArrowLeft" ? -1 : 1, aim.current));
+  };
+
   const container = place === "page" ? "mx-auto max-w-[1320px] px-5 md:px-10" : "container-px";
   const headingId = `try-ons-${place}`;
+  const listId = `try-ons-list-${place}`;
   const shopLink =
-    "mt-1.5 block text-[14px] font-medium uppercase leading-[19px] text-[#151515] underline transition-opacity hover:opacity-60";
+    "mt-1.5 block text-[14px] font-medium uppercase leading-[19px] text-[#151515] underline transition-opacity hover:opacity-60 md:mt-0.5 md:text-[13px] md:leading-[17px]";
   const preload = computer && !reduced && near;
 
   return (
@@ -777,66 +984,107 @@ export function CreatorBand({
         <span className="inline-flex items-center rounded-[5px] bg-white px-4 py-1.5 text-[14px] font-semibold uppercase leading-[16px] tracking-[-0.4px] text-[#585858]">
           {CREATOR_BAND_PILL}
         </span>
-        <h2
-          id={headingId}
-          className="mt-4 font-sans text-[28px] font-semibold leading-[34px] tracking-[-1px] text-[#151515] md:text-[36px] md:leading-[43px]"
-        >
-          {CREATOR_BAND_HEADLINE}
-        </h2>
+        {/* v252: computers - the arrows sit on the headline's line, on the right. */}
+        <div className="md:mt-4 md:flex md:items-start md:justify-between md:gap-6">
+          <h2
+            id={headingId}
+            className="mt-4 font-sans text-[28px] font-semibold leading-[34px] tracking-[-1px] text-[#151515] md:mt-0 md:text-[36px] md:leading-[43px]"
+          >
+            {CREATOR_BAND_HEADLINE}
+          </h2>
+          {/* Only when the cards don't all fit; never on phones. */}
+          {nav.overflow && (
+            <div data-band-arrows="" className="hidden shrink-0 gap-2 md:mt-[5.5px] md:flex">
+              <BandArrow dir="prev" aria-label="Previous try-on" aria-controls={listId} onClick={() => page(-1)} disabled={nav.start} />
+              <BandArrow dir="next" aria-label="Next try-on" aria-controls={listId} onClick={() => page(1)} disabled={nav.end} />
+            </div>
+          )}
+        </div>
 
+        {/* v252 computers: 5 / 4 / 3 cards across, 16px apart; the first and
+            last card's auto margins centre the row when they all fit (and are
+            0 when they don't, so it starts at the left). Phones as before. */}
         <ul
           ref={scroller}
-          className="no-scrollbar relative -mx-5 mt-6 flex snap-x snap-mandatory scroll-px-5 gap-3 overflow-x-auto overscroll-x-contain px-5 md:mx-0 md:scroll-px-0 md:px-0"
+          id={listId}
+          tabIndex={browse ? 0 : undefined}
+          aria-label={browse ? "Try-on videos" : undefined}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={(e) => endDrag(e.currentTarget, e.pointerId)}
+          onPointerCancel={(e) => endDrag(e.currentTarget, e.pointerId)}
+          onLostPointerCapture={(e) => endDrag(e.currentTarget, e.pointerId)}
+          onMouseDown={(e) => {
+            // No text selection and no dragged "ghost" of a picture or link.
+            if (browse && e.button === 0) e.preventDefault();
+          }}
+          onDragStart={(e) => {
+            if (browse) e.preventDefault();
+          }}
+          onClickCapture={onClickCapture}
+          onKeyDown={onKeyDown}
+          className={`no-scrollbar relative -mx-5 mt-6 flex snap-x snap-mandatory scroll-px-5 gap-3 overflow-x-auto overscroll-x-contain px-5 md:mx-0 md:gap-4 md:scroll-px-0 md:px-0${
+            browse ? " cursor-grab outline-offset-4 focus-visible:outline-2 focus-visible:outline-[#151515]" : ""
+          }${dragging ? " cursor-grabbing select-none [&_*]:cursor-grabbing" : ""}`}
         >
           {videos.map((v, i) => {
             const here = !!onShopColour && v.product.handle === currentHandle;
             return (
-              <li key={v.id} className="flex w-[86vw] shrink-0 snap-start flex-col gap-2 md:w-auto md:flex-row">
+              <li
+                key={v.id}
+                className="flex w-[86vw] shrink-0 snap-start flex-col gap-2 md:w-[calc((100%_-_32px)/3)] md:first:ml-auto md:last:mr-auto lg:w-[calc((100%_-_48px)/4)] xl:w-[calc((100%_-_64px)/5)]"
+              >
                 <BandVideo
                   video={v}
                   warm={preload && i < Math.max(PRELOAD_FIRST, nearSlides)}
                   label={`Watch ${v.displayName || "her"} try it on${v.caption ? `: ${v.caption}` : ""}`}
                   onOpen={() => setOpenAt(i)}
                 />
-                <div className="flex flex-col rounded-[12px] bg-white px-5 py-6 md:h-[338px] md:w-[380px]">
+                {/* Computers: the rest of the card's height, so cards in a row match. */}
+                <div data-creator-card="" className="flex flex-col rounded-[12px] bg-white px-5 py-6 md:flex-1 md:px-3 md:py-[14px]">
                   {v.rating !== null && <CardStars rating={v.rating} gifted={v.gifted} />}
                   {v.caption && (
-                    <p className="line-clamp-2 text-[18px] font-semibold capitalize leading-[1.3] tracking-[-0.6px] text-[#151515] md:text-[20px]">
+                    <p className="line-clamp-2 text-[18px] font-semibold capitalize leading-[1.3] tracking-[-0.6px] text-[#151515] md:text-[16px] md:leading-[22px]">
                       {v.caption}
                     </p>
                   )}
                   {v.quote && (
-                    <p className="mt-3 line-clamp-4 text-[16px] leading-[24px] tracking-[-0.36px] text-[#151515] md:text-[18px] md:leading-[27px]">
+                    <p className="mt-3 line-clamp-4 text-[16px] leading-[24px] tracking-[-0.36px] text-[#151515] md:mt-1.5 md:line-clamp-3 md:text-[14px] md:leading-[20px] md:first:mt-0">
                       {v.quote}
                     </p>
                   )}
                   <CardNameLine video={v} />
-                  <div className="mt-4 flex items-center gap-3 rounded-[3px] bg-[#f9f9f9] p-2 md:mt-auto">
-                    {v.product.image && (
-                      <img
-                        src={shopifyImg(v.product.image.url, 120)}
-                        alt=""
-                        loading="lazy"
-                        decoding="async"
-                        className="h-11 w-11 shrink-0 rounded-[3px] bg-white object-cover"
-                      />
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[14px] leading-[19px] text-[#151515]">{v.product.title}</p>
-                      {here ? (
-                        <button type="button" onClick={() => onShopColour?.(v.colours[0] ?? "")} className={shopLink}>
-                          Shop now
-                        </button>
-                      ) : (
-                        <Link
-                          to="/product/$handle"
-                          params={{ handle: v.product.handle }}
-                          search={v.colours[0] ? { colour: v.colours[0] } : {}}
-                          className={shopLink}
-                        >
-                          Shop now
-                        </Link>
+                  {/* Computers: always at the bottom of the card, at least 12px under the name. */}
+                  <div className="md:mt-auto md:pt-3">
+                    <div data-product-box="" className="mt-4 flex items-center gap-3 rounded-[3px] bg-[#f9f9f9] p-2 md:mt-0 md:gap-2 md:p-1.5">
+                      {v.product.image && (
+                        <img
+                          src={shopifyImg(v.product.image.url, 120)}
+                          alt=""
+                          loading="lazy"
+                          decoding="async"
+                          className="h-11 w-11 shrink-0 rounded-[3px] bg-white object-cover md:h-9 md:w-9"
+                        />
                       )}
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[14px] leading-[19px] text-[#151515] md:text-[13px] md:leading-[17px]">
+                          {v.product.title}
+                        </p>
+                        {here ? (
+                          <button type="button" onClick={() => onShopColour?.(v.colours[0] ?? "")} className={shopLink}>
+                            Shop now
+                          </button>
+                        ) : (
+                          <Link
+                            to="/product/$handle"
+                            params={{ handle: v.product.handle }}
+                            search={v.colours[0] ? { colour: v.colours[0] } : {}}
+                            className={shopLink}
+                          >
+                            Shop now
+                          </Link>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -845,14 +1093,6 @@ export function CreatorBand({
           })}
         </ul>
 
-        {/* Desktop only, and only when the slides don't all fit. v243 (ads
-            chat): the product photos' 40px round white arrows. */}
-        {nav.overflow && (
-          <div className="mt-4 hidden gap-3 md:flex">
-            <RoundArrow dir="prev" aria-label="Previous try-on" onClick={() => step(-1)} disabled={nav.start} />
-            <RoundArrow dir="next" aria-label="Next try-on" onClick={() => step(1)} disabled={nav.end} />
-          </div>
-        )}
         {/* v249 (ads chat, homepage brief): one plain line under the cards,
             the captions' size, no link. Homepage only. v250 (owner): the
             hashtag is #AuvellaRotation - "my daily rotation" is an everyday
