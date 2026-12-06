@@ -24,14 +24,20 @@ export function guaranteeText(hygiene: boolean): string {
   } within 30 days of delivery for a refund or exchange.`;
 }
 
-/** v244 (ads chat): on bodysuit pages the Tracked delivery promise is the box's last line. */
-export const TRACKED_LINE = "Tracked delivery: lost or damaged parcels replaced or refunded";
+/** v244 (ads chat): on bodysuit pages the Tracked delivery promise is the box's last line.
+ *  v254 (owner, 6 Dec 2026): reworded, the same line the bag shows. */
+export const TRACKED_LINE = "Lost or damaged on the way? We replace or refund it, free.";
+
+/** v254 (owner, 6 Dec 2026): on bodysuit pages the returns text ends with this. */
+export const REFUND_PROMISE =
+  "Refunds go back to how you paid within 5 working days of your return reaching us, never store credit.";
 
 export function GuaranteeBox({
   handle,
   title,
   delivery,
   tracked = false,
+  refunds = false,
   className = "",
 }: {
   handle: string;
@@ -40,10 +46,17 @@ export function GuaranteeBox({
   delivery: string;
   /** v244: end with the Tracked delivery line (bodysuit pages, in place of its badge). */
   tracked?: boolean;
+  /** v254: end the returns text with the refund promise (bodysuit pages). */
+  refunds?: boolean;
   className?: string;
 }) {
   const finalSale = isFinalSale(handle);
   const hygiene = !finalSale && isHygieneItem(handle, title);
+  const text = finalSale
+    ? FINAL_SALE_TEXT
+    : refunds
+      ? `${guaranteeText(hygiene)} ${REFUND_PROMISE}`
+      : guaranteeText(hygiene);
   return (
     <section
       aria-label="Our guarantee"
@@ -54,7 +67,7 @@ export function GuaranteeBox({
         <CheckBadge color="#B99099" className="h-6 w-6 shrink-0" />
         <div className="min-w-0">
           <p className="text-[14px] font-bold leading-[20px] text-[#1A1A1A]">{finalSale ? FINAL_SALE_HEADING : GUARANTEE_HEADING}</p>
-          <p className="mt-0.5 text-[13px] leading-[19px] text-[#444444]">{finalSale ? FINAL_SALE_TEXT : guaranteeText(hygiene)}</p>
+          <p className="mt-0.5 text-[13px] leading-[19px] text-[#444444]">{text}</p>
         </div>
       </div>
       <div className="mt-3 border-t border-[#E7D9DC] pt-2.5">

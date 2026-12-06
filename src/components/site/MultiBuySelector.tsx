@@ -1,9 +1,7 @@
 import { Truck } from "lucide-react";
 import type { MultiBuyTier } from "@/lib/duoDeal";
 import { shopifyImg } from "@/lib/shopify";
-import { PROTECTION, WASH_BAG } from "@/lib/perks";
-import { ProtectionIcon } from "@/components/site/ProtectionIcon";
-import { usePerkValues } from "@/lib/usePerkValues";
+import { WASH_BAG } from "@/lib/perks";
 
 /*
  * Multi-buy "power cards" (v158): large, full-width cards - Just One /
@@ -17,15 +15,15 @@ import { usePerkValues } from "@/lib/usePerkValues";
  * call, 10 Oct 2026; it carries the largest saving in pounds). No popularity
  * badge: there is no order data to back "most popular" yet.
  *
- * v184 (owner's brief, after Smooche): Buy 2 lists "+ FREE Shipping
- * Protection", Buy 3+ also "+ FREE Anti-Snag Shapewear Wash Bag", each with
- * its picture. The bag adds them free while it qualifies (lib/perks,
- * PerkSync).
+ * v184 (owner's brief, after Smooche): Buy 3+ lists "+ FREE Anti-Snag
+ * Shapewear Wash Bag" with its picture. The bag adds it free while it
+ * qualifies (lib/perks, PerkSync). v254 (owner, 6 Dec 2026): Buy 2's own gift
+ * (the paid parcel cover, free with Buy 2) is gone - its band carries the free
+ * delivery alone.
  *
  * v185 (owner, after Smooche): the gifts sit in a band across the foot of
- * the card, each with its value struck on the right (the gift variant's
- * compare-at, £3.49 / £10); the selected card's band turns ink, so what the
- * shopper is getting stands out.
+ * the card; the selected card's band turns ink, so what the shopper is
+ * getting stands out. v239: no value struck beside a gift.
  *
  * v210 (owner): "You unlock free shipping" heads the band on a card whose own
  * total - after its multi-buy saving, the figure Shopify checks - reaches the
@@ -42,16 +40,10 @@ import { usePerkValues } from "@/lib/usePerkValues";
  * with the Buy 2 products (`perks`).
  */
 
-const PERKS: Record<
-  MultiBuyTier["quantity"],
-  Array<{ key: "protection" | "washBag"; title: string; image: string }>
-> = {
+const PERKS: Record<MultiBuyTier["quantity"], Array<{ title: string; image: string }>> = {
   1: [],
-  2: [{ key: "protection", title: PROTECTION.title, image: PROTECTION.image }],
-  3: [
-    { key: "protection", title: PROTECTION.title, image: PROTECTION.image },
-    { key: "washBag", title: WASH_BAG.title, image: WASH_BAG.image },
-  ],
+  2: [],
+  3: [{ title: WASH_BAG.title, image: WASH_BAG.image }],
 };
 interface Props {
   tiers: MultiBuyTier[];
@@ -97,7 +89,6 @@ export function MultiBuySelector({
   perks = true,
   blackFridayEnds,
 }: Props) {
-  const worth = usePerkValues();
   return (
     <fieldset className="mt-7">
       <legend className="text-[12px] font-semibold uppercase tracking-[0.12em] text-[#0a0a0a]">
@@ -123,7 +114,8 @@ export function MultiBuySelector({
           // v231: no gifts where they don't apply; the band then carries only
           // the free delivery, if any.
           const gifts = perks ? PERKS[t.quantity] : [];
-          const band = PERKS[t.quantity].length > 0 && (gifts.length > 0 || shipsFree);
+          // Buy 2 and Buy 3+ cards only (as before v254, when both had gifts).
+          const band = t.quantity >= 2 && (gifts.length > 0 || shipsFree);
           return (
             <label
               key={t.quantity}
@@ -218,30 +210,18 @@ export function MultiBuySelector({
                   )}
                   {gifts.map((p) => (
                     <span key={p.title} className="flex items-center gap-3 px-4 py-2.5">
-                      {p.key === "protection" ? (
-                        <ProtectionIcon size={28} className="rounded-[6px]" />
-                      ) : (
-                        <span className="grid h-7 w-7 shrink-0 place-items-center overflow-hidden rounded-[6px] bg-white">
-                          <img
-                            src={shopifyImg(p.image, 96)}
-                            alt=""
-                            loading="lazy"
-                            decoding="async"
-                            className="h-full w-full object-cover"
-                          />
-                        </span>
-                      )}
+                      <span className="grid h-7 w-7 shrink-0 place-items-center overflow-hidden rounded-[6px] bg-white">
+                        <img
+                          src={shopifyImg(p.image, 96)}
+                          alt=""
+                          loading="lazy"
+                          decoding="async"
+                          className="h-full w-full object-cover"
+                        />
+                      </span>
                       <span className="min-w-0 flex-1 text-[12px] font-semibold uppercase leading-snug tracking-[0.04em]">
                         + Free {p.title}
                       </span>
-                      {worth[p.key] && (
-                        <s
-                          className={`shrink-0 text-[12px] ${active ? "text-white/65" : "text-[#6b6b6b]"}`}
-                        >
-                          <span className="sr-only">worth </span>
-                          {worth[p.key]}
-                        </s>
-                      )}
                     </span>
                   ))}
                 </span>
