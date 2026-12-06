@@ -96,11 +96,9 @@ interface CartStore {
   applyDiscountCode: (code: string) => Promise<void>;
   removeDiscountCode: (code: string) => Promise<void>;
   /** Multi-buy perks (lib/perks, PerkSync): the perks the shopper took out
-   *  (X or the toggle), so they aren't put back, and whether they switched
-   *  the £3.49 shipping protection on. Both reset with the bag. */
+   *  (X), so they aren't put back. Resets with the bag. */
   perksDismissed: PerkKind[];
-  protectionOptIn: boolean;
-  setPerkPrefs: (p: { perksDismissed?: PerkKind[]; protectionOptIn?: boolean }) => void;
+  setPerkPrefs: (p: { perksDismissed?: PerkKind[] }) => void;
   /** PerkSync only: make the bag's perk lines exactly these - the ones
    *  Shopify holds - leaving every other line alone. Writes nothing when they
    *  already match, so it can't loop. No Meta AddToCart, no add-on popup. */
@@ -387,7 +385,6 @@ export const useCartStore = create<CartStore>()(
       isSyncing: false,
       discountCodes: [],
       perksDismissed: [],
-      protectionOptIn: false,
       offerStartedAt: null,
       offerCode: null,
       deliveryCode: null,
@@ -651,7 +648,6 @@ export const useCartStore = create<CartStore>()(
           checkoutUrl: null,
           discountCodes: [],
           perksDismissed: [],
-          protectionOptIn: false,
           deliveryCode: null,
           deliveryCodeApplies: false,
         }),
@@ -808,7 +804,6 @@ export const useCartStore = create<CartStore>()(
         cartId: state.cartId,
         checkoutUrl: state.checkoutUrl,
         perksDismissed: state.perksDismissed,
-        protectionOptIn: state.protectionOptIn,
         offerStartedAt: state.offerStartedAt,
         offerCode: state.offerCode,
         deliveryCode: state.deliveryCode,
