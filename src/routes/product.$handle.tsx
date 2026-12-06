@@ -1109,7 +1109,6 @@ function ProductPage() {
       delivery: freeFromTwo
         ? deliveryCount([...realBag, pending]).freeByRule
         : total + bagSubtotal >= freeShippingThreshold(currency),
-      protection: plan.protectionFree,
       washbag: plan.washBagFree,
     };
   };
@@ -1117,7 +1116,7 @@ function ProductPage() {
   /* v245: a locked tile picks the smallest bundle that unlocks it. */
   const unlockBy: GiftState["unlockBy"] = {};
   if (bundleOffer) {
-    for (const k of ["delivery", "protection", "washbag"] as const) {
+    for (const k of ["delivery", "washbag"] as const) {
       if (giftsNow[k]) continue;
       const t = tiers.find((x) => giftsAt(x.quantity)[k]);
       if (t) {
@@ -1242,17 +1241,16 @@ function ProductPage() {
       lines.set(v.id, { p, v, qty: (lines.get(v.id)?.qty ?? 0) + 1 });
     }
     if (!lines.size) return "none";
-    /* The Buy 2 / Buy 3 cards and the underwear's gift tiles promise their
-       perks (lib/perks): adding that many brings back a perk the shopper
-       took out of the bag earlier. */
+    /* The Buy 3 cards and the underwear's gift tiles promise the wash bag
+       (lib/perks): adding that many brings it back if the shopper took it
+       out of the bag earlier. */
     // v244: whatever the bag will qualify for once these are in, by the same
     // rule PerkSync and the gift tiles use (lib/perks).
     const after = giftPlanAfter(useCartStore.getState().items);
-    const unlock = (k: "protection" | "washbag") => (k === "protection" ? after.protectionFree : after.washBagFree);
-    if (unlock("protection")) {
+    if (after.washBagFree) {
       const cart = useCartStore.getState();
       cart.setPerkPrefs({
-        perksDismissed: cart.perksDismissed.filter((k) => !unlock(k)),
+        perksDismissed: cart.perksDismissed.filter((k) => k !== "washbag"),
       });
     }
     const attributes =
@@ -2156,6 +2154,7 @@ function ProductPage() {
                 title={node.title}
                 delivery={freeFromTwo ? "Free delivery on 2+ items (excl. underwear)" : `Free shipping on orders ${shipThreshold}+`}
                 tracked={bodysuitPage}
+                refunds={bodysuitPage}
                 className="mt-3"
               />
             </div>
