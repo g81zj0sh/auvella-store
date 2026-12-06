@@ -109,7 +109,7 @@ export const PAGES: Record<string, { title: string; description: string; body: R
   contact: {
     title: "Contact Us",
     description:
-      "Email support@auvellawear.com for help with orders, sizing, shipping and returns. We aim to reply within 24–48 hours, Monday to Friday.",
+      "Email support@auvellawear.com for help with orders, sizing, shipping and returns. A real person replies within 24 hours, 7 days a week.",
     body: (
       <>
         <P>
@@ -118,7 +118,7 @@ export const PAGES: Record<string, { title: string; description: string; body: R
         </P>
         <H2>Email</H2>
         <P>
-          <Email /> — we aim to reply within 24–48 hours, Monday to Friday.
+          <Email /> — A real person replies within 24 hours, 7 days a week.
         </P>
         <H2>Before you write — quick answers</H2>
         <ul className="mt-2 list-disc pl-5">
@@ -288,7 +288,8 @@ export const PAGES: Record<string, { title: string; description: string; body: R
           If your order arrives damaged, or tracking shows it as lost, email <Email />{" "}
           within 7 days of the delivery estimate with your order number (and photos for
           damage). We'll replace the item or refund you in full — you will never be left
-          out of pocket for a parcel that didn't arrive in good condition.
+          out of pocket for a parcel that didn't arrive in good condition. Every order is
+          covered — there's no insurance to buy.
         </P>
       </>
     ),
@@ -323,7 +324,7 @@ export const PAGES: Record<string, { title: string; description: string; body: R
             item(s) you want to return
           </LI>
           <LI>
-            We'll reply within 24–48 hours with your return authorisation and the return
+            We'll reply within 24 hours with your return authorisation and the return
             address — <strong>please don't ship anything back before receiving this</strong>,
             as unauthorised returns can't be tracked to your order and may not be refundable
           </LI>
@@ -335,11 +336,11 @@ export const PAGES: Record<string, { title: string; description: string; body: R
         </ul>
         <H2>Refunds</H2>
         <P>
-          Once your return is received and inspected we'll email you, and your refund will
-          be issued to the original payment method within 5–10 business days. Original
-          shipping charges are non-refundable except for faulty or incorrect items. If
-          your refund hasn't appeared after 10 business days, check with your bank or card
-          issuer first, then contact us.
+          We refund your original payment method within 5 working days of your return
+          reaching us, and we email you when it's done. Never store credit or vouchers.
+          Original shipping charges are non-refundable except for faulty or incorrect
+          items. Banks can take a few days to show a refund. If it hasn't appeared 5
+          working days after our refund email, contact us and we'll chase it.
         </P>
         <H2>Exchanges</H2>
         <P>

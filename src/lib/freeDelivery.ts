@@ -49,10 +49,11 @@ export const OFFER_MINUTES = 10;
 
 /*
  * Never counted towards the 2 - ONE list, so another type can be added: the
- * underwear, and the hidden add-ons (tagged hidden-addon in Shopify: the
- * shipping protection and the wash bag), by their Shopify product types.
+ * underwear, and the hidden add-on (tagged hidden-addon in Shopify: the wash
+ * bag), by their Shopify product types. v254: perk lines (lib/perks), the
+ * retired one included, are skipped before this list is even read.
  */
-export const NOT_COUNTED_TYPES = ["Underwear", "Shipping Protection", "Laundry Bag"];
+export const NOT_COUNTED_TYPES = ["Underwear", "Laundry Bag"];
 /** Underwear's own threshold (owner, 31 Oct 2026): free delivery from 5 pairs. */
 export const UNDERWEAR_TYPE = "Underwear";
 export const UNDERWEAR_PAIRS_FREE = 5;

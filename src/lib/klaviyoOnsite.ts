@@ -24,8 +24,9 @@ import type { CartItem } from "@/stores/cartStore";
  * "Checkout Started" already drives the live abandoned-cart flow, and a
  * second metric for the same moment would split or double it.
  *
- * Perk lines (lib/perks: the free/paid shipping protection and the wash bag
- * gift) are never reported: they aren't something the shopper chose.
+ * Perk lines (lib/perks: the wash bag gift, and v254's retired line until
+ * PerkSync takes it out) are never reported: they aren't something the
+ * shopper chose.
  */
 
 const COMPANY_ID = "WCXDh5";
