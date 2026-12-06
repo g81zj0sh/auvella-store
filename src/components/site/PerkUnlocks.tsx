@@ -1,19 +1,18 @@
 import { Lock } from "lucide-react";
 import { shopifyImg } from "@/lib/shopify";
 import { PERK_UNLOCK, WASH_BAG } from "@/lib/perks";
-import { usePerkValues } from "@/lib/usePerkValues";
-import { ProtectionIcon } from "@/components/site/ProtectionIcon";
 
 /*
  * "Free gifts unlocked" under the underwear's Bundle & save tiles (v185,
- * owner's brief after Smooche): the free shipping protection unlocks at 3
- * pairs, the wash bag at 5 (PERK_UNLOCK) - counting the pairs being chosen
- * plus any already in the bag, exactly as PerkSync will. Locked gifts show a
- * padlock and the pairs they need; tapping one picks the smallest bundle
- * that unlocks it. PerkSync adds unlocked gifts to the bag free with the
- * pairs, so the tiles only promise what the bag will hold. The struck value
- * is the gift's compare-at in the shopper's market (usePerkValues), left out
- * when there isn't a true one.
+ * owner's brief after Smooche): the wash bag unlocks at 5 pairs (PERK_UNLOCK)
+ * - counting the pairs being chosen plus any already in the bag, exactly as
+ * PerkSync will. A locked gift shows a padlock and the pairs it needs;
+ * tapping it picks the smallest bundle that unlocks it. PerkSync adds the
+ * unlocked gift to the bag free with the pairs, so the tile only promises
+ * what the bag will hold. v239: no value struck beside "Free".
+ *
+ * v254 (owner, 6 Dec 2026): the other tile (the paid parcel cover, free at 3
+ * pairs) is gone; the wash bag keeps its size, centred.
  */
 export function PerkUnlocks({
   pairs,
@@ -30,21 +29,12 @@ export function PerkUnlocks({
   /** Pick a bundle size. */
   onChoose: (pairs: number) => void;
 }) {
-  const worth = usePerkValues();
   const total = pairs + inBag;
   const gifts = [
-    {
-      key: "protection",
-      title: "Shipping protection",
-      needs: PERK_UNLOCK.protection.bundle,
-      value: worth.protection,
-      icon: <ProtectionIcon size={40} className="rounded-[8px]" />,
-    },
     {
       key: "washbag",
       title: "Anti-snag wash bag",
       needs: PERK_UNLOCK.washbag.bundle,
-      value: worth.washBag,
       icon: (
         <span className="block h-10 w-10 overflow-hidden rounded-[8px] bg-white">
           <img
@@ -72,11 +62,11 @@ export function PerkUnlocks({
           {unlocked} of {gifts.length}
         </span>
       </p>
-      {/* pt-2.5 leaves room for the FREE badges across the tiles' top edge. */}
-      <ul className="mt-2 grid grid-cols-2 gap-2.5 pt-2.5">
+      {/* pt-2.5 leaves room for the FREE badges across the tiles' top edge.
+          One tile since v254, the width it had as one of two (gap-2.5). */}
+      <ul className="mx-auto mt-2 grid max-w-[calc(50%-5px)] grid-cols-1 gap-2.5 pt-2.5">
         {gifts.map((g) => {
           const on = total >= g.needs;
-          const worthText = g.value ? `, worth ${g.value}` : "";
           return (
             <li key={g.key}>
               {/* Always a button, so focus stays put when a tap unlocks it. */}
@@ -88,8 +78,8 @@ export function PerkUnlocks({
                 }}
                 aria-label={
                   on
-                    ? `${g.title}, free${worthText}. Unlocked`
-                    : `${g.title}, free${worthText}. Locked: needs ${g.needs} pairs in your bag`
+                    ? `${g.title}, free. Unlocked`
+                    : `${g.title}, free. Locked: needs ${g.needs} pairs in your bag`
                 }
                 className={`relative flex w-full flex-col items-center rounded-[12px] border-2 px-2 pb-3 pt-4 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a0a0a] ${
                   on
@@ -105,7 +95,6 @@ export function PerkUnlocks({
                   }`}
                 >
                   Free
-                  {g.value && <s className={on ? "text-[#6b6b6b]" : "text-[#555555]"}>{g.value}</s>}
                 </span>
                 <span className="grid h-10 place-items-center">
                   {on ? g.icon : <Lock className="h-5 w-5 text-[#8a8a8a]" aria-hidden="true" />}

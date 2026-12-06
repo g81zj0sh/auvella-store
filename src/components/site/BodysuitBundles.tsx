@@ -1,4 +1,4 @@
-import { Lock, ShieldCheck, Truck } from "lucide-react";
+import { Lock, Truck } from "lucide-react";
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { shopifyImg } from "@/lib/shopify";
 import { PERK_UNLOCK, WASH_BAG } from "@/lib/perks";
@@ -13,12 +13,13 @@ import { PERK_UNLOCK, WASH_BAG } from "@/lib/perks";
  * struck (grey 12px), again only with a real saving. Selected: 1.5px #151515
  * edge on blush #FAF6F7; unselected: 1px #E3E3E3 on white. 10px corners.
  *
- * Gift tiles: free delivery (2+ items), free shipping protection (2+
- * bodysuits) and the mesh wash bag (3+ bodysuits) - unlocked from exactly what
- * the bag will hold once this selection is added (lib/perks perkPlan and the
- * free-delivery rule), so the tiles, the bag and checkout always agree. No
- * "worth £x". v245: how they unlock (and that a locked one can be tapped) is
- * described above FreeGifts.
+ * Gift tiles: free delivery (2+ items) and the mesh wash bag (3+ bodysuits) -
+ * unlocked from exactly what the bag will hold once this selection is added
+ * (lib/perks perkPlan and the free-delivery rule), so the tiles, the bag and
+ * checkout always agree. No "worth £x". v245: how they unlock (and that a
+ * locked one can be tapped) is described above FreeGifts. v254 (owner, 6 Dec
+ * 2026): the middle tile (the paid parcel cover's free Buy 2 version) is gone,
+ * so two tiles, side by side.
  */
 
 export type BundleCardOption = {
@@ -130,12 +131,11 @@ export function BundleCards({
   );
 }
 
-export type GiftKey = "delivery" | "protection" | "washbag";
-const GIFT_KEYS: GiftKey[] = ["delivery", "protection", "washbag"];
+export type GiftKey = "delivery" | "washbag";
+const GIFT_KEYS: GiftKey[] = ["delivery", "washbag"];
 
 export type GiftState = {
   delivery: boolean;
-  protection: boolean;
   washbag: boolean;
   /** "Unlocks at 2", or the country's free-shipping threshold where 2+ doesn't apply. */
   deliveryNeeds: string;
@@ -151,7 +151,7 @@ export type GiftState = {
  *   in (giftUnlock, 600ms ease-out); tiles unlocking together go 80ms apart.
  * - The tile's background, border and text colours change over 250ms (ease).
  * - Locking again: the gift fades out (200ms), the padlock fades back in, no slide.
- * - The heading and the "x of 3" count crossfade (200ms).
+ * - The heading and the "x of 2" count crossfade (200ms).
  * - Nothing changes size: the gift slides inside its own 48px box, the name
  *   keeps two lines' room, "FREE" and "Unlocks at" share one slot, and the
  *   hover's 2px edge is a 1px border plus a 1px inset shadow.
@@ -215,13 +215,6 @@ export function FreeGifts({
       art: <Truck aria-hidden="true" className="h-12 w-12 text-[#151515]" strokeWidth={1.2} />,
     },
     {
-      key: "protection",
-      name: "Free shipping protection",
-      unlocked: gifts.protection,
-      needs: `Unlocks at ${PERK_UNLOCK.protection.duo}`,
-      art: <ShieldCheck aria-hidden="true" className="h-12 w-12 text-[#151515]" strokeWidth={1.2} />,
-    },
-    {
       key: "washbag",
       name: "Free mesh wash bag",
       unlocked: gifts.washbag,
@@ -247,8 +240,8 @@ export function FreeGifts({
   const flags = tiles.map((t) => (t.unlocked ? "1" : "0")).join("");
   const [anim, setAnim] = useState(() => ({
     flags,
-    gen: { delivery: 0, protection: 0, washbag: 0 } as Record<GiftKey, number>,
-    delay: { delivery: 0, protection: 0, washbag: 0 } as Record<GiftKey, number>,
+    gen: { delivery: 0, washbag: 0 } as Record<GiftKey, number>,
+    delay: { delivery: 0, washbag: 0 } as Record<GiftKey, number>,
   }));
   if (flags !== anim.flags) {
     const newly = GIFT_KEYS.filter((_, i) => flags[i] === "1" && anim.flags[i] !== "1");
@@ -293,7 +286,7 @@ export function FreeGifts({
       >
         Add a second bodysuit to unlock
       </p>
-      <ul className="mt-3 grid grid-cols-3 gap-2">
+      <ul className="mt-3 grid grid-cols-2 gap-2">
         {tiles.map((t) => {
           const by = t.unlocked ? undefined : gifts.unlockBy[t.key];
           const tappable = !!by && !!onUnlock;

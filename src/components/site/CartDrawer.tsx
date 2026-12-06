@@ -4,7 +4,6 @@ import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { ShoppingBag, Minus, Plus, Trash2, Loader2, ChevronDown, X } from "lucide-react";
-import { toast } from "sonner";
 import { useCartStore, type CartItem } from "@/stores/cartStore";
 import { useFavorites } from "@/stores/favoritesStore";
 import { useRecentlyViewed } from "@/stores/recentlyViewedStore";
@@ -53,10 +52,7 @@ import {
   offerEndsAt,
   offerRunning,
 } from "@/lib/freeDelivery";
-import { ProtectionIcon } from "@/components/site/ProtectionIcon";
-import { usePerkValues } from "@/lib/usePerkValues";
 import {
-  PROTECTION,
   WASH_BAG,
   countedItems,
   isHiddenProduct,
@@ -92,10 +88,11 @@ import {
  *                         Europe/London); no countdown while no cutoff is
  *                         confirmed (DISPATCH_CUTOFF_LONDON is null)
  *   Bundle nudge        — mirrors the live 3-for-£30 automatic discount
- *   Multi-buy perks     — the free shipping protection / wash bag lines and
- *                         the opt-in "Shipping insurance" toggle (lib/perks,
- *                         PerkSync): the toggle starts off, and a free perk
+ *   Multi-buy perks     — the free wash bag line (lib/perks, PerkSync): it
  *                         only ever shows while the bag earns it
+ *   Lost or damaged     — v254 (owner, 6 Dec 2026): one plain line where the
+ *                         paid parcel cover switch used to be - every order is
+ *                         covered for free (the shipping page says how)
  */
 
 const LOW_STOCK_BELOW = 40;
@@ -109,7 +106,7 @@ export function CartDrawer() {
   const {
     items, isLoading, isSyncing, updateQuantity, removeItem, getCheckoutUrl, resolveCheckoutUrl, syncCart,
     discountCodes, applyDiscountCode, removeDiscountCode,
-    perksDismissed, protectionOptIn, setPerkPrefs,
+    setPerkPrefs,
     offerStartedAt, deliveryCode, deliveryCodeApplies,
   } = useCartStore();
   const favourites = useFavorites();
@@ -121,17 +118,11 @@ export function CartDrawer() {
   // Perks aren't products the shopper chose: left out of the counts.
   const totalItems = countedItems(items);
   const plan = perkPlan(items);
-  const protectionLine = items.find((i) => perkKindOf(i.variantId) === "protection");
-  /* The perks' prices in the shopper's market: the toggle's £3.49 and what
-     each free gift is worth, struck beside "FREE". */
-  const perkValues = usePerkValues(open && items.length > 0);
-  const protectionPrice = perkValues.paidProtection;
 
-  /** The shopper took a perk out (X or the toggle): it stays out. */
+  /** The shopper took a perk out (X): it stays out. */
   const dropPerk = async (kind: PerkKind) => {
     setPerkPrefs({
       perksDismissed: [...new Set([...useCartStore.getState().perksDismissed, kind])],
-      ...(kind === "protection" ? { protectionOptIn: false } : {}),
     });
     try {
       for (const i of useCartStore.getState().items) {
@@ -139,32 +130,6 @@ export function CartDrawer() {
       }
     } catch {
       // PerkSync takes it out on its next pass.
-    }
-  };
-  /* The switch shows the shopper's choice at once; the bag catches up. */
-  const [protectionPending, setProtectionPending] = useState<boolean | null>(null);
-  const setProtection = async (on: boolean) => {
-    setProtectionPending(on);
-    try {
-      if (!on) return await dropPerk("protection");
-      /* Consent to pay: only a tap made while £3.49 is the price shown
-         counts as opting in to it (reg 40). Switching it back on while it
-         reads FREE just undoes the shopper's earlier X - so dropping below
-         Buy 2 later takes the free one out and never swaps in a paid one. */
-      const paid = !plan.protectionFree;
-      setPerkPrefs({
-        perksDismissed: useCartStore.getState().perksDismissed.filter((k) => k !== "protection"),
-        ...(paid ? { protectionOptIn: true } : {}),
-      });
-      await ensurePerks();
-      if (!useCartStore.getState().items.some((i) => perkKindOf(i.variantId) === "protection")) {
-        if (paid) setPerkPrefs({ protectionOptIn: false });
-        toast.error("We couldn't add shipping insurance. Please try again.", {
-          position: "top-center",
-        });
-      }
-    } finally {
-      setProtectionPending(null);
     }
   };
   /* The bag's arithmetic (full price, the mirrored Buy 2 and 3-for-£30 savings,
@@ -471,14 +436,14 @@ export function CartDrawer() {
                 <ul className="px-6 divide-y divide-border">
                   {items.map((item) => {
                     const perk = perkKindOf(item.variantId);
+                    // v254: a retired line never shows - PerkSync takes it out.
+                    if (perk === "retired") return null;
                     if (perk)
                       return (
                         <PerkLine
                           key={item.variantId}
                           item={item}
-                          kind={perk}
                           free={parseFloat(item.price.amount) === 0}
-                          worth={perk === "protection" ? perkValues.protection : perkValues.washBag}
                           display={display}
                           disabled={isLoading}
                           onRemove={() => void dropPerk(perk)}
@@ -605,14 +570,12 @@ export function CartDrawer() {
                   </div>
                 )}
 
+                {/* v254 (owner): one plain line where the paid parcel cover
+                    switch was, in that box's small text style. */}
                 {plan.hasProducts && (
-                  <ShippingInsurance
-                    on={protectionPending ?? !!protectionLine}
-                    free={plan.protectionFree}
-                    price={protectionPrice}
-                    busy={isLoading || protectionPending !== null || !protectionPrice}
-                    onChange={(on) => void setProtection(on)}
-                  />
+                  <p data-lost-line className="mx-6 mb-5 text-[11px] leading-relaxed text-cocoa">
+                    Lost or damaged on the way? We replace or refund it, free.
+                  </p>
                 )}
 
                 <PromoCode
@@ -727,47 +690,33 @@ function OfferTimer({ startedAt, blackFriday = false }: { startedAt: number | nu
 
 /* ── Multi-buy perk line ───────────────────────────────────────────────── */
 
-/** A perk in the bag: no product page, no Edit, quantity fixed at 1, an X
- *  to take it out. "FREE" (its value struck beside it, the gift variant's
- *  compare-at) only while Shopify's line price really is £0. */
+/** A perk in the bag (the wash bag gift): no product page, no Edit,
+ *  quantity fixed at 1, an X to take it out. "FREE" only while Shopify's
+ *  line price really is £0 - v239: no value struck beside it. */
 function PerkLine({
   item,
-  kind,
   free,
-  worth,
   display,
   disabled,
   onRemove,
 }: {
   item: CartItem;
-  kind: PerkKind;
   free: boolean;
-  /** What the free gift is worth, formatted (£3.49), or null (the wash bag, v239). */
-  worth: string | null;
   display: (amount: string | number, currency: string) => string;
   disabled: boolean;
   onRemove: () => void;
 }) {
-  const info = kind === "protection" ? PROTECTION : WASH_BAG;
+  const info = WASH_BAG;
   const thumb = cartLineImage(item.product, item.variantId, item.selectedOptions, 300);
-  const note =
-    kind === "protection"
-      ? free
-        ? "Included free with your multi-buy"
-        : "Damage, loss & theft cover"
-      : "Included free with your multi-buy · Large 50x60cm";
+  const note = "Included free with your multi-buy · Large 50x60cm";
   return (
     <li className="flex gap-4 py-5">
       <div className="grid h-28 w-[88px] flex-shrink-0 place-items-center overflow-hidden bg-beige">
-        {kind === "protection" ? (
-          <ProtectionIcon size={56} className="rounded-[8px]" />
-        ) : (
-          <img
-            src={thumb?.url ?? shopifyImg(info.image, 300)}
-            alt=""
-            className="h-full w-full object-cover"
-          />
-        )}
+        <img
+          src={thumb?.url ?? shopifyImg(info.image, 300)}
+          alt=""
+          className="h-full w-full object-cover"
+        />
       </div>
       <div className="flex-1 min-w-0">
         <div className="flex items-start justify-between gap-3">
@@ -789,12 +738,6 @@ function PerkLine({
         </div>
         {free ? (
           <p className="mt-1.5 flex items-baseline gap-2 text-[14px]">
-            {worth && (
-              <s className="text-[13px] text-cocoa">
-                <span className="sr-only">worth </span>
-                {worth}
-              </s>
-            )}
             <span className="font-semibold text-[#166534]">FREE</span>
           </p>
         ) : (
@@ -805,74 +748,6 @@ function PerkLine({
         <p className="mt-2 text-[12px] text-cocoa">{note}</p>
       </div>
     </li>
-  );
-}
-
-/* ── Shipping insurance toggle (opt-in, starts off) ────────────────────── */
-
-/** Owner's wording (14 Oct 2026). Off unless the shopper turns it on - or
- *  the bag earns it free with a Buy 2. */
-function ShippingInsurance({
-  on,
-  free,
-  price,
-  busy,
-  onChange,
-}: {
-  on: boolean;
-  free: boolean;
-  /** null until the shopper's market price has loaded (never a guess). */
-  price: string | null;
-  busy: boolean;
-  onChange: (on: boolean) => void;
-}) {
-  return (
-    <div className="mx-6 mb-5 flex items-start gap-3 rounded-card border border-border bg-white p-4">
-      <ProtectionIcon size={36} className="mt-0.5 rounded-[8px] ring-1 ring-border" />
-      <div className="min-w-0 flex-1">
-        <p id="shipping-insurance-label" className="text-[13px] font-semibold leading-snug text-ink">
-          Shipping insurance
-        </p>
-        <p id="shipping-insurance-price" className="mt-0.5 text-[12px] leading-snug text-ink">
-          from Damage, Loss &amp; Theft{price ? " for " : ""}
-          {!price ? null : free ? (
-            <>
-              <s className="text-cocoa">
-                <span className="sr-only">normally </span>
-                {price}
-              </s>{" "}
-              <span className="font-semibold">FREE</span>
-              <span className="sr-only"> with your multi-buy</span>
-            </>
-          ) : (
-            price
-          )}
-        </p>
-        <p className="mt-1.5 text-[11px] leading-relaxed text-cocoa">
-          Get peace of mind with Auvella&apos;s Delivery Guarantee in the event your delivery is
-          damaged, stolen, or lost during transit.
-        </p>
-      </div>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={on}
-        aria-labelledby="shipping-insurance-label"
-        aria-describedby="shipping-insurance-price"
-        disabled={busy}
-        onClick={() => onChange(!on)}
-        className={`relative mt-0.5 h-6 w-11 flex-shrink-0 rounded-full transition-colors disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${
-          on ? "bg-ink" : "bg-[#8a8a8a]"
-        }`}
-      >
-        <span
-          aria-hidden="true"
-          className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-[left] duration-200 ${
-            on ? "left-[22px]" : "left-0.5"
-          }`}
-        />
-      </button>
-    </div>
   );
 }
 

@@ -7,17 +7,15 @@ import {
   removeLineFromShopifyCart,
   updateShopifyCartLine,
 } from "@/lib/shopify";
-import { PERK_ATTRIBUTE, PROTECTION, WASH_BAG, perkKindOf, perkPlan } from "@/lib/perks";
+import { PERK_ATTRIBUTE, WASH_BAG, perkKindOf, perkPlan } from "@/lib/perks";
 
 /*
  * Keeps the multi-buy perks in the bag in step with what the bag qualifies
  * for (lib/perks.ts). Mounted once in the root; renders nothing.
  *
- * - Buy 2 of one eligible product: the £0 "Included free" shipping
- *   protection goes in, unless the shopper took it out.
- * - Buy 3+: the £0 Large wash bag gift goes in too, unless taken out.
- * - Toggle on at £3.49 (protectionOptIn): the paid protection - or the free
- *   one while the bag qualifies.
+ * - Buy 3+: the £0 Large wash bag gift goes in, unless taken out.
+ * - v254: a line of the retired parcel cover product (lib/perks RETIRED_*)
+ *   is never wanted, so a bag saved before v254 loses it on the next pass.
  * - The moment the bag stops qualifying a free perk comes out, never left in
  *   to be charged; with no products left every perk comes out and the bag
  *   empties.
@@ -52,9 +50,6 @@ async function reconcile(): Promise<Pass> {
   const plan = perkPlan(live.lines);
   const want = new Map<string, string>(); // variant -> _perk value
   if (plan.hasProducts) {
-    if (plan.protectionFree && (st.protectionOptIn || !st.perksDismissed.includes("protection")))
-      want.set(PROTECTION.freeVariantId, "protection-free");
-    else if (st.protectionOptIn) want.set(PROTECTION.paidVariantId, "protection-optin");
     if (plan.washBagFree && !st.perksDismissed.includes("washbag"))
       want.set(WASH_BAG.giftVariantId, "washbag-gift");
   }
@@ -159,7 +154,6 @@ export function PerkSync() {
         s.items !== prev.items ||
         s.cartId !== prev.cartId ||
         s.perksDismissed !== prev.perksDismissed ||
-        s.protectionOptIn !== prev.protectionOptIn ||
         (prev.isLoading && !s.isLoading)
       )
         schedule();
