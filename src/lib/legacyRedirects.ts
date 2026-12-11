@@ -49,6 +49,9 @@ const SHOP_INDEX = /^\/(?:products|collections|collections\/vendors|collections\
 // only the forms carrying a token. A bare /checkout(s) on Shopify opens a new,
 // empty Shop Pay checkout (our bag is a Storefront cart it can't see).
 const SHOPIFY_ONLY = /^\/(?:cart\/.+|checkouts\/.+|\d+\/checkouts\/.+|discount\/.+)$/;
+// An article on the old theme's only blog (News). No "." in the handle, so
+// /blogs/news.atom (the feed) goes to the list.
+const BLOG_ARTICLE = /^\/blogs\/news\/([^/.]+)$/;
 // The old theme's account pages; /account and /account/callback are ours.
 const ACCOUNT_PAGES = /^\/account\/(?:login|register|addresses|logout|orders|activate|reset)(?:\/.*)?$/;
 
@@ -77,7 +80,11 @@ export function legacyRedirect(url: URL): { location: string; status: 301 | 302 
   }
 
   if (SHOP_INDEX.test(path)) return { location: `/collections/all${q}`, status: 301 };
-  if (path === "/blogs" || path.startsWith("/blogs/")) return { location: `/${q}`, status: 301 };
+  // v255: the old theme's blog lives at /blog now (Style notes): an article
+  // at /blog/<handle>, and the list, tags and feeds at /blog.
+  const article = path.match(BLOG_ARTICLE);
+  if (article) return { location: `/blog/${article[1]}${q}`, status: 301 };
+  if (path === "/blogs" || path.startsWith("/blogs/")) return { location: `/blog${q}`, status: 301 };
   // The bag is a drawer here, not a page; same for a bare checkout link.
   if (path === "/cart" || path === "/checkout" || path === "/checkouts") {
     return { location: `/${q}`, status: 302 };
