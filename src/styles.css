@@ -434,6 +434,100 @@
 }
 
 /*
+ * v255 (blog brief, 11 Dec 2026): an article's body (routes/blog.$handle,
+ * cleaned in lib/articleHtml). The help pages' type (lib/policyPages: 20px
+ * light serif headings, 14px #444 text, underlined links) for the HTML
+ * Shopify's editor writes. Unlayered, like .ticklist.
+ */
+.article-body {
+  font-size: 14px;
+  line-height: 1.625;
+  color: #444444;
+  overflow-wrap: break-word;
+}
+.article-body :is(h2, h3, h4) {
+  font-family: var(--font-serif);
+  font-weight: 300;
+  letter-spacing: 0.01em;
+  line-height: 1.3;
+  color: #0a0a0a;
+}
+.article-body h2 { margin-top: 2.5rem; font-size: 1.5rem; }
+.article-body h3 { margin-top: 2rem; font-size: 1.25rem; }
+.article-body h4 { margin-top: 1.5rem; font-size: 1.0625rem; }
+.article-body :is(p, ul, ol, blockquote, figure) { margin-top: 1rem; }
+.article-body .article-table { margin-top: 1rem; }
+.article-body :is(h2, h3, h4) + :is(p, ul, ol) { margin-top: 0.75rem; }
+.article-body ul { list-style: disc; padding-left: 1.25rem; }
+.article-body ol { list-style: decimal; padding-left: 1.25rem; }
+.article-body li { margin-top: 0.5rem; padding-left: 0.125rem; }
+.article-body li > :is(ul, ol) { margin-top: 0.25rem; }
+.article-body li > p { margin-top: 0; }
+/* An item or list whose markers were hidden, and lists numbered a, A, i, I. */
+.article-body :is(ul, li).no-marker { list-style-type: none; }
+.article-body ol.ol-lower-alpha { list-style-type: lower-alpha; }
+.article-body ol.ol-upper-alpha { list-style-type: upper-alpha; }
+.article-body ol.ol-lower-roman { list-style-type: lower-roman; }
+.article-body ol.ol-upper-roman { list-style-type: upper-roman; }
+/* An in-page link (a contents list) stops below the sticky header. */
+.article-body [id] { scroll-margin-top: 4.5rem; }
+.article-body strong { font-weight: 600; color: #0a0a0a; }
+.article-body a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.article-body a:hover { color: #0a0a0a; }
+.article-body img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.article-body p img { margin-top: 0.5rem; }
+.article-body p img:first-child { margin-top: 0; }
+.article-body figcaption {
+  margin-top: 0.5rem;
+  font-size: 12px;
+  color: #888888;
+}
+.article-body blockquote {
+  border-left: 2px solid #0a0a0a;
+  padding-left: 1rem;
+  font-family: var(--font-serif);
+  font-size: 1.125rem;
+  font-weight: 300;
+  color: #0a0a0a;
+}
+.article-body hr {
+  margin: 2rem 0;
+  border: 0;
+  border-top: 1px solid #ebebeb;
+}
+.article-body .article-table { overflow-x: auto; }
+.article-body table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.article-body :is(th, td) {
+  border: 1px solid #ebebeb;
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  vertical-align: top;
+}
+.article-body th { font-weight: 500; color: #0a0a0a; background: #fafafa; }
+.article-body caption {
+  caption-side: bottom;
+  padding-top: 0.5rem;
+  font-size: 12px;
+  color: #888888;
+  text-align: left;
+}
+/* Last, so they beat the rules above: no gap above the body's first block,
+   or above the first in a cell, a quote or a caption. */
+.article-body > :first-child { margin-top: 0; }
+.article-body :is(th, td, caption, blockquote, figcaption) > :first-child { margin-top: 0; }
+
+/*
  * v245 (ads chat, 30 Nov 2026): the bodysuit pages' free gifts unlock like
  * Smooche's (Kaching Bundles' progressive gifts): the gift slides up and fades
  * in (giftUnlock, 600ms ease-out); with reduced motion, a 150ms fade only.
