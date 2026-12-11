@@ -19,6 +19,8 @@ const help: { label: string; slug?: string; to?: string }[] = [
   { label: "Shipping", slug: "shipping" },
   { label: "FAQs", slug: "contact" },
   { label: "Contact Us", slug: "contact" },
+  // v255 (blog brief): the blog, from every page. The menu stays Bodysuits only.
+  { label: "Style notes", to: "/blog" },
 ];
 
 const more: { label: string; slug?: string; href?: string }[] = [
