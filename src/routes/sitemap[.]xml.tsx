@@ -3,8 +3,17 @@ import type {} from "@tanstack/react-start";
 import { fetchCollectionByHandle } from "@/lib/shopify";
 import { FOCUS_COLLECTION, FOCUS_COLLECTION_PATH } from "@/lib/focusStore";
 import { fetchFixes } from "@/lib/focusProducts";
+import { articlePath, fetchArticleDates } from "@/lib/blog";
 
 const BASE_URL = "https://auvellawear.com";
+
+/** A W3C date-time as Shopify writes them ("2026-12-10T09:00:00Z"); anything
+    else is re-written from the date it reads as, or left out. */
+function lastmod(iso: string): string | null {
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/.test(iso)) return iso;
+  const time = Date.parse(iso);
+  return Number.isNaN(time) ? null : new Date(time).toISOString();
+}
 
 /* v196: the sitemap listed only home and the products. It now has the
    collection pages and the info pages too - every one answered 200 on the
@@ -30,14 +39,15 @@ export const Route = createFileRoute("/sitemap.xml")({
   server: {
     handlers: {
       GET: async () => {
-        // Either Shopify call can fail on its own; the rest still lists.
-        const [bodysuitPaths, fixPaths] = await Promise.all([
+        // Each Shopify call can fail on its own; the rest still lists.
+        const [bodysuitPaths, fixPaths, articles] = await Promise.all([
           fetchCollectionByHandle(FOCUS_COLLECTION, 100)
             .then((c) => (c?.products ?? []).map((p) => `/product/${p.node.handle}`))
             .catch(() => [] as string[]),
           fetchFixes()
             .then((products) => products.map((p) => `/product/${p.node.handle}`))
             .catch(() => [] as string[]),
+          fetchArticleDates().catch(() => [] as { handle: string; publishedAt: string }[]),
         ]);
         const paths = [...new Set(["/", FOCUS_COLLECTION_PATH, ...bodysuitPaths, ...fixPaths, ...INFO_PATHS])];
 
@@ -45,6 +55,26 @@ export const Route = createFileRoute("/sitemap.xml")({
           (path) =>
             `  <url>\n    <loc>${BASE_URL}${path}</loc>\n    <changefreq>weekly</changefreq>\n  </url>`,
         );
+
+        /* v255 (blog brief): the blog, and every published article with the
+           date it went out (newest first; Shopify keeps no updated date). The
+           list's date is its newest article's. Built on each request (kept an
+           hour at most, the header below), so an article published in
+           Shopify is listed within the hour - no deploy. */
+        const blogEntries: { path: string; lastmod: string | null }[] = [
+          { path: "/blog", lastmod: articles.length ? lastmod(articles[0].publishedAt) : null },
+          ...articles.map((a) => ({ path: articlePath(a.handle), lastmod: lastmod(a.publishedAt) })),
+        ];
+        const seen = new Set(paths);
+        for (const entry of blogEntries) {
+          if (seen.has(entry.path)) continue;
+          seen.add(entry.path);
+          urls.push(
+            `  <url>\n    <loc>${BASE_URL}${entry.path}</loc>\n${
+              entry.lastmod ? `    <lastmod>${entry.lastmod}</lastmod>\n` : ""
+            }    <changefreq>weekly</changefreq>\n  </url>`,
+          );
+        }
 
         const xml = [
           `<?xml version="1.0" encoding="UTF-8"?>`,
