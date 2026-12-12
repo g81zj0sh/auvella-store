@@ -464,7 +464,7 @@
 .article-body li > :is(ul, ol) { margin-top: 0.25rem; }
 .article-body li > p { margin-top: 0; }
 /* An item or list whose markers were hidden, and lists numbered a, A, i, I. */
-.article-body :is(ul, li).no-marker { list-style-type: none; }
+.article-body :is(ul, ol, li).no-marker { list-style-type: none; }
 .article-body ol.ol-lower-alpha { list-style-type: lower-alpha; }
 .article-body ol.ol-upper-alpha { list-style-type: upper-alpha; }
 .article-body ol.ol-lower-roman { list-style-type: lower-roman; }
