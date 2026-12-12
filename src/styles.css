@@ -463,12 +463,20 @@
 .article-body li { margin-top: 0.5rem; padding-left: 0.125rem; }
 .article-body li > :is(ul, ol) { margin-top: 0.25rem; }
 .article-body li > p { margin-top: 0; }
-/* An item or list whose markers were hidden, and lists numbered a, A, i, I. */
+/* A list's or an item's own markers, where not its kind's: hidden, numbered
+   1, a, A, i or I, or bullets (disc, circle, square). */
 .article-body :is(ul, ol, li).no-marker { list-style-type: none; }
-.article-body ol.ol-lower-alpha { list-style-type: lower-alpha; }
-.article-body ol.ol-upper-alpha { list-style-type: upper-alpha; }
-.article-body ol.ol-lower-roman { list-style-type: lower-roman; }
-.article-body ol.ol-upper-roman { list-style-type: upper-roman; }
+.article-body :is(ul, ol, li).ol-decimal { list-style-type: decimal; }
+.article-body :is(ul, ol, li).ol-lower-alpha { list-style-type: lower-alpha; }
+.article-body :is(ul, ol, li).ol-upper-alpha { list-style-type: upper-alpha; }
+.article-body :is(ul, ol, li).ol-lower-roman { list-style-type: lower-roman; }
+.article-body :is(ul, ol, li).ol-upper-roman { list-style-type: upper-roman; }
+.article-body :is(ul, ol, li).ul-disc { list-style-type: disc; }
+.article-body :is(ul, ol, li).ul-circle { list-style-type: circle; }
+.article-body :is(ul, ol, li).ul-square { list-style-type: square; }
+/* An item its style laid out as a block, or on a line: no marker, not counted. */
+.article-body li.not-item { display: block; }
+.article-body li.line-item { display: inline; }
 /* An in-page link (a contents list) stops below the sticky header. */
 .article-body [id] { scroll-margin-top: 4.5rem; }
 .article-body strong { font-weight: 600; color: #0a0a0a; }
