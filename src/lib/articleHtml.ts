@@ -86,12 +86,25 @@ const MAX_TREE_DEPTH = 400;
 /** {{product:...}} taken out again while taking one out leaves another -
     past this many rounds, the braces themselves go. */
 const MAX_PASSES = 16;
-/** Link addresses written for one article, in characters (a real article's
-    are a few thousand); past this, text is left unlinked. */
-const MAX_LINK_CHARS = 1_000_000;
-/** An article's HTML is read up to this many characters (a real article's
-    is under 100,000); the rest is left out. */
+/** Links and bold, italics... written for one article, in characters as
+    written (a real article's are a few tens of thousands): formatting left
+    open around many blocks is written again in each, and past this what
+    follows isn't linked or formatted. */
+const MAX_MARKUP_CHARS = 1_000_000;
+/** An article's HTML is read up to this many characters, and this many tags
+    and pieces of text (a real article's: under 100,000 and a few thousand);
+    the rest is left out. */
 const MAX_BODY_CHARS = 1_000_000;
+const MAX_TOKENS = 60_000;
+/** Longer link and image addresses aren't used (real ones are a few hundred
+    characters at most): the text isn't linked, the image is left out. */
+const MAX_URL = 4096;
+/** Images shown in one article, and their markup in characters (a real
+    one has a few dozen, in tens of thousands); later ones are left out. */
+const MAX_IMAGES = 300;
+const MAX_IMAGE_CHARS = 2_000_000;
+/** Characters read taking {{product:...}} out, for one article. */
+const MAX_TOKEN_READING = 8_000_000;
 
 function own<T>(map: Record<string, T>, key: string): T | undefined {
   return Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
@@ -334,8 +347,13 @@ export function clipAtWord(text: string, max: number): string {
 
 /** A link's target, or null when it isn't safe to keep. */
 function linkHref(raw: string): { href: string; external: boolean } | null {
+  const link = linkHrefOf(raw);
+  return link && link.href.length <= MAX_URL ? link : null;
+}
+
+function linkHrefOf(raw: string): { href: string; external: boolean } | null {
   const v = raw.replace(/[\u0000-\u001f\u007f]/g, "").trim();
-  if (!v) return null;
+  if (!v || v.length > MAX_URL) return null;
   if (v.startsWith("#")) return { href: v, external: false };
   if (/^(?:mailto|tel):/i.test(v)) return { href: v, external: false };
   let url: URL;
@@ -368,7 +386,13 @@ const SHOP_HOSTS = new Set(["auvellawear.com", "www.auvellawear.com", "bys-store
     shop's own files ("/cdn/shop/files/x.jpg", on any of its hosts) are read
     from Shopify's CDN. */
 function imageSrc(raw: string): string | null {
+  const src = imageSrcOf(raw);
+  return src && src.length <= MAX_URL ? src : null;
+}
+
+function imageSrcOf(raw: string): string | null {
   let v = raw.replace(/[\u0000-\u001f\u007f]/g, "").trim();
+  if (v.length > MAX_URL) return null;
   if (v.startsWith("//")) v = `https:${v}`;
   let url: URL;
   try {
@@ -567,6 +591,10 @@ function tokenize(s: string): Token[] {
     if (end > text) out.push({ kind: "text", raw: sealText(s.slice(text, end)) });
   };
   while (i < n) {
+    if (out.length >= MAX_TOKENS) {
+      text = n;
+      break;
+    }
     const lt = s.indexOf("<", i);
     if (lt < 0) break;
     const c = s[lt + 1] ?? "";
@@ -753,7 +781,13 @@ const READ_PROPERTIES = new Set([
 ]);
 /** At most this many of a style's declarations are read (the last ones). */
 const MAX_DECLARATIONS = 32;
-const IMPORTANT = /!\s*important\s*$/i;
+/** CSS's white space is these five, not a no-break space and the like. */
+const IMPORTANT = /![ \t\n\r\f]*important[ \t\n\r\f]*$/i;
+const cssTrim = (s: string) => s.replace(/^[ \t\n\r\f]+|[ \t\n\r\f]+$/g, "");
+const CSS_SPACES = /[ \t\n\r\f]+/;
+/** "url(" not in a longer word, and what follows it up to its address. */
+const URL_START = /url\([ \t\n\r\f]*/iy;
+const IDENT_CHAR = /[A-Za-z0-9_\-\\\u0080-\uffff]/;
 
 /** A style attribute's declarations of the READ_PROPERTIES, as the cascade
     applies them: [name, value], lowercase, in order, the !important ones
@@ -782,6 +816,20 @@ function declarations(style: string | undefined): Array<[string, string]> {
       if (c === quote || c === "\n") quote = "";
       continue;
     }
+    if ((c === "u" || c === "U") && !IDENT_CHAR.test(style[i - 1] ?? "")) {
+      URL_START.lastIndex = i;
+      if (URL_START.test(style)) {
+        const at = URL_START.lastIndex;
+        if (style[at] !== '"' && style[at] !== "'") {
+          // An address not in quotes is one piece up to its ")": quotes,
+          // brackets and "/*" in it are the address's.
+          let j = at;
+          while (j < n && style[j] !== ")") j += style[j] === "\\" && style[j + 1] !== "\n" ? 2 : 1;
+          i = j;
+          continue;
+        }
+      }
+    }
     if (c === "/" && style[i + 1] === "*") {
       part += `${style.slice(from, i)} `;
       const end = style.indexOf("*/", i + 2);
@@ -808,10 +856,10 @@ function declarations(style: string | undefined): Array<[string, string]> {
   for (const p of parts) {
     const colon = p.indexOf(":");
     if (colon < 0) continue;
-    const name = p.slice(0, colon).trim().toLowerCase();
+    const name = cssTrim(p.slice(0, colon)).toLowerCase();
     if (!READ_PROPERTIES.has(name)) continue;
     const raw = p.slice(colon + 1);
-    const value = raw.replace(IMPORTANT, "").trim().toLowerCase();
+    const value = cssTrim(raw.replace(IMPORTANT, "")).toLowerCase();
     if (value) (IMPORTANT.test(raw) ? important : normal).push([name, value]);
   }
   return normal.concat(important).slice(-MAX_DECLARATIONS);
@@ -825,11 +873,6 @@ function declarationsOf(attrs: Map<string, string>): Array<[string, string]> {
   if (!decls) DECLARATIONS.set(attrs, (decls = declarations(attrs.get("style"))));
   return decls;
 }
-
-const lastValue = (decls: Array<[string, string]>, name: string) => {
-  for (let k = decls.length - 1; k >= 0; k--) if (decls[k][0] === name) return decls[k][1];
-  return undefined;
-};
 
 /** A font-weight value, or null if it isn't one. */
 function weightOf(v: string, parent: number): number | null {
@@ -845,16 +888,33 @@ function weightOf(v: string, parent: number): number | null {
   return null;
 }
 
-/** The weight and italics the font shorthand sets, or null if it isn't one. */
+/** Words the font shorthand allows before its size that set neither its
+    weight nor italics. */
+const FONT_WORDS = new Set(["normal", "small-caps", "ultra-condensed", "extra-condensed", "condensed", "semi-condensed",
+  "semi-expanded", "expanded", "extra-expanded", "ultra-expanded"]);
+/** A size (and line height), and a font in quotes written on to it. */
+const FONT_SIZE = /^(?:[\d.]+(?:[a-z]+|%)|xx-small|x-small|small|medium|large|x-large|xx-large|xxx-large|larger|smaller)(?:\/[^"']*)?(["'].*)?$/;
+const ANGLE = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:deg|grad|rad|turn)$/;
+
+/** The weight and italics the font shorthand sets, or null if it isn't one:
+    a browser ignores it with any other word before the size, or no font
+    after it. */
 function fontOf(v: string, parent: number): { weight: number; italic: boolean } | null {
   let weight = 400;
   let italic = false;
-  for (const word of v.split(/\s+/)) {
-    if (/^(?:[\d.]+(?:[a-z]+|%)|xx-small|x-small|small|medium|large|x-large|xx-large|xxx-large|larger|smaller)(?:\/.*)?$/.test(word)) {
-      return { weight, italic };
+  const words = v.split(CSS_SPACES);
+  for (let k = 0; k < words.length; k++) {
+    const word = words[k];
+    if (k > 0 && words[k - 1] === "oblique" && ANGLE.test(word)) continue;
+    const size = FONT_SIZE.exec(word);
+    if (size) return size[1] || k < words.length - 1 ? { weight, italic } : null;
+    if (word === "italic" || word === "oblique") italic = true;
+    else if (!FONT_WORDS.has(word)) {
+      // inherit, initial and unset stand alone, never with a size.
+      const w = word === "inherit" || word === "initial" || word === "unset" ? null : weightOf(word, parent);
+      if (w === null) return null;
+      weight = w;
     }
-    if (word === "italic" || word.startsWith("oblique")) italic = true;
-    else weight = weightOf(word, parent) ?? weight;
   }
   return null;
 }
@@ -862,6 +922,7 @@ function fontOf(v: string, parent: number): { weight: number; italic: boolean } 
 /** A link's target: an in-page "#..." kept to look up later. */
 function linkOf(href: string): Fmt["link"] {
   const v = href.replace(/[\u0000-\u001f\u007f]/g, "").trim();
+  if (v.length > MAX_URL) return null;
   return v.startsWith("#") ? { frag: v.slice(1) } : linkHref(v);
 }
 
@@ -887,8 +948,9 @@ function fmtOf(tag: string, attrs: Map<string, string>, decls: Array<[string, st
   let link = f.link;
   if (tag === "a" && attrs.has("href")) link = linkOfAttrs(attrs);
   /** Raised or lowered text only ever applies to text on a line: a block
-      in a sup isn't raised. */
-  const block = BLOCK_LEVEL.has(tag);
+      in a sup isn't raised (a block as its element is, or by its style). */
+  const display = displayOf(decls);
+  const block = display === "block" || (display !== "inline" && display !== "contents" && BLOCK_LEVEL.has(tag));
   for (const [name, v] of decls) {
     if (name === "font-weight") weight = weightOf(v, f.weight) ?? weight;
     else if (name === "font-style") {
@@ -908,11 +970,65 @@ function fmtOf(tag: string, attrs: Map<string, string>, decls: Array<[string, st
       else if (v === "collapse") pre = false;
     }
   }
+  // A line through is drawn by a box: an element without one (display:
+  // contents) draws none of its own (checked in Chrome).
+  if (display === "contents") struck = false;
   return { weight, italic, strike: f.strike || struck, script: block ? "" : script || f.script, link, pre };
 }
 
-const hidden = (el: TElem, decls: Array<[string, string]>) =>
-  el.attrs.has("hidden") || lastValue(decls, "display") === "none";
+/** What a display value makes an element: hidden, a block, part of a line
+    (inline, inline-block...), no box of its own (contents: what's in it
+    is part of the line it's on), or "" (what its element is). The values
+    Chrome takes, each checked. */
+type Display = "none" | "block" | "inline" | "contents" | "";
+const DISPLAYS: Record<string, Display> = {
+  none: "none", contents: "contents", block: "block", inline: "inline", "inline-block": "inline", flow: "block",
+  "flow-root": "block", flex: "block", "inline-flex": "inline", grid: "block", "inline-grid": "inline", table: "block",
+  "inline-table": "inline", "table-row-group": "", "table-header-group": "", "table-footer-group": "", "table-row": "",
+  "table-cell": "", "table-column-group": "", "table-column": "", "table-caption": "block", "list-item": "block",
+  ruby: "inline", "ruby-text": "inline", math: "inline", "-webkit-box": "block", "-webkit-inline-box": "inline",
+  inherit: "", initial: "inline", unset: "inline", revert: "",
+};
+const DISPLAY_INNER = new Set(["flow", "flow-root", "table", "flex", "grid", "ruby"]);
+
+/** A display value as `Display`, or undefined if a browser ignores it. Two
+    or three words: block or inline, how its inside is laid out, list-item
+    (each once; a list item only laid out as flow or flow-root). */
+function displayOfValue(v: string): Display | undefined {
+  const one = own(DISPLAYS, v);
+  if (one !== undefined) return one;
+  const words = v.split(CSS_SPACES);
+  if (words.length < 2 || words.length > 3) return undefined;
+  let outer = "";
+  let inner = "";
+  let item = false;
+  for (const w of words) {
+    if ((w === "block" || w === "inline") && !outer) outer = w;
+    else if (DISPLAY_INNER.has(w) && !inner) inner = w;
+    else if (w === "list-item" && !item) item = true;
+    else return undefined;
+  }
+  if (item && inner && inner !== "flow" && inner !== "flow-root") return undefined;
+  return outer === "inline" ? "inline" : "block";
+}
+
+/** The display a style gives an element (its last value a browser takes),
+    or undefined: none. */
+function displayOf(decls: Array<[string, string]>): Display | undefined {
+  for (let k = decls.length - 1; k >= 0; k--) {
+    if (decls[k][0] !== "display") continue;
+    const d = displayOfValue(decls[k][1]);
+    if (d !== undefined) return d;
+  }
+  return undefined;
+}
+
+/** The hidden attribute is a browser's own display: none, which a display
+    in the element's style overrides. */
+const hidden = (el: TElem, decls: Array<[string, string]>) => {
+  const d = displayOf(decls);
+  return d === "none" || (d === undefined && el.attrs.has("hidden"));
+};
 
 const LIST_TYPES: Record<string, string> = {
   none: "none", decimal: "1", "lower-alpha": "a", "lower-latin": "a", "upper-alpha": "A", "upper-latin": "A",
@@ -921,12 +1037,15 @@ const LIST_TYPES: Record<string, string> = {
 const OL_CLASSES: Record<string, string> = { a: "lower-alpha", A: "upper-alpha", i: "lower-roman", I: "upper-roman" };
 
 /** The class a list or an item keeps for its markers: hidden, or a list
-    numbered a, A, i or I. */
+    numbered a, A, i or I. A browser reads the type attribute exactly as
+    written (" a" is nothing): 1, a, A, i or I on a numbered list, "none"
+    (any case) on any other list or an item. */
 function markerClass(tag: string, attrs: Map<string, string>, decls: Array<[string, string]>): string {
-  let type = tag === "ol" ? (attrs.get("type") ?? "").trim() : "";
+  const typeAttr = attrs.get("type") ?? "";
+  let type = tag === "ol" ? (/^[1aAiI]$/.test(typeAttr) ? typeAttr : "") : typeAttr.toLowerCase() === "none" ? "none" : "";
   for (const [name, v] of decls) {
     if (name !== "list-style-type" && name !== "list-style") continue;
-    const word = v.split(/\s+/).find((w) => own(LIST_TYPES, w) !== undefined);
+    const word = v.split(CSS_SPACES).find((w) => own(LIST_TYPES, w) !== undefined);
     if (word) type = LIST_TYPES[word];
   }
   if (type === "none") return ' class="no-marker"';
@@ -1002,14 +1121,18 @@ function writeOut(body: TElem): { nodes: Node[]; links: Elem[]; aliases: Map<str
   /** For each id made from more than one target: the next number to try
       (so many targets with one name are numbered in one go, not each from 2). */
   const nextNumber = new Map<string, number>();
-  /** Link addresses written so far (MAX_LINK_CHARS). */
-  let linkChars = 0;
+  /** Links and formatting written so far, in characters (MAX_MARKUP_CHARS). */
+  let markupChars = 0;
   let pendingIds: string[] = [];
   const top = () => boxes[boxes.length - 1];
 
   const name = (el: Elem, raw: string) => {
     if (!el.id) {
-      const base = `article-${raw.replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "x"}`;
+      // Dashes at the end trimmed by hand: /-+$/ tries again at each dash.
+      const t = raw.replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^-+/, "");
+      let end = t.length;
+      while (end && t[end - 1] === "-") end--;
+      const base = `article-${t.slice(0, Math.min(end, 60)) || "x"}`;
       let id = base;
       if (used.has(id)) {
         let k = nextNumber.get(base) ?? 2;
@@ -1050,17 +1173,23 @@ function writeOut(body: TElem): { nodes: Node[]; links: Elem[]; aliases: Map<str
     }
     return key;
   };
+  /** A link's attributes as written: worked out once per link. */
+  const linkAttrs = new WeakMap<NonNullable<Fmt["link"]>, string>();
+  const attrsOf = (l: { href: string; external: boolean }): string => {
+    let a = linkAttrs.get(l);
+    if (a === undefined) {
+      const blank = l.external ? ' target="_blank" rel="noopener noreferrer"' : "";
+      linkAttrs.set(l, (a = ` href="${attr(l.href)}"${blank}`));
+    }
+    return a;
+  };
   /** Opens and closes inline elements so what comes next is in exactly the
-      ones `f` asks for (in the order a, strong, em, s, sub/sup). */
+      ones `f` asks for (in the order a, strong, em, s, sub/sup). Formatting
+      around many blocks is written again in each (as a browser shows it):
+      past MAX_MARKUP_CHARS of it, no more is opened. */
   const sync = (b: Box, f: Fmt) => {
     const keys: string[] = [];
-    let l = f.link;
-    if (l && !("frag" in l) && b.inl[0]?.key !== keyOf(l)) {
-      // A link around many blocks is written again in each (as a browser
-      // shows it): past MAX_LINK_CHARS of addresses, the text goes unlinked.
-      if (linkChars + l.href.length > MAX_LINK_CHARS) l = null;
-      else linkChars += l.href.length;
-    }
+    const l = f.link;
     if (l) keys.push(keyOf(l));
     if (f.weight >= 600) keys.push("strong");
     if (f.italic) keys.push("em");
@@ -1071,15 +1200,21 @@ function writeOut(body: TElem): { nodes: Node[]; links: Elem[]; aliases: Map<str
     b.inl.length = i;
     for (; i < keys.length; i++) {
       let el: Elem;
-      if (i === 0 && l) {
-        if ("frag" in l) {
-          el = { tag: "a", attrs: "", kids: [], frag: l.frag };
-          links.push(el);
-        } else {
-          const blank = l.external ? ' target="_blank" rel="noopener noreferrer"' : "";
-          el = { tag: "a", attrs: ` href="${attr(l.href)}"${blank}`, kids: [] };
-        }
-      } else el = { tag: keys[i], attrs: "", kids: [] };
+      let size: number;
+      if (i > 0 || !l) {
+        el = { tag: keys[i], attrs: "", kids: [] };
+        size = 2 * keys[i].length + 5;
+      } else if ("frag" in l) {
+        // Its address, filled in later, is a short id.
+        el = { tag: "a", attrs: "", kids: [], frag: l.frag };
+        size = 100;
+      } else {
+        el = { tag: "a", attrs: attrsOf(l), kids: [] };
+        size = el.attrs.length + 7;
+      }
+      if (markupChars + size > MAX_MARKUP_CHARS) break;
+      markupChars += size;
+      if (el.frag !== undefined) links.push(el);
       append(b, el);
       b.inl.push({ key: keys[i], el });
     }
@@ -1271,8 +1406,9 @@ function writeOut(body: TElem): { nodes: Node[]; links: Elem[]; aliases: Map<str
       return;
     }
     // A block that isn't kept (or one in a paragraph or heading): its own
-    // paragraph, or its own lines.
-    const block = BLOCK.has(tag) || SEPARATOR.has(tag);
+    // paragraph, or its own lines. Its style can make it one, or not.
+    const display = displayOf(decls);
+    const block = display === "block" ? true : display === "inline" || display === "contents" ? false : BLOCK.has(tag) || SEPARATOR.has(tag);
     if (block) boundary();
     noteId(el);
     walk(el, g, depth);
@@ -1338,20 +1474,23 @@ const hasImage = (list: Node[]): boolean => list.some((c) => "img" in c || ("kid
 
 /** Takes {{product:...}} text out of a run of text pieces (one paragraph's,
     say, across its bold and links) - again while taking one out leaves
-    another ("{{{{product:a}}product:"). Whether it took any out. */
-function cutTokens(run: Text[]): boolean {
+    another ("{{{{product:a}}product:"). Whether it took any out. `reading`:
+    what's left of the article's MAX_TOKEN_READING. */
+function cutTokens(run: Text[], reading: { left: number }): boolean {
   let cut = false;
   for (let pass = 0; ; pass++) {
+    let total = 0;
+    for (const t of run) total += t.raw.length;
+    reading.left -= total;
     if (!run.some((t) => t.raw.includes("{") || (t.raw.includes("&") && decodeRefs(t.raw).includes("{")))) return cut;
-    if (pass >= MAX_PASSES) {
-      // Tokens in tokens past any real article: no brace here is shown.
+    if (pass >= MAX_PASSES || reading.left < 0) {
+      // Tokens in tokens, or more than any real article has: no brace here
+      // is shown.
       for (const t of run) t.raw = t.raw.replace(BRACES, "");
       return true;
     }
     // The run's text (zero-width characters left out), and for each of its
     // characters: which piece, and where in its raw text it came from.
-    let total = 0;
-    for (const t of run) total += t.raw.length;
     const piece = new Int32Array(total);
     const from = new Int32Array(total);
     const to = new Int32Array(total);
@@ -1403,11 +1542,11 @@ function cutTokens(run: Text[]): boolean {
 
 /** Takes {{product:...}} text out of `list`: across the inline elements in
     it, each block in it on its own. Whether it took any text out. */
-function stripTokens(list: Node[]): boolean {
+function stripTokens(list: Node[], reading: { left: number }): boolean {
   let cut = false;
   let run: Text[] = [];
   const done = () => {
-    if (run.length && cutTokens(run)) cut = true;
+    if (run.length && cutTokens(run, reading)) cut = true;
     run = [];
   };
   const walk = (nodes: Node[]) => {
@@ -1418,7 +1557,7 @@ function stripTokens(list: Node[]): boolean {
         if (INLINE.has(c.tag)) walk(c.kids);
         else {
           done();
-          if (stripTokens(c.kids)) cut = true;
+          if (stripTokens(c.kids, reading)) cut = true;
         }
       } else if (c.leaf === "hr") done();
     }
@@ -1516,13 +1655,27 @@ function imageHtml(img: Img, eager: boolean): string {
   return `${tag} decoding="async">`;
 }
 
-function html(list: Node[], images: { eager: boolean; seen: number }): string {
+/** The images written so far: shown, tried, and their characters. */
+interface Images {
+  eager: boolean;
+  seen: number;
+  tried: number;
+  chars: number;
+}
+
+function html(list: Node[], images: Images): string {
   let out = "";
   for (const c of list) {
     if ("raw" in c) out += textOut(c.raw);
     else if ("img" in c) {
-      const first = images.seen++ === 0;
-      out += imageHtml(c, images.eager && first);
+      // Each is written in several sizes: past MAX_IMAGES, or
+      // MAX_IMAGE_CHARS of them, they're left out.
+      if (images.tried++ >= MAX_IMAGES) continue;
+      const tag = imageHtml(c, images.eager && images.seen === 0);
+      if (images.chars + tag.length > MAX_IMAGE_CHARS) continue;
+      images.chars += tag.length;
+      images.seen++;
+      out += tag;
     } else if ("leaf" in c) out += `<${c.leaf}>`;
     else if (c.tag === "a" && !c.attrs) out += html(c.kids, images); // an in-page link to nothing kept
     else {
@@ -1543,6 +1696,7 @@ export function articleBody(contentHtml: string, opts: { eagerFirstImage?: boole
   type Item = { node: Node } | { handle: string };
   const items: Item[] = [];
   const seen = new Set<string>();
+  const reading = { left: MAX_TOKEN_READING };
   for (const node of nodes) {
     if ("kids" in node && node.tag === "p" && !hasImage(node.kids)) {
       const text = flatText(node.kids).replace(ZERO_WIDTH, "");
@@ -1562,7 +1716,7 @@ export function articleBody(contentHtml: string, opts: { eagerFirstImage?: boole
     // ("{{<li>{{product:a}}</li>product:b}}"): it goes, and they meet. So
     // again until none is left (each round takes text out, so it ends).
     let kept = prune([node]);
-    for (let round = 0; stripTokens(kept); round++) {
+    for (let round = 0; stripTokens(kept, reading); round++) {
       kept = prune(kept);
       if (round >= MAX_PASSES) {
         kept = []; // past any real article; never show a token
@@ -1575,16 +1729,22 @@ export function articleBody(contentHtml: string, opts: { eagerFirstImage?: boole
   // In-page links go to the block their target is in, if it's still there;
   // to nothing, their text stays unlinked ("#" and "#top": the page's top).
   const present = idsIn(items.flatMap((item) => ("node" in item ? [item.node] : [])));
+  // Once per address: a link around many blocks is one in each.
+  const targets = new Map<string, string | undefined>();
   for (const a of links) {
     const frag = a.frag ?? "";
-    const id = fragmentNames(frag)
-      .map((n) => aliases.get(n))
-      .find((v) => v !== undefined && present.has(v));
+    if (!targets.has(frag)) {
+      const found = fragmentNames(frag)
+        .map((n) => aliases.get(n))
+        .find((v) => v !== undefined && present.has(v));
+      targets.set(frag, found);
+    }
+    const id = targets.get(frag);
     if (id) a.attrs = ` href="#${attr(id)}"`;
     else if (frag === "" || frag.toLowerCase() === "top") a.attrs = ` href="#${attr(frag)}"`;
   }
 
-  const images = { eager: !!opts.eagerFirstImage, seen: 0 };
+  const images: Images = { eager: !!opts.eagerFirstImage, seen: 0, tried: 0, chars: 0 };
   const segments: BodySegment[] = [];
   for (const item of items) {
     const prev = segments[segments.length - 1];
@@ -1681,4 +1841,5 @@ export const __test = {
   entityNames: () => Object.keys(NAMED),
   legacyNames: () => Object.keys(LEGACY),
   textOnlyBody,
+  declarations,
 };

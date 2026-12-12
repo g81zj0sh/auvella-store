@@ -144,10 +144,16 @@ function insert(parent: TElem, n: TNode, before: TNode | null) {
   else parent.last = n;
 }
 
-/** What reopening `el` costs (MAX_REOPEN). */
+/** What reopening `el` costs (MAX_REOPEN): worked out once for each element
+    as written, whose copies share its attributes. */
+const REOPEN_COSTS = new WeakMap<Map<string, string>, number>();
 function reopenCost(el: TElem): number {
-  let cost = 16;
-  for (const v of el.attrs.values()) cost += v.length;
+  let cost = REOPEN_COSTS.get(el.attrs);
+  if (cost === undefined) {
+    cost = 16;
+    for (const [name, value] of el.attrs) cost += 1 + name.length + value.length;
+    REOPEN_COSTS.set(el.attrs, cost);
+  }
   return cost;
 }
 
@@ -292,11 +298,18 @@ export function buildTree(tokens: Token[], decode: (raw: string) => string, maxD
   const clearToMarker = () => {
     while (afe.length && afe.pop() !== null);
   };
+  /** Where `x` is in the formatting list, looking back to its last marker:
+      the only place an element looked for can be (what's before a marker
+      is cleared before anything after it is current again). -1: not there. */
+  const afeIndex = (x: TElem) => {
+    for (let k = afe.length - 1; k >= 0 && afe[k] !== null; k--) if (afe[k] === x) return k;
+    return -1;
+  };
 
   /** The adoption agency algorithm; false: act as "any other end tag". */
   const adoption = (subject: string): boolean => {
     const c = cur();
-    if (c.tag === subject && !afe.includes(c)) {
+    if (c.tag === subject && afeIndex(c) < 0) {
       pop();
       return true;
     }
@@ -320,7 +333,7 @@ export function buildTree(tokens: Token[], decode: (raw: string) => string, maxD
       }
       if (fb < 0) {
         while (stack.length > si) pop();
-        afe.splice(afe.indexOf(fe), 1);
+        afe.splice(fi, 1);
         return true;
       }
       const furthest = stack[fb];
@@ -332,7 +345,7 @@ export function buildTree(tokens: Token[], decode: (raw: string) => string, maxD
         ni--;
         let node = stack[ni];
         if (node === fe) break;
-        let ai = afe.indexOf(node);
+        let ai = afeIndex(node);
         if (inner > 3 && ai >= 0) {
           afe.splice(ai, 1);
           if (ai < bookmark) bookmark--;
@@ -358,7 +371,7 @@ export function buildTree(tokens: Token[], decode: (raw: string) => string, maxD
       const nfe = make(fe.tag, fe.attrs);
       while (furthest.first) insert(nfe, furthest.first, null);
       insert(furthest, nfe, null);
-      const at = afe.indexOf(fe);
+      const at = afeIndex(fe);
       afe.splice(at, 1);
       if (at < bookmark) bookmark--;
       afe.splice(bookmark, 0, nfe);
@@ -415,7 +428,7 @@ export function buildTree(tokens: Token[], decode: (raw: string) => string, maxD
         const a = afe[k]!;
         if (a.tag !== "a") continue;
         if (!adoption("a")) anyOtherEnd("a");
-        const ai = afe.indexOf(a);
+        const ai = afeIndex(a);
         if (ai >= 0) afe.splice(ai, 1);
         if (a.open) unstack(a);
         break;
