@@ -298,9 +298,9 @@ export function buildTree(tokens: Token[], decode: (raw: string) => string, maxD
   const clearToMarker = () => {
     while (afe.length && afe.pop() !== null);
   };
-  /** Where `x` is in the formatting list, looking back to its last marker:
-      the only place an element looked for can be (what's before a marker
-      is cleared before anything after it is current again). -1: not there. */
+  /** Where `x` is in the formatting list, looking back to its last marker,
+      or -1: for the formatting element the algorithm found after that
+      marker, and the elements above it (opened after it). */
   const afeIndex = (x: TElem) => {
     for (let k = afe.length - 1; k >= 0 && afe[k] !== null; k--) if (afe[k] === x) return k;
     return -1;
@@ -309,7 +309,10 @@ export function buildTree(tokens: Token[], decode: (raw: string) => string, maxD
   /** The adoption agency algorithm; false: act as "any other end tag". */
   const adoption = (subject: string): boolean => {
     const c = cur();
-    if (c.tag === subject && afeIndex(c) < 0) {
+    // Step 1 asks whether the current node is in the list at all: a marker
+    // left behind (a cell closed with a marquee, object or applet still open
+    // in it) can stand after it. lastIndexOf: an element is usually last.
+    if (c.tag === subject && afe.lastIndexOf(c) < 0) {
       pop();
       return true;
     }

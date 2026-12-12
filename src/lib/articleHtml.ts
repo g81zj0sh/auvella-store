@@ -695,6 +695,13 @@ interface Elem {
   frag?: string;
   /** A list made for items that were in none. */
   loose?: boolean;
+  /** An item its list counts (the numbers after it go on from it): kept
+      even when empty, as a browser draws it. */
+  counted?: boolean;
+  /** An item whose marker is drawn: it shows, even when empty. */
+  marker?: boolean;
+  /** An item empty as written (not emptied by taking a token out). */
+  blank?: boolean;
 }
 interface Img {
   img: true;
@@ -726,6 +733,8 @@ const SECTIONS = new Set(["thead", "tbody", "tfoot"]);
 const RENAME: Record<string, string> = { h1: "h2", h5: "h4", h6: "h4", dir: "ul", menu: "ul", image: "img" };
 /** Blocks kept as they are. */
 const BLOCK = new Set(["p", "h2", "h3", "h4", "ul", "ol", "li", "blockquote", "figure", "figcaption"]);
+/** The kept blocks that a style putting them on a line makes a part of it. */
+const FLATTENED = new Set(["p", "h2", "h3", "h4", "blockquote", "figure", "figcaption"]);
 /** Blocks that aren't kept: what's in them is a paragraph (a line, in an
     item, a cell or a heading) of its own. */
 const SEPARATOR = new Set([
@@ -783,7 +792,16 @@ const READ_PROPERTIES = new Set([
 const MAX_DECLARATIONS = 32;
 /** CSS's white space is these five, not a no-break space and the like. */
 const IMPORTANT = /![ \t\n\r\f]*important[ \t\n\r\f]*$/i;
-const cssTrim = (s: string) => s.replace(/^[ \t\n\r\f]+|[ \t\n\r\f]+$/g, "");
+const isCssSpace = (c: string) => c === " " || c === "\t" || c === "\n" || c === "\r" || c === "\f";
+/** Trimmed of CSS's white space, by hand: a regex trying "spaces, then the
+    end" at each space of a long run takes the run's square in time. */
+const cssTrim = (s: string) => {
+  let a = 0;
+  let b = s.length;
+  while (a < b && isCssSpace(s[a])) a++;
+  while (b > a && isCssSpace(s[b - 1])) b--;
+  return s.slice(a, b);
+};
 const CSS_SPACES = /[ \t\n\r\f]+/;
 /** "url(" not in a longer word, and what follows it up to its address. */
 const URL_START = /url\([ \t\n\r\f]*/iy;
@@ -894,7 +912,9 @@ const FONT_WORDS = new Set(["normal", "small-caps", "ultra-condensed", "extra-co
   "semi-expanded", "expanded", "extra-expanded", "ultra-expanded"]);
 /** A size (and line height), and a font in quotes written on to it. */
 const FONT_SIZE = /^(?:[\d.]+(?:[a-z]+|%)|xx-small|x-small|small|medium|large|x-large|xx-large|xxx-large|larger|smaller)(?:\/[^"']*)?(["'].*)?$/;
-const ANGLE = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:deg|grad|rad|turn)$/;
+/** An angle. Its digits split one way only ("\d+\.?\d*" could split a long
+    run of them every way, in the run's square in time). */
+const ANGLE = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:deg|grad|rad|turn)$/;
 
 /** The weight and italics the font shorthand sets, or null if it isn't one:
     a browser ignores it with any other word before the size, or no font
@@ -935,8 +955,15 @@ function linkOfAttrs(attrs: Map<string, string>): Fmt["link"] {
 }
 
 function fmtOf(tag: string, attrs: Map<string, string>, decls: Array<[string, string]>, f: Fmt): Fmt {
+  const display = displayOf(decls);
+  /** Put on a line by its style: inline, an atomic inline, or no box of
+      its own (contents). */
+  const inLine = display === "inline" || display === "atomic" || display === "contents";
   let weight = tag === "b" || tag === "strong" ? (weightOf("bolder", f.weight) as number) : f.weight;
-  if (/^h[1-6]$/.test(tag) || tag === "th") weight = 400;
+  // A heading's and a header cell's bold is the page's look for them; a
+  // heading a style puts on a line is a browser's bold text there.
+  if (/^h[1-6]$/.test(tag)) weight = inLine ? 700 : 400;
+  else if (tag === "th") weight = 400;
   let italic = f.italic || ITALIC.has(tag);
   /** This element's own decoration and alignment (not inherited, but a
       parent's line-through and raised text stay on what's in it). */
@@ -949,8 +976,7 @@ function fmtOf(tag: string, attrs: Map<string, string>, decls: Array<[string, st
   if (tag === "a" && attrs.has("href")) link = linkOfAttrs(attrs);
   /** Raised or lowered text only ever applies to text on a line: a block
       in a sup isn't raised (a block as its element is, or by its style). */
-  const display = displayOf(decls);
-  const block = display === "block" || (display !== "inline" && display !== "contents" && BLOCK_LEVEL.has(tag));
+  const block = display === "block" || (!inLine && BLOCK_LEVEL.has(tag));
   for (const [name, v] of decls) {
     if (name === "font-weight") weight = weightOf(v, f.weight) ?? weight;
     else if (name === "font-style") {
@@ -973,23 +999,35 @@ function fmtOf(tag: string, attrs: Map<string, string>, decls: Array<[string, st
   // A line through is drawn by a box: an element without one (display:
   // contents) draws none of its own (checked in Chrome).
   if (display === "contents") struck = false;
-  return { weight, italic, strike: f.strike || struck, script: block ? "" : script || f.script, link, pre };
+  return {
+    weight,
+    italic,
+    // A parent's line through isn't drawn into an atomic inline (an
+    // inline-block...); its own is (checked in Chrome).
+    strike: display === "atomic" ? struck : f.strike || struck,
+    // Neither is raised by its own vertical-align: a block, or an element
+    // without a box (contents: only its parent's applies; checked in Chrome).
+    script: block ? "" : display === "contents" ? f.script : script || f.script,
+    link,
+    pre,
+  };
 }
 
 /** What a display value makes an element: hidden, a block, part of a line
-    (inline, inline-block...), no box of its own (contents: what's in it
-    is part of the line it's on), or "" (what its element is). The values
-    Chrome takes, each checked. */
-type Display = "none" | "block" | "inline" | "contents" | "";
+    (inline), an atomic inline (inline-block, inline-flex...: on a line, in
+    a box of its own), no box of its own (contents: what's in it is part of
+    the line it's on), or "" (what its element is). The values Chrome
+    takes, each checked. */
+type Display = "none" | "block" | "inline" | "atomic" | "contents" | "";
 const DISPLAYS: Record<string, Display> = {
-  none: "none", contents: "contents", block: "block", inline: "inline", "inline-block": "inline", flow: "block",
-  "flow-root": "block", flex: "block", "inline-flex": "inline", grid: "block", "inline-grid": "inline", table: "block",
-  "inline-table": "inline", "table-row-group": "", "table-header-group": "", "table-footer-group": "", "table-row": "",
+  none: "none", contents: "contents", block: "block", inline: "inline", "inline-block": "atomic", flow: "block",
+  "flow-root": "block", flex: "block", "inline-flex": "atomic", grid: "block", "inline-grid": "atomic", table: "block",
+  "inline-table": "atomic", "table-row-group": "", "table-header-group": "", "table-footer-group": "", "table-row": "",
   "table-cell": "", "table-column-group": "", "table-column": "", "table-caption": "block", "list-item": "block",
-  ruby: "inline", "ruby-text": "inline", math: "inline", "-webkit-box": "block", "-webkit-inline-box": "inline",
-  inherit: "", initial: "inline", unset: "inline", revert: "",
+  ruby: "inline", "ruby-text": "inline", math: "inline", "-webkit-box": "block", "-webkit-inline-box": "atomic",
+  "-webkit-flex": "block", "-webkit-inline-flex": "atomic", inherit: "", initial: "inline", unset: "inline", revert: "",
 };
-const DISPLAY_INNER = new Set(["flow", "flow-root", "table", "flex", "grid", "ruby"]);
+const DISPLAY_INNER = new Set(["flow", "flow-root", "table", "flex", "grid", "ruby", "math"]);
 
 /** A display value as `Display`, or undefined if a browser ignores it. Two
     or three words: block or inline, how its inside is laid out, list-item
@@ -1009,48 +1047,183 @@ function displayOfValue(v: string): Display | undefined {
     else return undefined;
   }
   if (item && inner && inner !== "flow" && inner !== "flow-root") return undefined;
-  return outer === "inline" ? "inline" : "block";
+  if (outer !== "inline") return "block";
+  // On a line: in a box of its own unless laid out as a line is (math is
+  // flow outside MathML).
+  return inner && inner !== "flow" && inner !== "ruby" && inner !== "math" ? "atomic" : "inline";
 }
 
-/** The display a style gives an element (its last value a browser takes),
-    or undefined: none. */
-function displayOf(decls: Array<[string, string]>): Display | undefined {
+/** The display value a style gives an element (its last one a browser
+    takes), or undefined: none. */
+function displayValueOf(decls: Array<[string, string]>): string | undefined {
   for (let k = decls.length - 1; k >= 0; k--) {
-    if (decls[k][0] !== "display") continue;
-    const d = displayOfValue(decls[k][1]);
-    if (d !== undefined) return d;
+    if (decls[k][0] === "display" && displayOfValue(decls[k][1]) !== undefined) return decls[k][1];
   }
   return undefined;
 }
 
-/** The hidden attribute is a browser's own display: none, which a display
-    in the element's style overrides. */
-const hidden = (el: TElem, decls: Array<[string, string]>) => {
-  const d = displayOf(decls);
-  return d === "none" || (d === undefined && el.attrs.has("hidden"));
-};
+/** The display a style gives an element, or undefined: none. */
+function displayOf(decls: Array<[string, string]>): Display | undefined {
+  const v = displayValueOf(decls);
+  return v === undefined ? undefined : displayOfValue(v);
+}
 
+const isTableDisplay = (v: string) => v === "table" || v === "inline-table" || v.split(CSS_SPACES).includes("table");
+/** Elements a browser lays out in a box that holds what's in them: the
+    blocks, items and cells, not a table or its rows. */
+const OWN_BOX = new Set([...BLOCK_LEVEL].filter((t) => !["table", "caption", "thead", "tbody", "tfoot", "tr"].includes(t)));
+
+/** What of an element a browser hides: "all" - display none (its style's,
+    or the hidden attribute's, which any display its style gives
+    overrides); "contents" - what's in it, its box kept (hidden=
+    "until-found", any case: not display none but content-visibility:
+    hidden, which only a box holding what's in it applies - a block, an
+    atomic inline, an item, a cell; not a table or its rows, nor an inline
+    or contents element; checked in Chrome); or "" - nothing. */
+function hiding(el: TElem, decls: Array<[string, string]>): "all" | "contents" | "" {
+  const v = displayValueOf(decls);
+  const d = v === undefined ? undefined : displayOfValue(v);
+  if (d === "none") return "all";
+  const h = el.attrs.get("hidden");
+  if (h === undefined) return "";
+  if (lowerAscii(h) !== "until-found") return d === undefined ? "all" : "";
+  if (d === "inline" || d === "contents") return "";
+  // Nor a caption (checked in Chrome: it shows what's in it).
+  if (d === "block" || d === "atomic") return isTableDisplay(v as string) || v === "table-caption" ? "" : "contents";
+  if (v === "table-cell") return "contents";
+  // A row, a group of them, a column; or as its element is.
+  if (v !== undefined && v !== "inherit" && v !== "revert") return "";
+  return OWN_BOX.has(el.tag) ? "contents" : "";
+}
+/** An element as if empty, its box kept: what hidden="until-found" shows. */
+const emptied = (el: TElem): TElem => ({ ...el, first: null, last: null });
+
+/** Boxes that draw no text of only white space directly in them (Chrome
+    makes no box for it, whatever its white-space): tables, their rows,
+    groups and columns, flex and grid boxes - not a cell or a caption
+    (checked in Chrome). */
+const SPACELESS = new Set([
+  "table", "inline-table", "table-row", "table-row-group", "table-header-group", "table-footer-group", "table-column",
+  "table-column-group", "flex", "inline-flex", "grid", "inline-grid", "-webkit-box", "-webkit-inline-box", "-webkit-flex",
+  "-webkit-inline-flex",
+]);
+const dropsSpace = (v: string | undefined) =>
+  v !== undefined && (SPACELESS.has(v) || v.split(CSS_SPACES).some((w) => w === "table" || w === "flex" || w === "grid"));
+/** Text of only HTML white space (a reference to one counts; &nbsp; isn't). */
+const spaceOnly = (raw: string) => /^[ \t\n\r\f]*$/.test(raw.includes("&") ? decodeEntities(raw) : raw);
+
+/* Markers. A marker type: "1", "a", "A", "i" or "I" (numbered so), "disc",
+   "circle" or "square" (bullets), "none", "inherit" (what's around it: an
+   item's list's, a list's item's), or "" (not set here: a browser's own;
+   the page's lists are numbered or have discs at every level). */
+
+/** list-style-type's words. Counter styles not drawn here are numbers (one
+    a browser doesn't know is decimal); other bullet shapes are discs. */
 const LIST_TYPES: Record<string, string> = {
-  none: "none", decimal: "1", "lower-alpha": "a", "lower-latin": "a", "upper-alpha": "A", "upper-latin": "A",
-  "lower-roman": "i", "upper-roman": "I",
+  none: "none", decimal: "1", "decimal-leading-zero": "1", "lower-alpha": "a", "lower-latin": "a", "upper-alpha": "A",
+  "upper-latin": "A", "lower-roman": "i", "upper-roman": "I", disc: "disc", circle: "circle", square: "square",
+  "disclosure-open": "disc", "disclosure-closed": "disc", initial: "disc", inherit: "inherit", unset: "inherit",
+  revert: "", "revert-layer": "",
 };
-const OL_CLASSES: Record<string, string> = { a: "lower-alpha", A: "upper-alpha", i: "lower-roman", I: "upper-roman" };
+const CSS_WIDE = new Set(["inherit", "initial", "unset", "revert", "revert-layer"]);
+/** A word that can name a counter style. */
+const COUNTER_NAME = /^(?:--|-?[a-z_\u0080-\uffff\\])[a-z0-9_\-\u0080-\uffff\\]*$/;
+const MARKER_STRING = /^(?:"[^"]*"|'[^']*')$/;
 
-/** The class a list or an item keeps for its markers: hidden, or a list
-    numbered a, A, i or I. A browser reads the type attribute exactly as
-    written (" a" is nothing): 1, a, A, i or I on a numbered list, "none"
-    (any case) on any other list or an item. */
-function markerClass(tag: string, attrs: Map<string, string>, decls: Array<[string, string]>): string {
-  const typeAttr = attrs.get("type") ?? "";
-  let type = tag === "ol" ? (/^[1aAiI]$/.test(typeAttr) ? typeAttr : "") : typeAttr.toLowerCase() === "none" ? "none" : "";
-  for (const [name, v] of decls) {
-    if (name !== "list-style-type" && name !== "list-style") continue;
-    const word = v.split(CSS_SPACES).find((w) => own(LIST_TYPES, w) !== undefined);
-    if (word) type = LIST_TYPES[word];
+/** A list-style-type value as a marker type, or undefined if a browser
+    ignores it. A string is drawn as written: a bullet here. */
+function listTypeOf(v: string): string | undefined {
+  const known = own(LIST_TYPES, v);
+  if (known !== undefined) return known;
+  if (MARKER_STRING.test(v)) return "disc";
+  return COUNTER_NAME.test(v) ? "1" : undefined;
+}
+
+/** A value's words, a bracketed or quoted piece one word ("url(a b)"). */
+function cssWords(v: string): string[] {
+  const words: string[] = [];
+  let word = "";
+  let depth = 0;
+  let quote = "";
+  for (const c of v) {
+    if (quote) {
+      if (c === quote) quote = "";
+    } else if (c === '"' || c === "'") quote = c;
+    else if (c === "(") depth++;
+    else if (c === ")" && depth) depth--;
+    else if (!depth && isCssSpace(c)) {
+      if (word) words.push(word);
+      word = "";
+      continue;
+    }
+    word += c;
   }
-  if (type === "none") return ' class="no-marker"';
-  const ol = tag === "ol" ? own(OL_CLASSES, type) : undefined;
-  return ol ? ` class="ol-${ol}"` : "";
+  if (word) words.push(word);
+  return words;
+}
+
+/** The marker type the list-style shorthand sets, or undefined if a
+    browser ignores it: its type; or none, when a "none" is left for it (a
+    lone "none" is both the type and the image); or else disc, the type it
+    resets to. */
+function listStyleTypeOf(v: string): string | undefined {
+  if (CSS_WIDE.has(v)) return LIST_TYPES[v];
+  let positions = 0;
+  let images = 0;
+  let nones = 0;
+  let type: string | undefined;
+  for (const w of cssWords(v)) {
+    if (w === "inside" || w === "outside") positions++;
+    else if (w === "none") nones++;
+    else if (w.includes("(")) images++;
+    else {
+      const t = listTypeOf(w);
+      if (type !== undefined || t === undefined || CSS_WIDE.has(w)) return undefined;
+      type = t;
+    }
+  }
+  if (positions > 1 || images > 1 || nones + images + (type === undefined ? 0 : 1) > 2) return undefined;
+  if (positions + images + nones === 0 && type === undefined) return undefined;
+  return type ?? (nones ? "none" : "disc");
+}
+
+/** A list's or an item's own marker type: the type attribute's hint (as a
+    browser reads it, exactly: 1, a, A, i or I on a numbered list or an
+    item; none, disc, circle or square in any case on a bulleted list or an
+    item; menu and dir have none), then its style's, which wins. `srcTag`:
+    the element as written. */
+function ownMarker(srcTag: string, attrs: Map<string, string>, decls: Array<[string, string]>): string {
+  const t = attrs.get("type");
+  let type = "";
+  if (t !== undefined) {
+    if ((srcTag === "ol" || srcTag === "li") && /^[1aAiI]$/.test(t)) type = t;
+    else if ((srcTag === "ul" || srcTag === "li") && /^(?:none|disc|circle|square)$/i.test(t)) type = lowerAscii(t);
+  }
+  for (const [name, v] of decls) {
+    const d = name === "list-style-type" ? listTypeOf(v) : name === "list-style" ? listStyleTypeOf(v) : undefined;
+    if (d !== undefined) type = d;
+  }
+  return type;
+}
+
+/** The class each marker type is drawn with (styles.css, .article-body). */
+const MARKER_CLASSES: Record<string, string> = {
+  none: "no-marker", "1": "ol-decimal", a: "ol-lower-alpha", A: "ol-upper-alpha", i: "ol-lower-roman", I: "ol-upper-roman",
+  disc: "ul-disc", circle: "ul-circle", square: "ul-square",
+};
+const markerAttr = (type: string) => {
+  const c = own(MARKER_CLASSES, type);
+  return c ? ` class="${c}"` : "";
+};
+
+/** How an item's own display lays it out: as an item (its marker drawn and
+    counted), as a block (neither: not an item), or on a line (neither). */
+function itemLayout(decls: Array<[string, string]>): "item" | "block" | "line" {
+  const v = displayValueOf(decls);
+  // revert: a browser's own, list-item; inherit: its list's, a block.
+  if (v === undefined || v === "revert" || v.includes("list-item")) return "item";
+  const d = displayOfValue(v);
+  return d === "inline" || d === "atomic" || d === "contents" ? "line" : "block";
 }
 
 /** The ids "#frag" can go to: as written, decoded, and a Google Docs
@@ -1096,6 +1269,8 @@ interface Box {
   pendingBreak: boolean;
   /** Its open inline elements, outermost first. */
   inl: Array<{ key: string; el: Elem }>;
+  /** A list's marker type (what its items have unless theirs differs). */
+  marker?: string;
 }
 
 const newBox = (el: Elem | null, kids: Node[], kind: Box["kind"], auto = false): Box => ({
@@ -1307,7 +1482,7 @@ function writeOut(body: TElem): { nodes: Node[]; links: Elem[]; aliases: Map<str
     const nb = newBox(c, c.kids, "flow");
     boxes.push(nb);
     noteId(src);
-    walk(src, f, depth);
+    walk(src, f, depth, dropsSpace(displayValueOf(declarationsOf(src.attrs))));
     close(nb);
   };
   /** A table as rows and cells; anything else in it (only spacing, column
@@ -1318,33 +1493,44 @@ function writeOut(body: TElem): { nodes: Node[]; links: Elem[]; aliases: Map<str
     takePending(t);
     const id = src.attrs.get("id");
     if (id !== undefined && wanted.has(id) && !aliases.has(id)) name(t, id);
-    const part = (el: TElem, g: Fmt): Fmt | null => {
+    /** A part as it shows (null: not at all), and its look. */
+    const part = (el: TElem, g: Fmt): { el: TElem; f: Fmt } | null => {
       const decls = declarationsOf(el.attrs);
-      return hidden(el, decls) ? null : fmtOf(el.tag, el.attrs, decls, g);
+      const hide = hiding(el, decls);
+      if (hide === "all") return null;
+      return { el: hide === "contents" ? emptied(el) : el, f: fmtOf(el.tag, el.attrs, decls, g) };
     };
     for (let c = src.first; c; c = c.next) {
       if (!isElem(c)) continue;
-      const g = part(c, f);
-      if (!g) continue;
-      if (c.tag === "caption") cell(t, "caption", c, g, depth + 1);
+      const p = part(c, f);
+      if (!p) continue;
+      if (c.tag === "caption") cell(t, "caption", p.el, p.f, depth + 1);
       if (!SECTIONS.has(c.tag)) continue;
       const section: Elem = { tag: c.tag, attrs: "", kids: [] };
       t.kids.push(section);
-      for (let r = c.first; r; r = r.next) {
-        const h = isElem(r) && r.tag === "tr" ? part(r, g) : null;
-        if (!h || !isElem(r)) continue;
+      for (let r = p.el.first; r; r = r.next) {
+        const q = isElem(r) && r.tag === "tr" ? part(r, p.f) : null;
+        if (!q) continue;
         const tr: Elem = { tag: "tr", attrs: "", kids: [] };
         section.kids.push(tr);
-        for (let d = r.first; d; d = d.next) {
+        for (let d = q.el.first; d; d = d.next) {
           if (!isElem(d) || (d.tag !== "td" && d.tag !== "th")) continue;
-          const k = part(d, h);
-          if (k) cell(tr, d.tag, d, k, depth + 3);
+          const k = part(d, q.f);
+          if (k) cell(tr, d.tag, k.el, k.f, depth + 3);
         }
       }
     }
   };
-  /** An item; one that's in no list gets one (a browser shows its marker). */
-  const item = (src: TElem, f: Fmt, decls: Array<[string, string]>, depth: number) => {
+  /** The marker type what's open passes on (CSS's inheritance): the
+      nearest list's or item's, or a page's own, disc. */
+  const inherited = () => {
+    for (let k = boxes.length - 1; k >= 0; k--) if (boxes[k].marker !== undefined) return boxes[k].marker as string;
+    return "disc";
+  };
+  /** An item; one that's in no list gets one (a browser shows its marker).
+      `empty`: hidden="until-found" (counted, its marker not drawn); `drop`:
+      as walk's. */
+  const item = (src: TElem, f: Fmt, decls: Array<[string, string]>, depth: number, empty: boolean, drop: boolean) => {
     let loose: Box | null = null;
     const b = blockPlace();
     if (b.kind !== "list") {
@@ -1355,25 +1541,50 @@ function writeOut(body: TElem): { nodes: Node[]; links: Elem[]; aliases: Map<str
         b.kids.push(ul);
       }
       loose = newBox(ul, ul.kids, "list");
+      loose.marker = "disc";
       boxes.push(loose);
     }
-    const nb = open("li", markerClass("li", src.attrs, decls) + keptAttrs("li", src.attrs), "flow");
+    // Its marker is its list's unless its own differs. An item a style lays
+    // out as a block or on a line has none, and its list doesn't count it.
+    const layout = itemLayout(decls);
+    const listType = (loose ?? b).marker ?? "disc";
+    const set = ownMarker(src.tag, src.attrs, decls);
+    const type = set && set !== "inherit" ? set : listType;
+    const drawn = layout === "item" && !empty && type !== "none";
+    const cls =
+      layout === "block" ? ' class="not-item"'
+      : layout === "line" ? ' class="line-item"'
+      : !drawn ? (listType === "none" ? "" : ' class="no-marker"')
+      : type !== listType ? markerAttr(type)
+      : "";
+    const nb = open("li", cls + keptAttrs("li", src.attrs), "flow");
+    nb.marker = type;
+    const li = nb.el as Elem;
+    li.counted = layout === "item";
+    li.marker = drawn;
     noteId(src);
-    walk(src, f, depth);
+    walk(src, f, depth, drop);
     close(loose ?? nb);
   };
 
-  const walk = (el: TElem, f: Fmt, depth: number) => {
+  /** `drop`: the box what's in `el` is laid out in draws no text of only
+      white space (dropsSpace). */
+  const walk = (el: TElem, f: Fmt, depth: number, drop = false) => {
     for (let c = el.first; c; c = c.next) {
-      if (isElem(c)) visit(c, f, depth + 1);
-      else textRun(c.raw, f);
+      if (isElem(c)) visit(c, f, depth + 1, drop);
+      else if (!(drop && spaceOnly(c.raw))) textRun(c.raw, f);
     }
   };
-  const visit = (el: TElem, f: Fmt, depth: number) => {
-    if (depth > MAX_TREE_DEPTH || SKIP.has(el.tag)) return;
-    const decls = declarationsOf(el.attrs);
-    if (hidden(el, decls)) return;
+  const visit = (node: TElem, f: Fmt, depth: number, drop = false) => {
+    if (depth > MAX_TREE_DEPTH || SKIP.has(node.tag)) return;
+    const decls = declarationsOf(node.attrs);
+    const hide = hiding(node, decls);
+    if (hide === "all") return;
+    const el = hide === "contents" ? emptied(node) : node;
     const g = fmtOf(el.tag, el.attrs, decls, f);
+    // What's in an element without a box (contents) is in its parent's.
+    const dv = displayValueOf(decls);
+    const inner = dv === "contents" ? drop : dropsSpace(dv);
     const tag = own(RENAME, el.tag) ?? el.tag;
     if (tag === "img") {
       const img = imageOf(el.attrs);
@@ -1395,23 +1606,31 @@ function writeOut(body: TElem): { nodes: Node[]; links: Elem[]; aliases: Map<str
     }
     if (tag === "table") return table(el, g, depth);
     const b = top();
-    if (BLOCK.has(tag) && !(b.kind === "line" && !b.auto)) {
-      if (tag === "li") return item(el, g, decls, depth);
+    const display = dv === undefined ? undefined : displayOfValue(dv);
+    const inLine = display === "inline" || display === "atomic" || display === "contents";
+    // A paragraph, heading, quote or figure a style puts on a line isn't
+    // kept: what's in it joins the line (lists and items keep their markers).
+    if (BLOCK.has(tag) && !(inLine && FLATTENED.has(tag)) && !(b.kind === "line" && !b.auto)) {
+      if (tag === "li") return item(el, g, decls, depth, hide === "contents", inner);
       const kind = tag === "ul" || tag === "ol" ? "list" : tag === "p" || HEADINGS.has(tag) ? "line" : "flow";
-      const attrs = kind === "list" ? markerClass(tag, el.attrs, decls) + keptAttrs(tag, el.attrs) : "";
+      // A list's markers: its own type, when not its kind's.
+      const base = tag === "ol" ? "1" : "disc";
+      const set = kind === "list" ? ownMarker(el.tag, el.attrs, decls) : "";
+      const marker = set === "inherit" ? inherited() : set || base;
+      const attrs = kind === "list" ? (marker === base ? "" : markerAttr(marker)) + keptAttrs(tag, el.attrs) : "";
       const nb = open(tag, attrs, kind);
+      if (kind === "list") nb.marker = marker;
       noteId(el);
-      walk(el, g, depth);
+      walk(el, g, depth, inner);
       close(nb);
       return;
     }
     // A block that isn't kept (or one in a paragraph or heading): its own
     // paragraph, or its own lines. Its style can make it one, or not.
-    const display = displayOf(decls);
-    const block = display === "block" ? true : display === "inline" || display === "contents" ? false : BLOCK.has(tag) || SEPARATOR.has(tag);
+    const block = display === "block" ? true : inLine ? false : BLOCK.has(tag) || SEPARATOR.has(tag);
     if (block) boundary();
     noteId(el);
-    walk(el, g, depth);
+    walk(el, g, depth, inner);
     if (block) boundary();
   };
 
@@ -1571,8 +1790,9 @@ function stripTokens(list: Node[], reading: { left: number }): boolean {
     headings, tables; an empty link or bold goes, its spaces stay. A table's
     rows and cells stay, for its shape. A block that goes still ended a line
     (a browser puts what follows it on a new one, even when the block is
-    empty): a line break takes its place. */
-function prune(list: Node[], line: LineState = { open: false, owed: false }, shown = new WeakSet<Node>()): Node[] {
+    empty): a line break takes its place. `first`: the body as written (not
+    yet with any token taken out). */
+function prune(list: Node[], line: LineState = { open: false, owed: false }, shown = new WeakSet<Node>(), first = false): Node[] {
   const out: Node[] = [];
   const put = (n: Node, endsLine: boolean) => {
     if (line.owed) out.push({ leaf: "br", soft: true });
@@ -1601,17 +1821,25 @@ function prune(list: Node[], line: LineState = { open: false, owed: false }, sho
       else put(c, true);
     } else if (INLINE.has(c.tag)) {
       // On the same line as what's around it.
-      c.kids = prune(c.kids, line, shown);
+      c.kids = prune(c.kids, line, shown, first);
       if (c.kids.some(lit)) {
         shown.add(c);
         out.push(c);
       } else for (const k of c.kids) out.push(k);
     } else {
-      c.kids = prune(c.kids, undefined, shown);
+      c.kids = prune(c.kids, undefined, shown, first);
       trimBreak(c.kids);
-      const showing = c.kids.some(lit);
+      let showing = c.kids.some(lit);
+      // An item empty as written stays, as a browser draws it: its list
+      // counts it, and its marker shows. One a token's going emptied goes
+      // (what was either side of it can meet: a token, also taken out).
+      const blank = !!c.counted && !showing && (first || !!c.blank);
+      if (blank) {
+        c.blank = true;
+        showing = !!c.marker;
+      }
       if (showing) shown.add(c);
-      if (TABLE_SHAPE.has(c.tag) || showing) {
+      if (TABLE_SHAPE.has(c.tag) || blank || showing) {
         out.push(c);
         line.open = line.owed = false;
       } else line.owed ||= line.open;
@@ -1715,7 +1943,7 @@ export function articleBody(contentHtml: string, opts: { eagerFirstImage?: boole
     // Taking a token out can empty an item between two halves of another
     // ("{{<li>{{product:a}}</li>product:b}}"): it goes, and they meet. So
     // again until none is left (each round takes text out, so it ends).
-    let kept = prune([node]);
+    let kept = prune([node], undefined, undefined, true);
     for (let round = 0; stripTokens(kept, reading); round++) {
       kept = prune(kept);
       if (round >= MAX_PASSES) {
