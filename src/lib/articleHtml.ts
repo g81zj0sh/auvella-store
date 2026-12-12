@@ -86,6 +86,12 @@ const MAX_TREE_DEPTH = 400;
 /** {{product:...}} taken out again while taking one out leaves another -
     past this many rounds, the braces themselves go. */
 const MAX_PASSES = 16;
+/** Link addresses written for one article, in characters (a real article's
+    are a few thousand); past this, text is left unlinked. */
+const MAX_LINK_CHARS = 1_000_000;
+/** An article's HTML is read up to this many characters (a real article's
+    is under 100,000); the rest is left out. */
+const MAX_BODY_CHARS = 1_000_000;
 
 function own<T>(map: Record<string, T>, key: string): T | undefined {
   return Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
@@ -740,22 +746,84 @@ interface Fmt {
 }
 const PLAIN: Fmt = { weight: 400, italic: false, strike: false, script: "", link: null, pre: false };
 
-/** A style attribute's declarations in order: [name, value], lowercase. */
+/** The properties read here; a style's others change nothing shown here. */
+const READ_PROPERTIES = new Set([
+  "font-weight", "font-style", "font", "text-decoration", "text-decoration-line", "vertical-align", "white-space",
+  "white-space-collapse", "display", "list-style-type", "list-style",
+]);
+/** At most this many of a style's declarations are read (the last ones). */
+const MAX_DECLARATIONS = 32;
+const IMPORTANT = /!\s*important\s*$/i;
+
+/** A style attribute's declarations of the READ_PROPERTIES, as the cascade
+    applies them: [name, value], lowercase, in order, the !important ones
+    after the rest (they win over any other). Read as CSS reads it, in one
+    pass: a comment is nothing between two words (one never closed runs to
+    the end), and a ";" in quotes, in brackets (each closed by its own
+    kind) or escaped doesn't end a declaration. */
 function declarations(style: string | undefined): Array<[string, string]> {
-  const out: Array<[string, string]> = [];
-  if (!style) return out;
-  for (const part of style.replace(/\/\*[\s\S]*?\*\//g, "").split(";")) {
-    const colon = part.indexOf(":");
-    if (colon < 0) continue;
-    const name = part.slice(0, colon).trim().toLowerCase();
-    const value = part
-      .slice(colon + 1)
-      .replace(/!\s*important\s*$/i, "")
-      .trim()
-      .toLowerCase();
-    if (name && value) out.push([name, value]);
+  if (!style) return [];
+  const parts: string[] = [];
+  let part = "";
+  /** Where the text not yet added to `part` starts. */
+  let from = 0;
+  let quote = "";
+  /** The closing bracket each open one waits for, innermost last. */
+  const closers: string[] = [];
+  const n = style.length;
+  let i = 0;
+  for (; i < n; i++) {
+    const c = style[i];
+    if (c === "\\") {
+      if (style[i + 1] !== "\n") i++;
+      continue;
+    }
+    if (quote) {
+      if (c === quote || c === "\n") quote = "";
+      continue;
+    }
+    if (c === "/" && style[i + 1] === "*") {
+      part += `${style.slice(from, i)} `;
+      const end = style.indexOf("*/", i + 2);
+      if (end < 0) {
+        from = i = n;
+        break;
+      }
+      i = end + 1;
+      from = end + 2;
+    } else if (c === '"' || c === "'") quote = c;
+    else if (c === "(") closers.push(")");
+    else if (c === "[") closers.push("]");
+    else if (c === "{") closers.push("}");
+    else if (closers.length && c === closers[closers.length - 1]) closers.pop();
+    else if (c === ";" && !closers.length) {
+      parts.push(part + style.slice(from, i));
+      part = "";
+      from = i + 1;
+    }
   }
-  return out;
+  parts.push(part + style.slice(from, Math.min(i, n)));
+  const normal: Array<[string, string]> = [];
+  const important: Array<[string, string]> = [];
+  for (const p of parts) {
+    const colon = p.indexOf(":");
+    if (colon < 0) continue;
+    const name = p.slice(0, colon).trim().toLowerCase();
+    if (!READ_PROPERTIES.has(name)) continue;
+    const raw = p.slice(colon + 1);
+    const value = raw.replace(IMPORTANT, "").trim().toLowerCase();
+    if (value) (IMPORTANT.test(raw) ? important : normal).push([name, value]);
+  }
+  return normal.concat(important).slice(-MAX_DECLARATIONS);
+}
+
+/** Read once per element as written: the copies HTML makes of it (bold
+    left open, reopened in each paragraph after it) share its attributes. */
+const DECLARATIONS = new WeakMap<Map<string, string>, Array<[string, string]>>();
+function declarationsOf(attrs: Map<string, string>): Array<[string, string]> {
+  let decls = DECLARATIONS.get(attrs);
+  if (!decls) DECLARATIONS.set(attrs, (decls = declarations(attrs.get("style"))));
+  return decls;
 }
 
 const lastValue = (decls: Array<[string, string]>, name: string) => {
@@ -797,6 +865,14 @@ function linkOf(href: string): Fmt["link"] {
   return v.startsWith("#") ? { frag: v.slice(1) } : linkHref(v);
 }
 
+/** linkOf, once per element as written (as DECLARATIONS). */
+const LINKS = new WeakMap<Map<string, string>, Fmt["link"]>();
+function linkOfAttrs(attrs: Map<string, string>): Fmt["link"] {
+  let link = LINKS.get(attrs);
+  if (link === undefined) LINKS.set(attrs, (link = linkOf(attrs.get("href") ?? "")));
+  return link;
+}
+
 function fmtOf(tag: string, attrs: Map<string, string>, decls: Array<[string, string]>, f: Fmt): Fmt {
   let weight = tag === "b" || tag === "strong" ? (weightOf("bolder", f.weight) as number) : f.weight;
   if (/^h[1-6]$/.test(tag) || tag === "th") weight = 400;
@@ -809,7 +885,7 @@ function fmtOf(tag: string, attrs: Map<string, string>, decls: Array<[string, st
   // nowrap cell don't.
   let pre = tag === "pre" || tag === "listing" ? true : tag === "nobr" || ((tag === "td" || tag === "th") && attrs.has("nowrap")) ? false : f.pre;
   let link = f.link;
-  if (tag === "a" && attrs.has("href")) link = linkOf(attrs.get("href")!);
+  if (tag === "a" && attrs.has("href")) link = linkOfAttrs(attrs);
   /** Raised or lowered text only ever applies to text on a line: a block
       in a sup isn't raised. */
   const block = BLOCK_LEVEL.has(tag);
@@ -923,6 +999,11 @@ function writeOut(body: TElem): { nodes: Node[]; links: Elem[]; aliases: Map<str
   const wanted = fragmentTargets(body);
   const aliases = new Map<string, string>();
   const used = new Set<string>();
+  /** For each id made from more than one target: the next number to try
+      (so many targets with one name are numbered in one go, not each from 2). */
+  const nextNumber = new Map<string, number>();
+  /** Link addresses written so far (MAX_LINK_CHARS). */
+  let linkChars = 0;
   let pendingIds: string[] = [];
   const top = () => boxes[boxes.length - 1];
 
@@ -930,7 +1011,12 @@ function writeOut(body: TElem): { nodes: Node[]; links: Elem[]; aliases: Map<str
     if (!el.id) {
       const base = `article-${raw.replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "x"}`;
       let id = base;
-      for (let k = 2; used.has(id); k++) id = `${base}-${k}`;
+      if (used.has(id)) {
+        let k = nextNumber.get(base) ?? 2;
+        do id = `${base}-${k++}`;
+        while (used.has(id));
+        nextNumber.set(base, k);
+      }
       used.add(id);
       el.id = id;
     }
@@ -950,12 +1036,32 @@ function writeOut(body: TElem): { nodes: Node[]; links: Elem[]; aliases: Map<str
   };
 
   const append = (b: Box, n: Node) => (b.inl.length ? b.inl[b.inl.length - 1].el.kids : b.kids).push(n);
+  /** A short name for each address ("a0", "#0"...), so links to the same
+      place are one: worked out once per link, however long its address. */
+  const linkNames = new Map<string, string>();
+  const linkKeys = new WeakMap<NonNullable<Fmt["link"]>, string>();
+  const keyOf = (l: NonNullable<Fmt["link"]>): string => {
+    let key = linkKeys.get(l);
+    if (key === undefined) {
+      const full = "frag" in l ? `#${l.frag}` : `a ${l.href}`;
+      key = linkNames.get(full);
+      if (key === undefined) linkNames.set(full, (key = `${full[0]}${linkNames.size}`));
+      linkKeys.set(l, key);
+    }
+    return key;
+  };
   /** Opens and closes inline elements so what comes next is in exactly the
       ones `f` asks for (in the order a, strong, em, s, sub/sup). */
   const sync = (b: Box, f: Fmt) => {
     const keys: string[] = [];
-    const l = f.link;
-    if (l) keys.push("frag" in l ? `#${l.frag}` : `a ${l.href}`);
+    let l = f.link;
+    if (l && !("frag" in l) && b.inl[0]?.key !== keyOf(l)) {
+      // A link around many blocks is written again in each (as a browser
+      // shows it): past MAX_LINK_CHARS of addresses, the text goes unlinked.
+      if (linkChars + l.href.length > MAX_LINK_CHARS) l = null;
+      else linkChars += l.href.length;
+    }
+    if (l) keys.push(keyOf(l));
     if (f.weight >= 600) keys.push("strong");
     if (f.italic) keys.push("em");
     if (f.strike) keys.push("s");
@@ -1078,7 +1184,7 @@ function writeOut(body: TElem): { nodes: Node[]; links: Elem[]; aliases: Map<str
     const id = src.attrs.get("id");
     if (id !== undefined && wanted.has(id) && !aliases.has(id)) name(t, id);
     const part = (el: TElem, g: Fmt): Fmt | null => {
-      const decls = declarations(el.attrs.get("style"));
+      const decls = declarationsOf(el.attrs);
       return hidden(el, decls) ? null : fmtOf(el.tag, el.attrs, decls, g);
     };
     for (let c = src.first; c; c = c.next) {
@@ -1130,7 +1236,7 @@ function writeOut(body: TElem): { nodes: Node[]; links: Elem[]; aliases: Map<str
   };
   const visit = (el: TElem, f: Fmt, depth: number) => {
     if (depth > MAX_TREE_DEPTH || SKIP.has(el.tag)) return;
-    const decls = declarations(el.attrs.get("style"));
+    const decls = declarationsOf(el.attrs);
     if (hidden(el, decls)) return;
     const g = fmtOf(el.tag, el.attrs, decls, f);
     const tag = own(RENAME, el.tag) ?? el.tag;
@@ -1322,20 +1428,12 @@ function stripTokens(list: Node[]): boolean {
   return cut;
 }
 
-/** Whether `c` shows anything: text, an image, a rule. */
-function shows(c: Node): boolean {
-  if ("raw" in c) return showsText(c.raw);
-  if ("img" in c) return true;
-  if ("leaf" in c) return c.leaf === "hr";
-  return c.kids.some(shows);
-}
-
 /** `list` without what shows nothing: empty paragraphs, items, lists,
     headings, tables; an empty link or bold goes, its spaces stay. A table's
     rows and cells stay, for its shape. A block that goes still ended a line
     (a browser puts what follows it on a new one, even when the block is
     empty): a line break takes its place. */
-function prune(list: Node[], line: LineState = { open: false, owed: false }): Node[] {
+function prune(list: Node[], line: LineState = { open: false, owed: false }, shown = new WeakSet<Node>()): Node[] {
   const out: Node[] = [];
   const put = (n: Node, endsLine: boolean) => {
     if (line.owed) out.push({ leaf: "br", soft: true });
@@ -1343,11 +1441,17 @@ function prune(list: Node[], line: LineState = { open: false, owed: false }): No
     line.owed = false;
     line.open = !endsLine;
   };
+  /** Whether `k` (pruned already) shows anything - text, an image, a rule:
+      `shown` has each text that does and each element with one in it, so
+      no text is read more than once. */
+  const lit = (k: Node) => ("img" in k ? true : "leaf" in k ? k.leaf === "hr" : shown.has(k));
   for (const c of list) {
     if ("raw" in c) {
       if (!c.raw) continue;
-      if (showsText(c.raw)) put(c, false);
-      else out.push(c); // spacing
+      if (showsText(c.raw)) {
+        shown.add(c);
+        put(c, false);
+      } else out.push(c); // spacing
     } else if ("img" in c) put(c, false);
     else if ("leaf" in c) {
       if (c.leaf === "hr") {
@@ -1358,13 +1462,17 @@ function prune(list: Node[], line: LineState = { open: false, owed: false }): No
       else put(c, true);
     } else if (INLINE.has(c.tag)) {
       // On the same line as what's around it.
-      c.kids = prune(c.kids, line);
-      if (c.kids.some(shows)) out.push(c);
-      else for (const k of c.kids) out.push(k);
+      c.kids = prune(c.kids, line, shown);
+      if (c.kids.some(lit)) {
+        shown.add(c);
+        out.push(c);
+      } else for (const k of c.kids) out.push(k);
     } else {
-      c.kids = prune(c.kids);
+      c.kids = prune(c.kids, undefined, shown);
       trimBreak(c.kids);
-      if (TABLE_SHAPE.has(c.tag) || c.kids.some(shows)) {
+      const showing = c.kids.some(lit);
+      if (showing) shown.add(c);
+      if (TABLE_SHAPE.has(c.tag) || showing) {
         out.push(c);
         line.open = line.owed = false;
       } else line.owed ||= line.open;
@@ -1428,8 +1536,8 @@ function html(list: Node[], images: { eager: boolean; seen: number }): string {
 
 /** Shopify's article HTML -> the page's body. */
 export function articleBody(contentHtml: string, opts: { eagerFirstImage?: boolean } = {}): ArticleBody {
-  // As a browser reads it: no NULs, line breaks as "\n".
-  const source = String(contentHtml ?? "").replace(/\u0000/g, "").replace(/\r\n?/g, "\n");
+  // As a browser reads it: no NULs, line breaks as "\n" (MAX_BODY_CHARS of it).
+  const source = capped(contentHtml).replace(/\u0000/g, "").replace(/\r\n?/g, "\n");
   const { nodes, links, aliases } = writeOut(buildTree(dropContainers(tokenize(source)), decodeEntities, MAX_DEPTH));
 
   type Item = { node: Node } | { handle: string };
@@ -1500,6 +1608,49 @@ export function articleBody(contentHtml: string, opts: { eagerFirstImage?: boole
   return { segments, handles: [...seen], text };
 }
 
+/** The first MAX_BODY_CHARS of an article's HTML (not half an emoji). */
+function capped(contentHtml: unknown): string {
+  const s = String(contentHtml ?? "");
+  if (s.length <= MAX_BODY_CHARS) return s;
+  const last = s.charCodeAt(MAX_BODY_CHARS - 1);
+  return s.slice(0, last >= 0xd800 && last <= 0xdbff ? MAX_BODY_CHARS - 1 : MAX_BODY_CHARS);
+}
+
+/** HTML's text, roughly: each tag a space (one pass, whatever the input). */
+function tagsOut(html: string): string {
+  let s = "";
+  for (let i = 0; ; ) {
+    const lt = html.indexOf("<", i);
+    if (lt < 0) return s + html.slice(i);
+    s += `${html.slice(i, lt)} `;
+    const gt = html.indexOf(">", lt + 1);
+    if (gt < 0) return s;
+    i = gt + 1;
+  }
+}
+
+/** articleBody, for the page: should it ever fail on an article (it's tested
+    on hostile HTML, but a page must not break on one it wasn't), the article
+    is its words in one plain paragraph, {{product:...}} left out. */
+export function articleBodyOrText(contentHtml: string, opts: { eagerFirstImage?: boolean } = {}): ArticleBody {
+  try {
+    return articleBody(contentHtml, opts);
+  } catch (err) {
+    console.error("[articleHtml] article shown as plain text:", err);
+    try {
+      return textOnlyBody(contentHtml);
+    } catch {
+      return { segments: [], handles: [], text: "" };
+    }
+  }
+}
+
+/** The fallback above. */
+function textOnlyBody(contentHtml: string): ArticleBody {
+  const text = cleanText(tagsOut(capped(contentHtml)));
+  return { segments: text ? [{ kind: "html", html: `<p>${attr(text)}</p>` }] : [], handles: [], text };
+}
+
 /** The tree step on its own, for the tests (unused by the site, so left out
     of its build): the tree as tags and text, attributes sorted, raw-text
     elements empty. */
@@ -1529,4 +1680,5 @@ export const __test = {
     ),
   entityNames: () => Object.keys(NAMED),
   legacyNames: () => Object.keys(LEGACY),
+  textOnlyBody,
 };

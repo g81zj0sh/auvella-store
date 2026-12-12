@@ -8,9 +8,10 @@
  *
  * Not here: svg/math content, select, template, frameset (lib/articleHtml
  * leaves those out before), quirks mode (the page has a doctype). Past
- * `maxDepth` open elements a start tag is ignored, and past MAX_FORMATTING
- * formatting elements the oldest is forgotten (a browser has no such limits;
- * they keep every step short on any input).
+ * `maxDepth` open elements a start tag is ignored, past MAX_FORMATTING
+ * formatting elements the oldest is forgotten, and once MAX_REOPEN is spent
+ * formatting isn't reopened in later blocks (a browser has no such limits;
+ * they keep every step short, and the tree small, on any input).
  */
 
 export type Token =
@@ -87,6 +88,11 @@ const CELL_IGNORED_END = set("body caption col colgroup html");
 const CELL_EXIT_END = set("table tbody tfoot thead tr");
 
 const MAX_FORMATTING = 64;
+/** Formatting left open is reopened in every block after it (bold that never
+    ends): at most this much per article, each copy counting 16 plus its
+    attributes' length. A real article reopens a few hundred; past it, what
+    follows isn't in that formatting. */
+const MAX_REOPEN = 1_000_000;
 
 const enum Mode {
   Body,
@@ -138,6 +144,13 @@ function insert(parent: TElem, n: TNode, before: TNode | null) {
   else parent.last = n;
 }
 
+/** What reopening `el` costs (MAX_REOPEN). */
+function reopenCost(el: TElem): number {
+  let cost = 16;
+  for (const v of el.attrs.values()) cost += v.length;
+  return cost;
+}
+
 function sameAttrs(a: Map<string, string>, b: Map<string, string>): boolean {
   if (a.size !== b.size) return false;
   for (const [k, v] of a) if (b.get(k) !== v) return false;
@@ -162,6 +175,8 @@ export function buildTree(tokens: Token[], decode: (raw: string) => string, maxD
       without opening the formatting elements again (as Chrome does); the
       first other step goes back to the body. */
   let afterBody = false;
+  /** Spent of MAX_REOPEN. */
+  let reopened = 0;
 
   const cur = () => stack[stack.length - 1];
   const push = (el: TElem) => {
@@ -267,7 +282,11 @@ export function buildTree(tokens: Token[], decode: (raw: string) => string, maxD
     }
     for (; k < afe.length && stack.length < maxDepth; k++) {
       const old = afe[k]!;
-      afe[k] = insertElement(old.tag, new Map(old.attrs));
+      const cost = reopenCost(old);
+      if (reopened + cost > MAX_REOPEN) return;
+      reopened += cost;
+      // The copy shares the attributes: nothing changes them once read.
+      afe[k] = insertElement(old.tag, old.attrs);
     }
   };
   const clearToMarker = () => {
@@ -324,7 +343,7 @@ export function buildTree(tokens: Token[], decode: (raw: string) => string, maxD
           node.open = false;
           continue;
         }
-        const clone = make(node.tag, new Map(node.attrs));
+        const clone = make(node.tag, node.attrs);
         afe[ai] = clone;
         stack[ni] = clone;
         clone.open = true;
@@ -336,7 +355,7 @@ export function buildTree(tokens: Token[], decode: (raw: string) => string, maxD
       }
       const [parent, before] = where(common);
       insert(parent, last, before);
-      const nfe = make(fe.tag, new Map(fe.attrs));
+      const nfe = make(fe.tag, fe.attrs);
       while (furthest.first) insert(nfe, furthest.first, null);
       insert(furthest, nfe, null);
       const at = afe.indexOf(fe);

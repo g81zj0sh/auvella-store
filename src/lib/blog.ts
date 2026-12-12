@@ -1,6 +1,6 @@
 import { storefrontApiRequest, type ShopifyProduct } from "@/lib/shopify";
 import { withoutHidden } from "@/lib/perks";
-import { articleBody, cleanText, clipAtWord, type BodySegment } from "@/lib/articleHtml";
+import { articleBodyOrText, cleanText, clipAtWord, type BodySegment } from "@/lib/articleHtml";
 
 /*
  * v255 (blog brief, 11 Dec 2026): "Style notes" - how-to and outfit articles
@@ -234,7 +234,7 @@ export async function fetchArticlePage(handle: string): Promise<ArticlePageData>
   }
   const image = toImage(a.image);
   // The featured image is the first on the page; without one, the body's is.
-  const body = articleBody(typeof a.contentHtml === "string" ? a.contentHtml : "", { eagerFirstImage: !image });
+  const body = articleBodyOrText(typeof a.contentHtml === "string" ? a.contentHtml : "", { eagerFirstImage: !image });
   const title = cleanText(a.title);
   const readNext: ArticleTile[] = (blog.articles?.nodes ?? [])
     .filter((n: any) => n && typeof n.handle === "string" && n.handle && n.handle !== a.handle)
