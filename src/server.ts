@@ -5,7 +5,7 @@ import { FULL_CATALOG_TABLES } from "./lib/catalogTablesFull";
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 import { legacyRedirect } from "./lib/legacyRedirects";
-import { focusCollectionRedirect } from "./lib/focusStore";
+import { FOCUS_COLLECTION_PATH, focusCollectionRedirect } from "./lib/focusStore";
 import { adLandingTarget, canSwapAddress, withAddressSwap } from "./lib/adLanding";
 import { productViews } from "./lib/productViewsApi";
 import { countryApi } from "./lib/countryApi";
@@ -163,7 +163,30 @@ export default {
         // other collection is a TEMPORARY redirect to Bodysuits, query kept -
         // the categories may come back (lib/focusStore).
         const focus = focusCollectionRedirect(url);
-        if (focus) return new Response(null, { status: 302, headers: { Location: focus } });
+        if (focus) {
+          // v256 (SEO brief 5.7): the Bodysuits page under another spelling
+          // (/collections/bodysuits/, /Collections/Bodysuits) is the same
+          // page: permanent. Other collections stay TEMPORARY (302) while the
+          // bodysuits-only focus lasts.
+          const same = url.pathname.replace(/\/+$/, "").toLowerCase() === FOCUS_COLLECTION_PATH;
+          return new Response(null, { status: same ? 301 : 302, headers: { Location: focus } });
+        }
+        // v256 (SEO brief 5.7): any other trailing slash is one permanent
+        // redirect to the same path without it, query kept (the router
+        // answered 307). After the old-theme redirects above, so /blogs/news/
+        // still goes straight to /blog and the cart and checkout links to www
+        // stay as they are.
+        if (
+          url.pathname.length > 1 &&
+          url.pathname.endsWith("/") &&
+          !url.pathname.startsWith("/_serverFn") &&
+          !url.pathname.startsWith("/api/")
+        ) {
+          // One leading slash only: a Location of "//other.site" would send
+          // people to another site.
+          const bare = url.pathname.replace(/\/+$/, "").replace(/^\/+/, "/") || "/";
+          return new Response(null, { status: 301, headers: { Location: `${bare}${url.search}` } });
+        }
       }
       return await renderPage(request, env, ctx);
     } catch (error) {
