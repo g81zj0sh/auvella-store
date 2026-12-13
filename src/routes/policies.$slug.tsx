@@ -18,10 +18,14 @@ const POLICY_MAP: Record<string, string> = {
 
 export const Route = createFileRoute("/policies/$slug")({
   loader: ({ params }) => {
-    const target = POLICY_MAP[params.slug] ?? "privacy";
     // v256 (SEO brief 5.7): Shopify's fixed policy URLs always map to the same
-    // page, so the move is permanent (was the router's 307).
-    throw redirect({ to: "/pages/$slug", params: { slug: target }, replace: true, statusCode: 301 });
+    // page, so their move is permanent (was the router's 307). Any other
+    // /policies/ address keeps the temporary redirect to the privacy page, as
+    // before - own keys only, so /policies/constructor isn't sent to a page
+    // named after a JavaScript function.
+    const known = Object.prototype.hasOwnProperty.call(POLICY_MAP, params.slug);
+    const target = known ? POLICY_MAP[params.slug] : "privacy";
+    throw redirect({ to: "/pages/$slug", params: { slug: target }, replace: true, statusCode: known ? 301 : 307 });
   },
   component: () => null,
 });
