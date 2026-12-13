@@ -60,6 +60,10 @@ export function AddOnRow({
   const { data, isPending } = useQuery({
     ...addOnsQuery,
     initialData: initial?.length ? initial : undefined,
+    // Dated "long ago", so the browser still fetches live stock and prices
+    // once it has drawn them (as before v256): the page may be an edge copy
+    // up to 5 minutes old.
+    initialDataUpdatedAt: initial?.length ? 0 : undefined,
   });
   const products = (data ?? []).filter((p) => isAddOn(p.node.handle));
   // While loading, the same space as the cards (no jump under the button).
