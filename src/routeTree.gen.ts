@@ -15,6 +15,8 @@ import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as TrackingRouteImport } from './routes/tracking'
 import { Route as AccountIndexRouteImport } from './routes/account.index'
 import { Route as AccountCallbackRouteImport } from './routes/account.callback'
+import { Route as BlogIndexRouteImport } from './routes/blog.index'
+import { Route as BlogHandleRouteImport } from './routes/blog.$handle'
 import { Route as CollectionsHandleRouteImport } from './routes/collections.$handle'
 import { Route as PagesSlugRouteImport } from './routes/pages.$slug'
 import { Route as PoliciesSlugRouteImport } from './routes/policies.$slug'
@@ -50,6 +52,16 @@ const AccountCallbackRoute = AccountCallbackRouteImport.update({
   path: '/account/callback',
   getParentRoute: () => rootRouteImport,
 } as any)
+const BlogIndexRoute = BlogIndexRouteImport.update({
+  id: '/blog/',
+  path: '/blog/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BlogHandleRoute = BlogHandleRouteImport.update({
+  id: '/blog/$handle',
+  path: '/blog/$handle',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const CollectionsHandleRoute = CollectionsHandleRouteImport.update({
   id: '/collections/$handle',
   path: '/collections/$handle',
@@ -77,11 +89,13 @@ export interface FileRoutesByFullPath {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/tracking': typeof TrackingRoute
   '/account/callback': typeof AccountCallbackRoute
+  '/blog/$handle': typeof BlogHandleRoute
   '/collections/$handle': typeof CollectionsHandleRoute
   '/pages/$slug': typeof PagesSlugRoute
   '/policies/$slug': typeof PoliciesSlugRoute
   '/product/$handle': typeof ProductHandleRoute
   '/account/': typeof AccountIndexRoute
+  '/blog/': typeof BlogIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -89,11 +103,13 @@ export interface FileRoutesByTo {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/tracking': typeof TrackingRoute
   '/account/callback': typeof AccountCallbackRoute
+  '/blog/$handle': typeof BlogHandleRoute
   '/collections/$handle': typeof CollectionsHandleRoute
   '/pages/$slug': typeof PagesSlugRoute
   '/policies/$slug': typeof PoliciesSlugRoute
   '/product/$handle': typeof ProductHandleRoute
   '/account': typeof AccountIndexRoute
+  '/blog': typeof BlogIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -102,11 +118,13 @@ export interface FileRoutesById {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/tracking': typeof TrackingRoute
   '/account/callback': typeof AccountCallbackRoute
+  '/blog/$handle': typeof BlogHandleRoute
   '/collections/$handle': typeof CollectionsHandleRoute
   '/pages/$slug': typeof PagesSlugRoute
   '/policies/$slug': typeof PoliciesSlugRoute
   '/product/$handle': typeof ProductHandleRoute
   '/account/': typeof AccountIndexRoute
+  '/blog/': typeof BlogIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -116,11 +134,13 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/tracking'
     | '/account/callback'
+    | '/blog/$handle'
     | '/collections/$handle'
     | '/pages/$slug'
     | '/policies/$slug'
     | '/product/$handle'
     | '/account/'
+    | '/blog/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -128,11 +148,13 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/tracking'
     | '/account/callback'
+    | '/blog/$handle'
     | '/collections/$handle'
     | '/pages/$slug'
     | '/policies/$slug'
     | '/product/$handle'
     | '/account'
+    | '/blog'
   id:
     | '__root__'
     | '/'
@@ -140,11 +162,13 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/tracking'
     | '/account/callback'
+    | '/blog/$handle'
     | '/collections/$handle'
     | '/pages/$slug'
     | '/policies/$slug'
     | '/product/$handle'
     | '/account/'
+    | '/blog/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -153,11 +177,13 @@ export interface RootRouteChildren {
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   TrackingRoute: typeof TrackingRoute
   AccountCallbackRoute: typeof AccountCallbackRoute
+  BlogHandleRoute: typeof BlogHandleRoute
   CollectionsHandleRoute: typeof CollectionsHandleRoute
   PagesSlugRoute: typeof PagesSlugRoute
   PoliciesSlugRoute: typeof PoliciesSlugRoute
   ProductHandleRoute: typeof ProductHandleRoute
   AccountIndexRoute: typeof AccountIndexRoute
+  BlogIndexRoute: typeof BlogIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -204,6 +230,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AccountCallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/blog/': {
+      id: '/blog/'
+      path: '/blog'
+      fullPath: '/blog/'
+      preLoaderRoute: typeof BlogIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/blog/$handle': {
+      id: '/blog/$handle'
+      path: '/blog/$handle'
+      fullPath: '/blog/$handle'
+      preLoaderRoute: typeof BlogHandleRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/collections/$handle': {
       id: '/collections/$handle'
       path: '/collections/$handle'
@@ -241,11 +281,13 @@ const rootRouteChildren: RootRouteChildren = {
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   TrackingRoute: TrackingRoute,
   AccountCallbackRoute: AccountCallbackRoute,
+  BlogHandleRoute: BlogHandleRoute,
   CollectionsHandleRoute: CollectionsHandleRoute,
   PagesSlugRoute: PagesSlugRoute,
   PoliciesSlugRoute: PoliciesSlugRoute,
   ProductHandleRoute: ProductHandleRoute,
   AccountIndexRoute: AccountIndexRoute,
+  BlogIndexRoute: BlogIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

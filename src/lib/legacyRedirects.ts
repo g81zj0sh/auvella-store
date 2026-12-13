@@ -49,6 +49,9 @@ const SHOP_INDEX = /^\/(?:products|collections|collections\/vendors|collections\
 // only the forms carrying a token. A bare /checkout(s) on Shopify opens a new,
 // empty Shop Pay checkout (our bag is a Storefront cart it can't see).
 const SHOPIFY_ONLY = /^\/(?:cart\/.+|checkouts\/.+|\d+\/checkouts\/.+|discount\/.+)$/;
+// An article on the old theme's only blog (News). No "." in the handle, so
+// /blogs/news.atom (the feed) goes to the list.
+const BLOG_ARTICLE = /^\/blogs\/news\/([^/.]+)$/;
 // The old theme's account pages; /account and /account/callback are ours.
 const ACCOUNT_PAGES = /^\/account\/(?:login|register|addresses|logout|orders|activate|reset)(?:\/.*)?$/;
 
@@ -56,8 +59,9 @@ const ACCOUNT_PAGES = /^\/account\/(?:login|register|addresses|logout|orders|act
  * The redirect for an old Shopify-theme URL, or null to let the router answer.
  * Every location is a fixed path, "/product/" plus one path segment, or the
  * fixed Shopify host plus this request's own path — none can leave the site.
- * The query always rides along: old emails and ads carry utm_*, fbclid and
- * Klaviyo's _kx, and the target routes ignore params they don't use.
+ * The query rides along: old emails and ads carry utm_*, fbclid and
+ * Klaviyo's _kx, and the target routes ignore params they don't use - all
+ * but the old blog's page number, which isn't /blog's (it's left out).
  */
 export function legacyRedirect(url: URL): { location: string; status: 301 | 302 } | null {
   // "/Pages/Shipping-Policy/" is the same page as "/pages/shipping-policy".
@@ -77,7 +81,19 @@ export function legacyRedirect(url: URL): { location: string; status: 301 | 302 
   }
 
   if (SHOP_INDEX.test(path)) return { location: `/collections/all${q}`, status: 301 };
-  if (path === "/blogs" || path.startsWith("/blogs/")) return { location: `/${q}`, status: 301 };
+  // v255: the old theme's blog lives at /blog now (Style notes): an article
+  // at /blog/<handle>, and the list, tags and feeds at /blog.
+  const article = path.match(BLOG_ARTICLE);
+  if (article) return { location: `/blog/${article[1]}${q}`, status: 301 };
+  if (path === "/blogs" || path.startsWith("/blogs/")) {
+    // The old theme's page numbers aren't ours (and /blog?page=N past the
+    // last page is a 404): the list from its start, the rest of the query kept.
+    if (!url.searchParams.has("page")) return { location: `/blog${q}`, status: 301 };
+    const params = new URLSearchParams(url.search);
+    params.delete("page");
+    const rest = params.toString();
+    return { location: `/blog${rest ? `?${rest}` : ""}`, status: 301 };
+  }
   // The bag is a drawer here, not a page; same for a bare checkout link.
   if (path === "/cart" || path === "/checkout" || path === "/checkouts") {
     return { location: `/${q}`, status: 302 };
