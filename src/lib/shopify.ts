@@ -61,7 +61,17 @@ export interface ShopifyProduct {
     options: Array<{ name: string; values: string[] }>;
     /** Product-page query only, and only for GALLERY_VIDEO_HANDLES (v200). */
     media?: { edges: Array<{ node: ShopifyMediaNode }> };
+    /** Product-page query only (v256): the "Search engine listing" set in
+        Shopify admin, null where it isn't. */
+    seo?: ShopifySeo | null;
   };
+}
+
+/** v256 (SEO brief 5.9): a product's or collection's own title and
+    description for search engines, from Shopify admin. */
+export interface ShopifySeo {
+  title: string | null;
+  description: string | null;
 }
 
 /** Upscale/resize a Shopify CDN image via URL params. */
@@ -222,6 +232,7 @@ const PRODUCT_BY_HANDLE_QUERY = `
   query GetProduct($handle: String!, $withVideo: Boolean = false) {
     product(handle: $handle) {
       id title description descriptionHtml handle productType
+      seo { title description }
       priceRange { minVariantPrice { amount currencyCode } }
       images(first: 120) { edges { node { url altText width height } } }
       media(first: 250) @include(if: $withVideo) {
@@ -272,12 +283,15 @@ export interface ShopifyCollection {
   handle: string;
   image: { url: string; altText: string | null } | null;
   products: ShopifyProduct[];
+  /** v256: the collection's "Search engine listing" from Shopify admin. */
+  seo?: ShopifySeo | null;
 }
 
 const COLLECTION_BY_HANDLE_QUERY = `
   query GetCollection($handle: String!, $first: Int!) {
     collection(handle: $handle) {
       id title description handle
+      seo { title description }
       image { url altText }
       products(first: $first) {
         edges {
@@ -323,6 +337,7 @@ export async function fetchCollectionByHandle(
     handle: c.handle,
     image: c.image ?? null,
     products: withoutHidden(c.products?.edges ?? []),
+    seo: c.seo ?? null,
   };
 }
 
