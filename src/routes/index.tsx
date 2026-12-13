@@ -18,6 +18,8 @@ import { FOCUS_COLLECTION } from "@/lib/focusStore";
 import { deliveryLines, estimateDelivery } from "@/lib/deliveryEstimate";
 import { useUkDay } from "@/lib/ukDay";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import { SOCIAL_LINKS } from "@/lib/socialLinks";
+import { RETURN_POLICY_LD } from "@/lib/returnPolicyLd";
 
 import { mediaUrl } from "@/lib/videoRange";
 /* Videos load from /media/ so they're answered in byte ranges (v198). */
@@ -67,6 +69,32 @@ const heroPoster = heroPosterAsset.url;
    headline, and the page's description - bodysuits only now. */
 const HERO_LINE = "Bodysuits built to hold where it helps and stay put all day.";
 
+/* v256 (SEO brief 5.1, 13 Dec 2026): who runs the site, for Google. The
+   store (OnlineStore is the Organization type Google recommends for an online
+   shop) with its social profiles and the store-wide return policy
+   (lib/returnPolicyLd), and the site itself - with og:site_name (root), the
+   name Google shows for it. No SearchAction (Google retired the sitelinks
+   search box in Nov 2024, and the site's search has no results URL) and no
+   logo until a square PNG exists. The title and description stay as they are
+   (owner, 13 Dec 2026: the homepage will lead with a new product in January). */
+const ORGANIZATION_LD = {
+  "@context": "https://schema.org",
+  "@type": "OnlineStore",
+  "@id": "https://auvellawear.com/#organization",
+  name: "Auvella",
+  url: "https://auvellawear.com/",
+  sameAs: Object.values(SOCIAL_LINKS),
+  hasMerchantReturnPolicy: RETURN_POLICY_LD,
+};
+const WEBSITE_LD = {
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  "@id": "https://auvellawear.com/#website",
+  name: "Auvella",
+  url: "https://auvellawear.com/",
+  publisher: { "@id": "https://auvellawear.com/#organization" },
+};
+
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
@@ -74,7 +102,12 @@ export const Route = createFileRoute("/")({
       { name: "description", content: HERO_LINE },
       { property: "og:title", content: "Auvella — Built for the day, not the photo." },
       { property: "og:description", content: HERO_LINE },
+      // v256: one address for the homepage, whatever is added to it (?fbclid=, ?utm_...).
+      { property: "og:url", content: "https://auvellawear.com/" },
+      { "script:ld+json": ORGANIZATION_LD },
+      { "script:ld+json": WEBSITE_LD },
     ],
+    links: [{ rel: "canonical", href: "https://auvellawear.com/" }],
   }),
   // Server-rendered so the row is in the first paint and nothing below it
   // shifts - but never at the hero's expense: if Shopify fails or is slow the

@@ -28,8 +28,9 @@ export const Route = createFileRoute("/favourites")({
   validateSearch: (search: Record<string, unknown>): FavSearch => ({
     shared: typeof search.shared === "string" && search.shared.length > 0 ? search.shared : undefined,
   }),
-  // v188: was the bare site title.
-  head: () => ({ meta: [{ title: "Favourites — Auvella" }] }),
+  // v188: was the bare site title. v256 (SEO brief 5.6): a personal list
+  // (and ?shared= copies of it), kept out of search.
+  head: () => ({ meta: [{ title: "Favourites — Auvella" }, { name: "robots", content: "noindex" }] }),
   component: FavouritesPage,
 });
 

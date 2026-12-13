@@ -97,7 +97,9 @@ import { deliveryLines } from "@/lib/deliveryEstimate";
 import { useUkDay } from "@/lib/ukDay";
 import { BF_ENDS, BF_TIERS, bfTotal, inBlackFriday, useBlackFriday } from "@/lib/blackFriday";
 import { isBodysuit, useDecemberOffer } from "@/lib/decemberOffer";
-import { AddOnRow, isAddOn } from "@/components/site/AddOns";
+import { AddOnRow, addOnsQuery, isAddOn } from "@/components/site/AddOns";
+import { ADD_ON_HANDLES } from "@/lib/addOns";
+import { FINAL_SALE_POLICY_LD, RETURN_POLICY_LD } from "@/lib/returnPolicyLd";
 import { FOCUS_COLLECTION, FOCUS_COLLECTION_PATH } from "@/lib/focusStore";
 import { focusBodysuitsQuery } from "@/lib/focusProducts";
 import { canonicalColour } from "@/lib/colourAliases";
@@ -146,6 +148,23 @@ export const Route = createFileRoute("/product/$handle")({
     /* v241: the creator videos (Shopify metaobjects, lib/creatorVideos) - a
        10-minute copy, never holding the page up more than 1.5 s. */
     const creators = getCreatorVideos();
+    /* v256 (SEO brief 5.3): a bodysuit page's "Complete the look" cards come
+       with the page, so its server HTML links to the bra's and the tape's
+       pages (search engines find pages through links) - never holding the
+       page up more than 1.5 s, like the creator videos. On the server straight
+       from Shopify, NOT through the query cache: nothing is dehydrated, so a
+       server-only cache entry would change the server render but not the
+       browser's first one (React #418). In the browser the cache saves a
+       refetch. Neither branch can reject: fetchProductsByHandles answers []
+       on any error. */
+    const addOns = isBodysuit(params.handle)
+      ? Promise.race([
+          typeof window === "undefined"
+            ? fetchProductsByHandles([...ADD_ON_HANDLES])
+            : context.queryClient.ensureQueryData(addOnsQuery),
+          new Promise<ShopifyProduct[]>((resolve) => setTimeout(() => resolve([]), 1500)),
+        ])
+      : Promise.resolve([] as ShopifyProduct[]);
     /* v210: a visit from another page starts on the reviews straight away
        (the server render already has them - ssrReviews). */
     if (typeof window !== "undefined") {
@@ -174,6 +193,7 @@ export const Route = createFileRoute("/product/$handle")({
         // v210: the page arrives with its stars and reviews (lib/reviewsServer).
         reviews: ssrReviews(params.handle),
         creatorVideos: await creators,
+        addOns: await addOns,
       };
     }
     /* v188: an unknown or draft handle is a real 404 now, not a 200 "Product
@@ -201,34 +221,60 @@ export const Route = createFileRoute("/product/$handle")({
     if (!node) {
       return { meta: [{ title: `${params.handle} — Auvella` }] };
     }
-    const title = `${node.title} — Auvella`;
+    /* v256 (SEO brief 5.9, owner's yes 13 Dec 2026): the product's own
+       "Search engine listing" in Shopify admin wins where it's set - its title
+       whole (no " — Auvella" added: "Lift Tape | Auvella"), its description as
+       written - so they can be changed without a deploy. */
+    const seoTitle = node.seo?.title?.trim();
+    const seoDescription = node.seo?.description?.trim();
+    const title = seoTitle || `${node.title} — Auvella`;
     const rawDesc = metaText(node.descriptionHtml, node.description);
     const description =
-      rawDesc.length > 0
+      seoDescription ||
+      (rawDesc.length > 0
         ? clipAtWord(rawDesc, 155)
-        : `${node.title} — built to hold where it helps and stay put all day. From Auvella.`;
+        : `${node.title} — built to hold where it helps and stay put all day. From Auvella.`);
     const image = node.images.edges[0]?.node.url;
     const price = node.priceRange.minVariantPrice;
     const url = `https://auvellawear.com/product/${params.handle}`;
-    const variant = node.variants.edges[0]?.node;
 
-    const jsonLd = {
+    /* v256 (SEO brief 5.2): real data only. No sku: it was the variant's
+       Shopify ID, and the real codes are the supplier's (owner, 13 Dec 2026:
+       not published). In stock while any size is (it read only the first).
+       New, with the return policy (lib/returnPolicyLd: none for final-sale
+       items). No ratings or reviews (none real yet) and no delivery details
+       (owner: not for now). The price stays as rendered: GBP, one offer. */
+    const productLd = {
       "@context": "https://schema.org/",
       "@type": "Product",
       name: node.title,
       description: rawDesc || node.title,
       image: node.images.edges.map((e) => e.node.url),
-      sku: variant?.id,
       brand: { "@type": "Brand", name: "Auvella" },
       offers: {
         "@type": "Offer",
         url,
         priceCurrency: price.currencyCode,
         price: price.amount,
-        availability: variant?.availableForSale
+        availability: node.variants.edges.some((e) => e.node.availableForSale)
           ? "https://schema.org/InStock"
           : "https://schema.org/OutOfStock",
+        itemCondition: "https://schema.org/NewCondition",
+        hasMerchantReturnPolicy: isFinalSale(node.handle) ? FINAL_SALE_POLICY_LD : RETURN_POLICY_LD,
       },
+    };
+    // The page's visible breadcrumb (Crumbs), for Google's results.
+    const crumbs = [
+      { name: "Home", item: "https://auvellawear.com/" },
+      ...(showsBodysuitCrumb(node)
+        ? [{ name: "Bodysuits", item: `https://auvellawear.com${FOCUS_COLLECTION_PATH}` }]
+        : []),
+      { name: node.title, item: url },
+    ];
+    const breadcrumbLd = {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      itemListElement: crumbs.map((c, i) => ({ "@type": "ListItem", position: i + 1, name: c.name, item: c.item })),
     };
 
     return {
@@ -242,9 +288,11 @@ export const Route = createFileRoute("/product/$handle")({
         ...(image ? [{ property: "og:image", content: image }] : []),
         ...(image ? [{ name: "twitter:image", content: image }] : []),
         { name: "twitter:card", content: "summary_large_image" },
+        // v256: as the blog's pages (the router escapes them for the page).
+        { "script:ld+json": productLd },
+        { "script:ld+json": breadcrumbLd },
       ],
       links: [{ rel: "canonical", href: url }],
-      scripts: [{ type: "application/ld+json", children: JSON.stringify(jsonLd) }],
     };
   },
 });
@@ -305,6 +353,12 @@ function inferCollection(title: string): { handle: string; label: string; query:
   if (/adhesive|glue/.test(t)) return { handle: "accessories", label: "Accessories", query: "" };
   if (/active|sports/.test(t)) return { handle: "bras", label: "Bras", query: "sports OR bra" };
   return { handle: "new-in", label: "Shop", query: "" };
+}
+
+/** "Home / Bodysuits" or just "Home" above the title (Crumbs below), and
+    the same in the page's BreadcrumbList for Google (v256). */
+function showsBodysuitCrumb(node: { handle: string; title: string }): boolean {
+  return isBodysuit(node.handle) || inferCollection(node.title).handle === FOCUS_COLLECTION;
 }
 
 /* v246 (ads chat, 1 Dec 2026, "focus the store"): "Home / Bodysuits" above a
@@ -938,9 +992,9 @@ function ProductPage() {
   /* Rating badge: only when the reviews themselves loaded (the section it
      links to needs them too). */
   const badgeCount = judgeme?.reviews.length ? reviewCount : 0;
-  const crumb = inferCollection(node.title);
-  // v246: "Home / Bodysuits" on a bodysuit's page (Crumbs).
-  const crumbBodysuit = isBodysuit(node.handle) || crumb.handle === FOCUS_COLLECTION;
+  // v246: "Home / Bodysuits" on a bodysuit's page (Crumbs). v256: the same
+  // test as the page's BreadcrumbList (head).
+  const crumbBodysuit = showsBodysuitCrumb(node);
   const sizeGuide = resolveGuide(node.title);
   /* The shopper's size beside each letter ("S (8–10)", "S (US 4–6)") — see sizeLabels.ts. */
   const sizeLabelled =
@@ -1804,7 +1858,12 @@ function ProductPage() {
               <RatingBadge average={reviewAvg} count={badgeCount} large />
             </div>
 
-            <h1 className={TITLE_CLASS}>{node.title}</h1>
+            {/* v256 (SEO brief 5.5): one <h1> in the page - the phone block's
+                (Google reads pages as a phone). This one looks the same and is
+                still the page's heading for screen readers on computers. */}
+            <div role="heading" aria-level={1} className={TITLE_CLASS}>
+              {node.title}
+            </div>
 
             {bfOne !== null ? (
               <>
@@ -2163,7 +2222,7 @@ function ProductPage() {
                 page, under Add to Bag (components/site/AddOns). */}
             {isBodysuit(node.handle) && (
               <div className="mt-6 max-lg:order-1">
-                <AddOnRow heading="Complete the look" place="page" />
+                <AddOnRow heading="Complete the look" place="page" initial={loaded.addOns} />
               </div>
             )}
 

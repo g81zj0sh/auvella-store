@@ -630,8 +630,15 @@ export const Route = createFileRoute("/collections/$handle")({
     throw notFound();
   },
   head: ({ params, loaderData }) => {
-    const title = `${loaderData?.title ?? titleize(params.handle)} — Auvella`;
+    /* v256 (SEO brief 5.9, owner's yes 13 Dec 2026): the collection's own
+       "Search engine listing" in Shopify admin wins where it's set - its
+       title whole (no " — Auvella" added), its description as written - so
+       they can be changed without a deploy. */
+    const seoTitle = loaderData?.seo?.title?.trim();
+    const seoDescription = loaderData?.seo?.description?.trim();
+    const title = seoTitle || `${loaderData?.title ?? titleize(params.handle)} — Auvella`;
     const description =
+      seoDescription ||
       loaderData?.description ||
       `Shop ${loaderData?.title ?? titleize(params.handle)} at Auvella.`;
     const url = `https://auvellawear.com/collections/${params.handle}`;

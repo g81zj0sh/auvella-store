@@ -19,7 +19,9 @@ const POLICY_MAP: Record<string, string> = {
 export const Route = createFileRoute("/policies/$slug")({
   loader: ({ params }) => {
     const target = POLICY_MAP[params.slug] ?? "privacy";
-    throw redirect({ to: "/pages/$slug", params: { slug: target }, replace: true });
+    // v256 (SEO brief 5.7): Shopify's fixed policy URLs always map to the same
+    // page, so the move is permanent (was the router's 307).
+    throw redirect({ to: "/pages/$slug", params: { slug: target }, replace: true, statusCode: 301 });
   },
   component: () => null,
 });
