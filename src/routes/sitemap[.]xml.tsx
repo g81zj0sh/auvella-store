@@ -60,11 +60,15 @@ export const Route = createFileRoute("/sitemap.xml")({
            date it went out (newest first; Shopify keeps no updated date). The
            list's date is its newest article's. Built on each request (kept an
            hour at most, the header below), so an article published in
-           Shopify is listed within the hour - no deploy. */
-        const blogEntries: { path: string; lastmod: string | null }[] = [
-          { path: "/blog", lastmod: articles.length ? lastmod(articles[0].publishedAt) : null },
-          ...articles.map((a) => ({ path: articlePath(a.handle), lastmod: lastmod(a.publishedAt) })),
-        ];
+           Shopify is listed within the hour - no deploy. Owner, 13 Dec 2026:
+           /blog only once it has an article - with none it is noindex (the
+           brief), and a sitemap lists pages for search. */
+        const blogEntries: { path: string; lastmod: string | null }[] = articles.length
+          ? [
+              { path: "/blog", lastmod: lastmod(articles[0].publishedAt) },
+              ...articles.map((a) => ({ path: articlePath(a.handle), lastmod: lastmod(a.publishedAt) })),
+            ]
+          : [];
         const seen = new Set(paths);
         for (const entry of blogEntries) {
           if (seen.has(entry.path)) continue;
