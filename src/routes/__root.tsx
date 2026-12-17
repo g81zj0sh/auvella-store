@@ -142,14 +142,17 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       // v196: the root match carries _notFound whenever the 404 page renders.
       { title: match._notFound ? "Page not found — Auvella" : "Auvella" },
-      { name: "description", content: "Shapewear, bras and lounge built to hold where it helps and stay put all day. Our shapewear runs S–4XL." },
+      // v256 (SEO brief 5.4, owner's yes 13 Dec 2026): bodysuits only, no size
+      // claim (was "Shapewear, bras and lounge … S–4XL"). No twitter:title or
+      // twitter:description here any more: X falls back to og:title/description.
+      { name: "description", content: "Bodysuits built to hold where it helps and stay put all day." },
       { name: "author", content: "Auvella" },
       { property: "og:title", content: "Auvella — Built for the day, not the photo." },
-      { property: "og:description", content: "Shapewear, bras and lounge built to hold where it helps and stay put all day. Our shapewear runs S–4XL." },
+      { property: "og:description", content: "Bodysuits built to hold where it helps and stay put all day." },
       { property: "og:type", content: "website" },
+      // With the homepage's WebSite JSON-LD, the site name Google shows.
+      { property: "og:site_name", content: "Auvella" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:title", content: "Auvella — Built for the day, not the photo." },
-      { name: "twitter:description", content: "Shapewear, bras and lounge built to hold where it helps and stay put all day. Our shapewear runs S–4XL." },
       { property: "og:image", content: "https://auvellawear.com/og-image.png" },
       { name: "twitter:image", content: "https://auvellawear.com/og-image.png" },
     ],

@@ -158,30 +158,31 @@ export const PAGES: Record<string, { title: string; description: string; body: R
     ),
   },
 
+  /* v256 (SEO brief 5.8, owner's yes 13 Dec 2026): bodysuits only - no
+     swim, loungewear or bras, no compression levels, "hour ten" or adjustable
+     fits. The description sums up the page, so the two change together. */
   about: {
     title: "About Auvella",
     description:
-      "Auvella makes sculpting essentials for real life: shapewear, bodysuits, intimates, swim and loungewear.",
+      "Auvella makes seamless bodysuits for real life, built to hold where it helps and stay put all day, with a 30-day return window and a reply to every email.",
     body: (
       <>
         <P>
-          Auvella makes sculpting essentials for real life — shapewear, bodysuits,
-          intimates, swim and loungewear designed to smooth where you want it and move
-          with you everywhere else.
+          Auvella makes bodysuits for real life — seamless pieces built to hold where it
+          helps and stay put all day.
         </P>
         <P>
           We started with a simple frustration: shapewear that felt like a compromise.
           Pieces that rolled, dug in, or looked like equipment rather than clothing. So we
           set out to build a line where every piece earns its place — seamless
-          construction, considered compression levels from light smoothing to maximum
-          sculpt, and fabrics chosen for how they feel at hour ten, not just in the
-          mirror.
+          construction, no waistband to roll, and fabrics chosen for how they feel at the
+          end of the day, not just in the mirror.
         </P>
         <P>
-          Every silhouette in our range is specced deliberately: wireless bras that
-          actually support, bodysuits with genuinely adjustable fits, swim with proper
-          lining, lounge sets you'll reach for daily. We keep the collection tight rather
-          than endless — if it's on the site, it's because it does its job.
+          Every piece in our range has a job: the Open-Back for backless and low-back
+          outfits, the Strapless for strapless and off-shoulder outfits, the Long Sleeve
+          to wear as a top, and the Tummy Control for every day. We keep the collection
+          tight rather than endless — if it's on the site, it's because it does its job.
         </P>
         <P>
           We ship worldwide from our fulfilment partners, offer a 30-day return window,

@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import type {} from "@tanstack/react-start";
-import { fetchCollectionByHandle } from "@/lib/shopify";
-import { FOCUS_COLLECTION, FOCUS_COLLECTION_PATH } from "@/lib/focusStore";
-import { fetchFixes } from "@/lib/focusProducts";
+import { fetchCollectionByHandle, fetchProductsByHandles } from "@/lib/shopify";
+import { FIX_HANDLES, FOCUS_COLLECTION, FOCUS_COLLECTION_PATH } from "@/lib/focusStore";
+import { GLUE_HANDLE } from "@/lib/glueOffer";
 import { articlePath, fetchArticleDates } from "@/lib/blog";
 
 const BASE_URL = "https://auvellawear.com";
@@ -17,7 +17,8 @@ function lastmod(iso: string): string | null {
 
 /* v196: the sitemap listed only home and the products. It now has the
    collection pages and the info pages too - every one answered 200 on the
-   live site (16 Oct 2026). */
+   live site (16 Oct 2026). v256 (SEO brief 4): not /tracking any more, a
+   thin order-lookup page (the page itself stays). */
 const INFO_PATHS = [
   "/pages/shipping",
   "/pages/returns",
@@ -26,7 +27,6 @@ const INFO_PATHS = [
   "/pages/contact",
   "/pages/about",
   "/pages/size-guide",
-  "/tracking",
 ];
 
 /* v246 (ads chat, 1 Dec 2026, "focus the store"): only the homepage, the
@@ -40,21 +40,24 @@ export const Route = createFileRoute("/sitemap.xml")({
     handlers: {
       GET: async () => {
         // Each Shopify call can fail on its own; the rest still lists.
-        const [bodysuitPaths, fixPaths, articles] = await Promise.all([
+        const [bodysuitPaths, extraPaths, articles] = await Promise.all([
           fetchCollectionByHandle(FOCUS_COLLECTION, 100)
             .then((c) => (c?.products ?? []).map((p) => `/product/${p.node.handle}`))
             .catch(() => [] as string[]),
-          fetchFixes()
+          /* The two fixes, and v256 (SEO brief 4, owner's yes 13 Dec 2026)
+             the Body Adhesive: live and indexable, but it wasn't listed. */
+          fetchProductsByHandles([...FIX_HANDLES, GLUE_HANDLE])
             .then((products) => products.map((p) => `/product/${p.node.handle}`))
             .catch(() => [] as string[]),
           fetchArticleDates().catch(() => [] as { handle: string; publishedAt: string }[]),
         ]);
-        const paths = [...new Set(["/", FOCUS_COLLECTION_PATH, ...bodysuitPaths, ...fixPaths, ...INFO_PATHS])];
+        const paths = [...new Set(["/", FOCUS_COLLECTION_PATH, ...bodysuitPaths, ...extraPaths, ...INFO_PATHS])];
 
-        const urls = paths.map(
-          (path) =>
-            `  <url>\n    <loc>${BASE_URL}${path}</loc>\n    <changefreq>weekly</changefreq>\n  </url>`,
-        );
+        /* v256 (SEO brief 4): no <changefreq> (Google ignores it), and a
+           <lastmod> only where there's a real date - the blog's below. */
+        const url = (path: string, date: string | null = null) =>
+          `  <url>\n    <loc>${BASE_URL}${path}</loc>${date ? `\n    <lastmod>${date}</lastmod>` : ""}\n  </url>`;
+        const urls = paths.map((path) => url(path));
 
         /* v255 (blog brief): the blog, and every published article with the
            date it went out (newest first; Shopify keeps no updated date). The
@@ -73,11 +76,7 @@ export const Route = createFileRoute("/sitemap.xml")({
         for (const entry of blogEntries) {
           if (seen.has(entry.path)) continue;
           seen.add(entry.path);
-          urls.push(
-            `  <url>\n    <loc>${BASE_URL}${entry.path}</loc>\n${
-              entry.lastmod ? `    <lastmod>${entry.lastmod}</lastmod>\n` : ""
-            }    <changefreq>weekly</changefreq>\n  </url>`,
-          );
+          urls.push(url(entry.path, entry.lastmod));
         }
 
         const xml = [

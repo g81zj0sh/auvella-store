@@ -27,6 +27,14 @@ import { ADD_ON_HANDLES, isAddOn } from "@/lib/addOns";
 
 export { ADD_ON_HANDLES, isAddOn };
 
+/** The add-ons, as one query for the page row, the bag row and (v256) the
+    product page's loader. */
+export const addOnsQuery = {
+  queryKey: ["add-ons"],
+  queryFn: () => fetchProductsByHandles([...ADD_ON_HANDLES]),
+  staleTime: 5 * 60_000,
+};
+
 type Variant = ShopifyProduct["node"]["variants"]["edges"][number]["node"];
 
 const has = (v: Variant, name: string, value: string) =>
@@ -36,17 +44,26 @@ export function AddOnRow({
   heading,
   place,
   onNavigate,
+  initial,
 }: {
   heading: string;
   /** Where the row is: the product page or the bag (for the line attribute). */
   place: "page" | "bag";
   /** The bag closes itself when a card's link is followed. */
   onNavigate?: () => void;
+  /** v256 (SEO brief 5.3): the cards a bodysuit page was rendered with (its
+      loader), so the server HTML links to the bra's and the tape's pages and
+      the browser's first render matches it. None (or none in time): the
+      skeletons, on both. The bag passes nothing. */
+  initial?: ShopifyProduct[];
 }) {
   const { data, isPending } = useQuery({
-    queryKey: ["add-ons"],
-    queryFn: () => fetchProductsByHandles([...ADD_ON_HANDLES]),
-    staleTime: 5 * 60_000,
+    ...addOnsQuery,
+    initialData: initial?.length ? initial : undefined,
+    // Dated "long ago", so the browser still fetches live stock and prices
+    // once it has drawn them (as before v256): the page may be an edge copy
+    // up to 5 minutes old.
+    initialDataUpdatedAt: initial?.length ? 0 : undefined,
   });
   const products = (data ?? []).filter((p) => isAddOn(p.node.handle));
   // While loading, the same space as the cards (no jump under the button).
