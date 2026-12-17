@@ -108,10 +108,12 @@ import { canonicalColour } from "@/lib/colourAliases";
  * v223: lines from a product's current Meta ad, just above its Add to bag
  * button, so the page picks up where the ad left off. The only place the
  * words live. Seasonal - the Long Sleeve's Christmas 2026 ad: delete the
- * entry once it's over.
+ * entry once it's over. v257 (owner, 17 Dec 2026): "Christmas do, sorted."
+ * became "Jeans and a nice top, sorted." - new orders can arrive after
+ * Christmas.
  */
 const AD_LINES = new Map<string, readonly string[]>([
-  ["seamless-shaping-long-sleeve-bodysuit", ["Christmas do, sorted.", "It's a bodysuit: no hem to untuck."]],
+  ["seamless-shaping-long-sleeve-bodysuit", ["Jeans and a nice top, sorted.", "It's a bodysuit: no hem to untuck."]],
 ]);
 
 /*
@@ -2192,7 +2194,7 @@ function ProductPage() {
               </div>
             )}
             {/* v223: this product's ad lines (AD_LINES). v243: under the
-                arrives-by line ("Christmas do, sorted." on the Long Sleeve). */}
+                arrives-by line ("Jeans and a nice top, sorted." on the Long Sleeve). */}
             {AD_LINES.has(node.handle) && (
               <div data-ad-lines="" className="mt-2 space-y-0.5 text-center text-[12px] leading-relaxed text-[#555555]">
                 {AD_LINES.get(node.handle)?.map((line, i) => (
