@@ -5,14 +5,18 @@
  * model front shot so the woman and the garment stay the same. Used ONLY by
  * the collection tile; the product page keeps its normal photos.
  *
+ * v258 (ads chat, 17 Dec 2026): the four bodysuits' photos (-v4) are the same
+ * shots cropped closer, head to thigh, so the bodysuit shows bigger. Under
+ * new names, so no phone keeps showing an old one it has saved.
+ *
  * TILE_IMAGES[handle][colour] = path under /public.
  */
 export const TILE_IMAGES: Record<string, Record<string, string>> = {
   // Test product (4 Oct 2026), pending Joshua's go for the rest.
   "one-piece-shapewear-bodysuit-with-tummy-control": {
-    "Black": "/tiles/one-piece-shapewear-bodysuit-with-tummy-control-black-v2.webp",
-    "Nude": "/tiles/one-piece-shapewear-bodysuit-with-tummy-control-nude-v2.webp",
-    "Brown": "/tiles/one-piece-shapewear-bodysuit-with-tummy-control-brown-v2.webp",
+    "Black": "/tiles/one-piece-shapewear-bodysuit-with-tummy-control-black-v4.webp",
+    "Nude": "/tiles/one-piece-shapewear-bodysuit-with-tummy-control-nude-v4.webp",
+    "Brown": "/tiles/one-piece-shapewear-bodysuit-with-tummy-control-brown-v4.webp",
   },
   "invisible-front-buckle-strapless-bra": {
     "Black": "/tiles/invisible-front-buckle-strapless-bra-black.webp",
@@ -112,10 +116,10 @@ export const TILE_IMAGES: Record<string, Record<string, string>> = {
     "Black": "/tiles/womens-velvet-jumpsuit-long-sleeve-squar-black.webp",
   },
   "strapless-tummy-control-body-shaper": {
-    "White": "/tiles/strapless-tummy-control-body-shaper-white-v2.webp",
-    "Coffee": "/tiles/strapless-tummy-control-body-shaper-coffee-v2.webp",
-    "Nude": "/tiles/strapless-tummy-control-body-shaper-nude-v2.webp",
-    "Black": "/tiles/strapless-tummy-control-body-shaper-black-v2.webp",
+    "White": "/tiles/strapless-tummy-control-body-shaper-white-v4.webp",
+    "Coffee": "/tiles/strapless-tummy-control-body-shaper-coffee-v4.webp",
+    "Nude": "/tiles/strapless-tummy-control-body-shaper-nude-v4.webp",
+    "Black": "/tiles/strapless-tummy-control-body-shaper-black-v4.webp",
   },
   "lace-breathable-thong-underwear": {
     "Black Floral": "/tiles/lace-breathable-thong-underwear-black-floral-v2.webp",
@@ -126,11 +130,11 @@ export const TILE_IMAGES: Record<string, Record<string, string>> = {
     "White": "/tiles/lace-breathable-thong-underwear-white-v2.webp",
   },
   // v166: Skims-style re-shoot (square, flat #EEEEEE); the tile is the new
-  // full-length front cropped to the tile shape.
+  // front shot cropped to the tile shape (v258: closer, head to thigh).
   "seamless-sculpting-bodysuit": {
-    "Coffee": "/tiles/seamless-sculpting-bodysuit-coffee-v3.webp",
-    "Nude": "/tiles/seamless-sculpting-bodysuit-nude-v3.webp",
-    "Black": "/tiles/seamless-sculpting-bodysuit-black-v3.webp",
+    "Coffee": "/tiles/seamless-sculpting-bodysuit-coffee-v4.webp",
+    "Nude": "/tiles/seamless-sculpting-bodysuit-nude-v4.webp",
+    "Black": "/tiles/seamless-sculpting-bodysuit-black-v4.webp",
   },
   "slim-fit-long-sleeve-top": {
     "Nude": "/tiles/slim-fit-long-sleeve-top-nude-v2.webp",
@@ -228,12 +232,12 @@ export const TILE_IMAGES: Record<string, Record<string, string>> = {
     "Watermelon Red": "/tiles/satin-tie-waist-robe-watermelon-red-v2.webp",
   },
   "seamless-shaping-long-sleeve-bodysuit": {
-    "Medium Brown": "/tiles/seamless-shaping-long-sleeve-bodysuit-medium-brown-v2.webp",
-    "Rose Pink": "/tiles/seamless-shaping-long-sleeve-bodysuit-rose-pink-v2.webp",
-    "Bright Red": "/tiles/seamless-shaping-long-sleeve-bodysuit-bright-red-v2.webp",
-    "Brown": "/tiles/seamless-shaping-long-sleeve-bodysuit-brown-v2.webp",
-    "Nude": "/tiles/seamless-shaping-long-sleeve-bodysuit-nude-v2.webp",
-    "Black": "/tiles/seamless-shaping-long-sleeve-bodysuit-black-v2.webp",
+    "Medium Brown": "/tiles/seamless-shaping-long-sleeve-bodysuit-medium-brown-v4.webp",
+    "Rose Pink": "/tiles/seamless-shaping-long-sleeve-bodysuit-rose-pink-v4.webp",
+    "Bright Red": "/tiles/seamless-shaping-long-sleeve-bodysuit-bright-red-v4.webp",
+    "Brown": "/tiles/seamless-shaping-long-sleeve-bodysuit-brown-v4.webp",
+    "Nude": "/tiles/seamless-shaping-long-sleeve-bodysuit-nude-v4.webp",
+    "Black": "/tiles/seamless-shaping-long-sleeve-bodysuit-black-v4.webp",
   },
   "womens-high-waisted-breathable-traceless-thong-panties": {
     "Scarlet": "/tiles/womens-high-waisted-breathable-traceless-thong-panties-scarlet-v2.webp",
