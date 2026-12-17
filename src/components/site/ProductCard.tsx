@@ -41,7 +41,10 @@ installCatalogTables(FULL_CATALOG_TABLES);
 
 interface Props {
   product: ShopifyProduct;
-  badge?: string; // kept for API compatibility; rendered as minimal text label
+  /** One short line between the photo and the name (the homepage essentials'
+      "Best for ..."). v258 (ads chat): it was a white pill on the photo,
+      over the model's head. */
+  badge?: string;
   /** Edge-to-edge two-column grid on phones (collection pages, favourites):
       9:13 photo, text inset 16 px. Desktop is unchanged. */
   bleed?: boolean;
@@ -310,16 +313,6 @@ export function ProductCard({ product, badge, bleed = false, note, fromPrice = f
             <BagPlusIcon className="h-4 w-4" />
           </button>
         </div>
-        {/* Left-top label: the carousel's badge. v239: the "Sale" sticker
-            is gone - it showed only beside a compare-at price. */}
-        {badge && (
-          <span className="absolute left-3 top-3 z-10 flex flex-col items-start gap-1.5">
-            <span className="rounded-pill bg-white px-2 py-1 text-[9px] uppercase tracking-[0.14em] text-[#0a0a0a]">
-              {badge}
-            </span>
-          </span>
-        )}
-
         {/* QUICK ADD — slides up from bottom on hover (desktop) */}
         <div className="absolute inset-x-0 bottom-0 hidden translate-y-full transition-transform duration-[250ms] ease-out group-hover:translate-y-0 md:block">
             <button
@@ -339,6 +332,11 @@ export function ProductCard({ product, badge, bleed = false, note, fromPrice = f
       </div>
 
       <div className={bleed ? "mt-2.5 px-4 md:px-0" : "mt-2.5"}>
+        {badge && (
+          <p data-card-label="" className="mb-1 text-[11.5px] uppercase leading-snug tracking-[1.3px] text-[#8A5F5F]">
+            {badge}
+          </p>
+        )}
         <h3 className="text-[12px] uppercase tracking-wide text-[#0a0a0a] leading-snug">
           {node.title}
         </h3>
