@@ -20,25 +20,23 @@ export function formatViews(count: number): string {
 
 /** Counts this visit (real browsers only) and returns the 24-hour figure. */
 export function useProductViews(handle: string): number | null {
-  // v261: kept with the product it was counted for. Opening another product
-  // inside the site used to show it there for a moment, before this cleared it.
-  const [seen, setSeen] = useState<{ handle: string; count: number } | null>(null);
+  const [count, setCount] = useState<number | null>(null);
   useEffect(() => {
-    setSeen(null);
+    setCount(null);
     let live = true;
     // Automated browsers (tests, crawlers that run scripts) only read the count.
     const method = navigator.webdriver ? "GET" : "POST";
     fetch(`/api/views/${encodeURIComponent(handle)}`, { method, keepalive: true })
       .then((r) => (r.ok ? (r.json() as Promise<{ count?: number }>) : null))
       .then((body) => {
-        if (live && typeof body?.count === "number") setSeen({ handle, count: body.count });
+        if (live && typeof body?.count === "number") setCount(body.count);
       })
       .catch(() => {});
     return () => {
       live = false;
     };
   }, [handle]);
-  return seen?.handle === handle ? seen.count : null;
+  return count;
 }
 
 export function ViewedBadge({ count, className = "" }: { count: number | null; className?: string }) {
