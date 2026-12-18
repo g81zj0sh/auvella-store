@@ -17,10 +17,11 @@
  *
  * v261 (owner, 18 Dec 2026): when the database fails or doesn't answer within
  * ANSWER_MS, count is null: unknown, never a made-up 0. The page then shows no
- * line (components/site/ViewedBadge).
+ * line (components/site/ViewedBadge). The counting itself goes on for up to
+ * COUNT_MS, so a slow database doesn't make the next numbers too low.
  */
 
-import { within, workerBindings, type D1Database } from "@/lib/workerEnv";
+import { within, workerBindings, workerWaitUntil, type D1Database } from "@/lib/workerEnv";
 
 const PATH = /^\/api\/views\/([a-z0-9][a-z0-9-]{0,150})$/;
 /** Ten-minute buckets; the window is the last 144 of them (24 hours). */
@@ -30,6 +31,7 @@ const WINDOW = 144;
 const KEEP = 300;
 /** The longest anyone waits for the number. */
 const ANSWER_MS = 2000;
+const COUNT_MS = 10 * 1000;
 const BOT = /bot|crawl|spider|slurp|facebookexternalhit|preview|headless|lighthouse|pagespeed|gtmetrix|python|curl|wget|httpclient/i;
 
 let tableReady = false;
@@ -125,7 +127,10 @@ export async function productViews(request: Request, url: URL, env: unknown): Pr
   const { VIEWS_DB: db, SHOPIFY_CLIENT_SECRET: secret } = workerBindings(request, env);
   if (!db) return json({ count: null });
   try {
-    return json({ count: await within(ANSWER_MS, countViews(request, match[1], db, secret)) });
+    const counting = countViews(request, match[1], db, secret);
+    // Also after an answer without a number: this visitor is still counted.
+    workerWaitUntil(request, undefined)?.(within(COUNT_MS, counting).catch(() => {}));
+    return json({ count: await within(ANSWER_MS, counting) });
   } catch (error) {
     console.error("product views failed", error);
     return json({ count: null });

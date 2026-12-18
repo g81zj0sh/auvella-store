@@ -69,7 +69,8 @@ const SWEEP_EVERY_MS = 2 * 60 * 1000;
 const SWEEP_MAX = 60;
 const SWEEP_BATCH = 6;
 /** v261: how long a page waits for the database. After no answer, this server's
- *  pages don't wait for it at all for DB_REST_MS. */
+ *  pages don't wait for it at all for DB_REST_MS, or until it answers quickly
+ *  again (askDb). */
 const DB_READ_MS = 1000;
 const DB_REST_MS = 30 * 1000;
 /** Saving and sweeping: nobody waits for them, but they don't go on for ever. */
@@ -353,6 +354,16 @@ async function fetchFromJudgeme(handle: string): Promise<Stored> {
   return { reviews, average, count };
 }
 
+/** Every question to the database: waits `ms` at most. An answer within the
+ *  second a page would wait shows the database is in order, so the pages look
+ *  in it again: one slow answer doesn't count for the full DB_REST_MS. */
+async function askDb<T>(ms: number, work: Promise<T>): Promise<T> {
+  const asked = Date.now();
+  const answer = await within(ms, work);
+  if (Date.now() - asked < DB_READ_MS) dbRestUntil = 0;
+  return answer;
+}
+
 /** The database copy, for the other servers. Never rejects. */
 async function save(db: D1Database, handle: string, stored: Stored, at: number): Promise<void> {
   const write = async () => {
@@ -363,7 +374,7 @@ async function save(db: D1Database, handle: string, stored: Stored, at: number):
       .run();
   };
   try {
-    await within(DB_BACKGROUND_MS, write());
+    await askDb(DB_BACKGROUND_MS, write());
   } catch (error) {
     console.error("review copy not saved", handle, error);
   }
@@ -425,7 +436,7 @@ async function claimSweep(db: D1Database, now: number): Promise<string[]> {
 }
 
 async function sweep(db: D1Database, b: WorkerBindings, now: number): Promise<void> {
-  const handles = await within(DB_BACKGROUND_MS, claimSweep(db, now));
+  const handles = await askDb(DB_BACKGROUND_MS, claimSweep(db, now));
   for (let i = 0; i < handles.length; i += SWEEP_BATCH) {
     const saves: Promise<unknown>[] = [];
     const keep: WaitUntil = (saving) => {
@@ -459,7 +470,7 @@ async function readStored(db: D1Database, handle: string, now: number): Promise<
     }
   };
   try {
-    await within(DB_READ_MS, look());
+    await askDb(DB_READ_MS, look());
   } catch (error) {
     if (Date.now() - now >= DB_READ_MS) dbRestUntil = Date.now() + DB_REST_MS;
     console.error("review cache read failed", handle, error);
