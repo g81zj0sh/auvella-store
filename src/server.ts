@@ -9,7 +9,7 @@ import { FOCUS_COLLECTION_PATH, focusCollectionRedirect } from "./lib/focusStore
 import { adLandingTarget, canSwapAddress, withAddressSwap } from "./lib/adLanding";
 import { productViews } from "./lib/productViewsApi";
 import { countryApi } from "./lib/countryApi";
-import { primeReviews, productPageHandle, reviewsApi } from "./lib/reviewsServer";
+import { primeReviews, productPageHandle, reviewsApi, testFirstVisit } from "./lib/reviewsServer";
 import { workerBindings, workerWaitUntil } from "./lib/workerEnv";
 import { serveMedia } from "./lib/videoRange";
 import {
@@ -96,8 +96,20 @@ async function renderPage(request: Request, env: unknown, ctx: unknown, source: 
 
   // v210: a product page renders with its reviews (lib/reviewsServer).
   const reviewHandle = productPageHandle(url);
+  // TEST ONLY, never merged: a first visit on request, and how long reviews held the page.
+  let waited = -1;
+  const mark = (page: Response) => {
+    const out = new Response(page.body, page);
+    if (waited >= 0) out.headers.set("x-test-reviews-wait", String(waited));
+    return out;
+  };
+  const from = Date.now();
+  if (reviewHandle && url.searchParams.has("test-first")) {
+    testFirstVisit(reviewHandle, url.searchParams.get("test-judge") === "silent");
+  }
   if (reviewHandle) {
     await primeReviews(reviewHandle, workerBindings(source, env), workerWaitUntil(source, ctx));
+    waited = Date.now() - from;
   }
 
   const handler = await getServerEntry();
@@ -114,9 +126,9 @@ async function renderPage(request: Request, env: unknown, ctx: unknown, source: 
     } catch (error) {
       console.error("edge cache write failed", error);
     }
-    return forBrowser(response, "MISS");
+    return mark(forBrowser(response, "MISS"));
   }
-  return response;
+  return mark(response);
 }
 
 export default {
