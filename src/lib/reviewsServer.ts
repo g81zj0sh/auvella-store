@@ -1,6 +1,7 @@
 import type { Review } from "@/components/site/Reviews";
 import { JUDGEME_PUBLIC_TOKEN, JUDGEME_SHOP_DOMAIN, type JudgemeData } from "@/lib/judgeme";
 import {
+  within,
   workerBindings,
   workerWaitUntil,
   type D1Database,
@@ -49,6 +50,12 @@ import {
  * So a review hidden or published in Judge.me shows on the site within a few
  * minutes. The browser asks again when a page opens (lib/judgeme), so an
  * edge-cached page catches up too.
+ *
+ * v261 (owner, 18 Dec 2026): a database that doesn't answer never holds a page
+ * up. A page looks for the stored copy for 1 second at most, then goes on as
+ * if there were none, and 2.5 seconds is the limit for everything together
+ * (it was for Judge.me alone, after a look in the database with no limit).
+ * Saving a copy and the sweep run in the background: no page waits for them.
  */
 
 const API = "https://judge.me/api/v1";
@@ -61,6 +68,13 @@ const JOB_TIMEOUT_MS = 20 * 1000;
 const SWEEP_EVERY_MS = 2 * 60 * 1000;
 const SWEEP_MAX = 60;
 const SWEEP_BATCH = 6;
+/** v261: how long a page waits for the database. After no answer, this server's
+ *  pages don't wait for it at all for DB_REST_MS, or until it answers quickly
+ *  again (askDb). */
+const DB_READ_MS = 1000;
+const DB_REST_MS = 30 * 1000;
+/** Saving and sweeping: nobody waits for them, but they don't go on for ever. */
+const DB_BACKGROUND_MS = 10 * 1000;
 const PER_PAGE = 30;
 const MAX_PAGES = 10;
 const PATH = /^\/api\/reviews\/([a-z0-9][a-z0-9-]{0,150})$/;
@@ -74,6 +88,7 @@ const memo = new Map<string, { stored: Stored; at: number; checked: number }>();
 const inflight = new Map<string, { job: Promise<void>; started: number }>();
 let tableReady = false;
 let lastSweep = 0;
+let dbRestUntil = 0;
 
 /** The tables, made once per server. Every visit waits only for its OWN
  *  statements (harmless to repeat) until one has finished them (v259).
@@ -329,7 +344,35 @@ async function fetchFromJudgeme(handle: string): Promise<Stored> {
   return { reviews, average, count };
 }
 
-function refresh(handle: string, b: WorkerBindings): Promise<void> {
+/** Every question to the database: waits `ms` at most. An answer within the
+ *  second a page would wait shows the database is in order, so the pages look
+ *  in it again: one slow answer doesn't count for the full DB_REST_MS. */
+async function askDb<T>(ms: number, work: Promise<T>): Promise<T> {
+  const asked = Date.now();
+  const answer = await within(ms, work);
+  if (Date.now() - asked < DB_READ_MS) dbRestUntil = 0;
+  return answer;
+}
+
+/** The database copy, for the other servers. Never rejects. */
+async function save(db: D1Database, handle: string, stored: Stored, at: number): Promise<void> {
+  const write = async () => {
+    await ensureTable(db);
+    await db
+      .prepare(`INSERT OR REPLACE INTO ${TABLE} (handle, data, fetched_at) VALUES (?, ?, ?)`)
+      .bind(handle, JSON.stringify(stored), at)
+      .run();
+  };
+  try {
+    await askDb(DB_BACKGROUND_MS, write());
+  } catch (error) {
+    console.error("review copy not saved", handle, error);
+  }
+}
+
+/** Asks Judge.me. Done as soon as this server holds the reviews (v261): `keep`
+ *  (waitUntil) gets the saving in the database, which no page waits for. */
+function refresh(handle: string, b: WorkerBindings, keep?: WaitUntil): Promise<void> {
   const running = inflight.get(handle);
   // A refresh still under way is shared; one that never finished isn't. If the
   // visit running it has ended, waiting for it throws (Cloudflare, since 12 Nov
@@ -337,7 +380,7 @@ function refresh(handle: string, b: WorkerBindings): Promise<void> {
   if (running && Date.now() - running.started < JOB_TIMEOUT_MS) {
     return running.job.catch(() => {
       if (inflight.get(handle) === running) inflight.delete(handle);
-      return refresh(handle, b);
+      return refresh(handle, b, keep);
     });
   }
   const started = Date.now();
@@ -346,11 +389,8 @@ function refresh(handle: string, b: WorkerBindings): Promise<void> {
     const at = Date.now();
     memo.set(handle, { stored, at, checked: at });
     if (b.VIEWS_DB) {
-      await ensureTable(b.VIEWS_DB);
-      await b.VIEWS_DB
-        .prepare(`INSERT OR REPLACE INTO ${TABLE} (handle, data, fetched_at) VALUES (?, ?, ?)`)
-        .bind(handle, JSON.stringify(stored), at)
-        .run();
+      const saving = save(b.VIEWS_DB, handle, stored, at);
+      keep?.(saving);
     }
   })()
     .catch((error: unknown) => console.error("review refresh failed", handle, error))
@@ -362,7 +402,7 @@ function refresh(handle: string, b: WorkerBindings): Promise<void> {
 }
 
 function refreshLater(handle: string, b: WorkerBindings, waitUntil?: WaitUntil) {
-  const job = refresh(handle, b);
+  const job = refresh(handle, b, waitUntil);
   if (waitUntil) waitUntil(job);
 }
 
@@ -370,21 +410,30 @@ function refreshLater(handle: string, b: WorkerBindings, waitUntil?: WaitUntil) 
    background - at most one sweep every 2 minutes, site-wide (a row in
    review_meta is claimed first), so all products stay current while anyone
    views any product. */
-async function sweep(db: D1Database, b: WorkerBindings, now: number): Promise<void> {
+async function claimSweep(db: D1Database, now: number): Promise<string[]> {
   await ensureTable(db);
   await db.prepare("INSERT OR IGNORE INTO review_meta (key, at) VALUES ('sweep', 0)").run();
   const claim = (await db
     .prepare("UPDATE review_meta SET at = ? WHERE key = 'sweep' AND at < ?")
     .bind(now, now - SWEEP_EVERY_MS)
     .run()) as { meta?: { changes?: number } } | null;
-  if (!claim?.meta?.changes) return;
+  if (!claim?.meta?.changes) return [];
   const rows = await db
     .prepare(`SELECT handle FROM ${TABLE} WHERE fetched_at < ? ORDER BY fetched_at LIMIT ${SWEEP_MAX}`)
     .bind(now - FRESH_MS)
     .all<{ handle: string }>();
-  const handles = (rows.results ?? []).map((r) => r.handle);
+  return (rows.results ?? []).map((r) => r.handle);
+}
+
+async function sweep(db: D1Database, b: WorkerBindings, now: number): Promise<void> {
+  const handles = await askDb(DB_BACKGROUND_MS, claimSweep(db, now));
   for (let i = 0; i < handles.length; i += SWEEP_BATCH) {
-    await Promise.allSettled(handles.slice(i, i + SWEEP_BATCH).map((h) => refresh(h, b)));
+    const saves: Promise<unknown>[] = [];
+    const keep: WaitUntil = (saving) => {
+      saves.push(saving);
+    };
+    await Promise.allSettled(handles.slice(i, i + SWEEP_BATCH).map((h) => refresh(h, b, keep)));
+    await Promise.allSettled(saves);
   }
 }
 
@@ -395,11 +444,34 @@ function sweepLater(b: WorkerBindings, waitUntil?: WaitUntil) {
   waitUntil(sweep(b.VIEWS_DB, b, now).catch((error: unknown) => console.error("review sweep failed", error)));
 }
 
+/** Takes over the database's copy if it is newer than this server's. One
+ *  question only (v261): the tables are made where copies are saved. */
+async function readStored(db: D1Database, handle: string, now: number): Promise<void> {
+  const look = async () => {
+    const row = await db
+      .prepare(`SELECT data, fetched_at FROM ${TABLE} WHERE handle = ?`)
+      .bind(handle)
+      .first<{ data: string; fetched_at: number }>();
+    const held = memo.get(handle);
+    if (row && (!held || row.fetched_at > held.at)) {
+      memo.set(handle, { stored: JSON.parse(row.data) as Stored, at: row.fetched_at, checked: now });
+    } else if (held) {
+      held.checked = now;
+    }
+  };
+  try {
+    await askDb(DB_READ_MS, look());
+  } catch (error) {
+    if (Date.now() - now >= DB_READ_MS) dbRestUntil = Date.now() + DB_REST_MS;
+    console.error("review cache read failed", handle, error);
+  }
+}
+
 /**
  * Makes sure this isolate holds the product's current reviews before the page
  * renders (v240 rules above): from memory, D1 looked at again after a minute,
  * and Judge.me itself whenever the copy is 10+ minutes old or there is none -
- * waiting at most `blockMs` for it.
+ * waiting at most `blockMs` for all of it together (v261).
  */
 export async function primeReviews(
   handle: string,
@@ -408,34 +480,22 @@ export async function primeReviews(
   blockMs = 2500,
 ): Promise<void> {
   const now = Date.now();
-  let held = memo.get(handle);
-  if (b.VIEWS_DB && (!held || now - held.checked >= MEMO_CHECK_MS)) {
-    try {
-      await ensureTable(b.VIEWS_DB);
-      const row = await b.VIEWS_DB
-        .prepare(`SELECT data, fetched_at FROM ${TABLE} WHERE handle = ?`)
-        .bind(handle)
-        .first<{ data: string; fetched_at: number }>();
-      if (row && (!held || row.fetched_at > held.at)) {
-        held = { stored: JSON.parse(row.data) as Stored, at: row.fetched_at, checked: now };
-        memo.set(handle, held);
-      } else if (held) {
-        held.checked = now;
-      }
-    } catch (error) {
-      console.error("review cache read failed", handle, error);
-    }
+  const before = memo.get(handle);
+  if (b.VIEWS_DB && now >= dbRestUntil && (!before || now - before.checked >= MEMO_CHECK_MS)) {
+    await readStored(b.VIEWS_DB, handle, now);
   }
   sweepLater(b, waitUntil);
+  const held = memo.get(handle);
   const age = held ? now - held.at : Infinity;
   if (age < FRESH_MS) return;
   if (age < MAX_STALE_MS) {
     refreshLater(handle, b, waitUntil);
     return;
   }
-  const job = refresh(handle, b);
+  const job = refresh(handle, b, waitUntil);
   if (waitUntil) waitUntil(job);
-  await Promise.race([job, new Promise((resolve) => setTimeout(resolve, blockMs))]);
+  const left = Math.max(0, blockMs - (Date.now() - now));
+  await Promise.race([job, new Promise((resolve) => setTimeout(resolve, left))]);
 }
 
 /** The product's reviews this isolate holds, as the page shows them; null if
