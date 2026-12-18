@@ -7,6 +7,7 @@ import { renderErrorPage } from "./lib/error-page";
 import { legacyRedirect } from "./lib/legacyRedirects";
 import { FOCUS_COLLECTION_PATH, focusCollectionRedirect } from "./lib/focusStore";
 import { adLandingTarget, canSwapAddress, withAddressSwap } from "./lib/adLanding";
+import { withTopSlider } from "./lib/topSliderServer";
 import { productViews } from "./lib/productViewsApi";
 import { countryApi } from "./lib/countryApi";
 import { primeReviews, productPageHandle, reviewsApi } from "./lib/reviewsServer";
@@ -150,7 +151,7 @@ export default {
           if (inPlace) {
             const target = new Request(new URL(legacy.location, url.origin), request);
             const page = await renderPage(target, env, ctx, request);
-            if (canSwapAddress(page)) return withAddressSwap(page, inPlace);
+            if (canSwapAddress(page)) return withAddressSwap(withTopSlider(page, inPlace, request), inPlace);
             // A 404, error or redirect: answer exactly as before, with the 301.
             void page.body?.cancel().catch(() => {});
           }
@@ -189,7 +190,8 @@ export default {
           return new Response(null, { status: 301, headers: { Location: `${bare}${url.search}` } });
         }
       }
-      return await renderPage(request, env, ctx);
+      // v262: the "Normal top / Bodysuit" slider, open for its countries.
+      return withTopSlider(await renderPage(request, env, ctx), new URL(request.url).pathname, request);
     } catch (error) {
       console.error(error);
       return new Response(renderErrorPage(), {
