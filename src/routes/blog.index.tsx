@@ -7,6 +7,8 @@ import {
   BLOG_TITLE,
   MAX_PAGE,
   SITE,
+  blogBreadcrumbJsonLd,
+  blogJsonLd,
   blogListQuery,
   formatArticleDate,
   type ArticleSummary,
@@ -43,6 +45,9 @@ export const Route = createFileRoute("/blog/")({
     const { page, articles } = loaderData;
     const title = `${BLOG_TITLE} — Auvella`;
     const url = page > 1 ? `${SITE}/blog?page=${page}` : `${SITE}/blog`;
+    // v260 (blog brief 2f): shared links show the newest article's photo.
+    // Without one the root's og-image.png stays.
+    const image = articles[0]?.image?.url;
     return {
       meta: [
         { title },
@@ -51,10 +56,19 @@ export const Route = createFileRoute("/blog/")({
         { property: "og:description", content: BLOG_LINE },
         { property: "og:type", content: "website" },
         { property: "og:url", content: url },
+        ...(image
+          ? [
+              { property: "og:image", content: image },
+              { name: "twitter:image", content: image },
+            ]
+          : []),
+        { name: "twitter:card", content: "summary_large_image" },
         { name: "twitter:title", content: title },
         { name: "twitter:description", content: BLOG_LINE },
         // Nothing to read yet: keep the empty page out of search results.
-        ...(articles.length ? [] : [{ name: "robots", content: "noindex" }]),
+        ...(articles.length
+          ? [{ "script:ld+json": blogJsonLd() }, { "script:ld+json": blogBreadcrumbJsonLd() }]
+          : [{ name: "robots", content: "noindex" }]),
       ],
       links: [{ rel: "canonical", href: url }],
     };

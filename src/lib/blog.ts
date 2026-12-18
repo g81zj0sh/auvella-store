@@ -399,14 +399,35 @@ export function blogPostingJsonLd(article: ArticleView, brandLogo: ArticleImage 
   };
 }
 
+/** Home > Style notes: the start of every blog page's breadcrumb. */
+const BLOG_CRUMBS = [
+  { "@type": "ListItem", position: 1, name: "Home", item: `${SITE}/` },
+  { "@type": "ListItem", position: 2, name: BLOG_TITLE, item: `${SITE}/blog` },
+];
+
 export function breadcrumbJsonLd(article: ArticleView) {
   return {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
     itemListElement: [
-      { "@type": "ListItem", position: 1, name: "Home", item: `${SITE}/` },
-      { "@type": "ListItem", position: 2, name: BLOG_TITLE, item: `${SITE}/blog` },
+      ...BLOG_CRUMBS,
       { "@type": "ListItem", position: 3, name: article.title, item: articleUrl(article.handle) },
     ],
   };
+}
+
+/** v260 (blog brief 2f): /blog itself, once it has articles. */
+export function blogJsonLd() {
+  return {
+    "@context": "https://schema.org",
+    "@type": "Blog",
+    name: BLOG_TITLE,
+    description: BLOG_LINE,
+    url: `${SITE}/blog`,
+    publisher: AUVELLA,
+  };
+}
+
+export function blogBreadcrumbJsonLd() {
+  return { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: BLOG_CRUMBS };
 }
