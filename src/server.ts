@@ -42,15 +42,16 @@ type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
 };
 
-let serverEntryPromise: Promise<ServerEntry> | undefined;
+let serverEntry: ServerEntry | undefined;
 
+/** The app's page handler. Each visit loads it itself until one has finished
+ *  (a repeat import is cheap). Only the finished handler is kept, never a
+ *  promise another visit started (v259, see ensureTable in lib/reviewsServer). */
 async function getServerEntry(): Promise<ServerEntry> {
-  if (!serverEntryPromise) {
-    serverEntryPromise = import("@tanstack/react-start/server-entry").then(
-      (m) => (m.default ?? m) as ServerEntry,
-    );
-  }
-  return serverEntryPromise;
+  if (serverEntry) return serverEntry;
+  const m = await import("@tanstack/react-start/server-entry");
+  serverEntry = (m.default ?? m) as ServerEntry;
+  return serverEntry;
 }
 
 // h3 swallows in-handler throws into a normal 500 Response with body
