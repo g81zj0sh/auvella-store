@@ -14,9 +14,13 @@
  * from another site. Nothing is stored on the visitor's device. The visitor
  * key is an HMAC of IP + browser string under a server secret - it can't be
  * turned back into either - and rows are deleted after about two days.
+ *
+ * v261 (owner, 18 Dec 2026): when the database fails or doesn't answer within
+ * ANSWER_MS, count is null: unknown, never a made-up 0. The page then shows no
+ * line (components/site/ViewedBadge).
  */
 
-import { workerBindings, type D1Database } from "@/lib/workerEnv";
+import { within, workerBindings, type D1Database } from "@/lib/workerEnv";
 
 const PATH = /^\/api\/views\/([a-z0-9][a-z0-9-]{0,150})$/;
 /** Ten-minute buckets; the window is the last 144 of them (24 hours). */
@@ -24,6 +28,8 @@ const BUCKET_MS = 10 * 60 * 1000;
 const WINDOW = 144;
 /** Rows older than this many buckets (~2 days) are deleted. */
 const KEEP = 300;
+/** The longest anyone waits for the number. */
+const ANSWER_MS = 2000;
 const BOT = /bot|crawl|spider|slurp|facebookexternalhit|preview|headless|lighthouse|pagespeed|gtmetrix|python|curl|wget|httpclient/i;
 
 let tableReady = false;
@@ -77,43 +83,51 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
+/** Counts this visitor (POST), then reads the number; null if there is none to read. */
+async function countViews(
+  request: Request,
+  handle: string,
+  db: D1Database,
+  secret: string | undefined,
+): Promise<number | null> {
+  const now = Math.floor(Date.now() / BUCKET_MS);
+  await ensureTable(db);
+  if (request.method === "POST") {
+    const ua = request.headers.get("user-agent") ?? "";
+    // Only this site's own page script counts a view - not bots, not
+    // headless browsers, not a form or script on another site. (Compared
+    // with the Host the browser asked for, not request.url: dev servers and
+    // proxies rewrite the latter.)
+    if (!BOT.test(ua) && sameSite(request)) {
+      const visitor = await visitorKey(request, secret || "auvella-product-views");
+      await db
+        .prepare("INSERT OR IGNORE INTO product_views (handle, bucket, visitor) VALUES (?, ?, ?)")
+        .bind(handle, now, visitor)
+        .run();
+      // Now and then, drop what's older than two days.
+      if (Math.random() < 0.01) {
+        await db.prepare("DELETE FROM product_views WHERE bucket < ?").bind(now - KEEP).run();
+      }
+    }
+  }
+  const row = await db
+    .prepare("SELECT COUNT(DISTINCT visitor) AS n FROM product_views WHERE handle = ? AND bucket > ?")
+    .bind(handle, now - WINDOW)
+    .first<{ n: number }>();
+  return typeof row?.n === "number" ? row.n : null;
+}
+
 /** The answer for /api/views/<handle>, or null for any other path. */
 export async function productViews(request: Request, url: URL, env: unknown): Promise<Response | null> {
   const match = url.pathname.match(PATH);
   if (!match) return null;
   if (request.method !== "GET" && request.method !== "POST") return json({ error: "method" }, 405);
   const { VIEWS_DB: db, SHOPIFY_CLIENT_SECRET: secret } = workerBindings(request, env);
-  if (!db) return json({ count: 0 });
-  const handle = match[1];
-  const now = Math.floor(Date.now() / BUCKET_MS);
-
+  if (!db) return json({ count: null });
   try {
-    await ensureTable(db);
-    if (request.method === "POST") {
-      const ua = request.headers.get("user-agent") ?? "";
-      // Only this site's own page script counts a view - not bots, not
-      // headless browsers, not a form or script on another site. (Compared
-      // with the Host the browser asked for, not request.url: dev servers and
-      // proxies rewrite the latter.)
-      if (!BOT.test(ua) && sameSite(request)) {
-        const visitor = await visitorKey(request, secret || "auvella-product-views");
-        await db
-          .prepare("INSERT OR IGNORE INTO product_views (handle, bucket, visitor) VALUES (?, ?, ?)")
-          .bind(handle, now, visitor)
-          .run();
-        // Now and then, drop what's older than two days.
-        if (Math.random() < 0.01) {
-          await db.prepare("DELETE FROM product_views WHERE bucket < ?").bind(now - KEEP).run();
-        }
-      }
-    }
-    const row = await db
-      .prepare("SELECT COUNT(DISTINCT visitor) AS n FROM product_views WHERE handle = ? AND bucket > ?")
-      .bind(handle, now - WINDOW)
-      .first<{ n: number }>();
-    return json({ count: row?.n ?? 0 });
+    return json({ count: await within(ANSWER_MS, countViews(request, match[1], db, secret)) });
   } catch (error) {
     console.error("product views failed", error);
-    return json({ count: 0 });
+    return json({ count: null });
   }
 }

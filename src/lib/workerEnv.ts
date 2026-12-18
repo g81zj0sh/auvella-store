@@ -34,6 +34,22 @@ export function workerBindings(request: Request, env: unknown): WorkerBindings {
   return { VIEWS_DB: db, SHOPIFY_CLIENT_SECRET: secret };
 }
 
+/**
+ * Waits for `work`, but never longer than `ms`: then it throws (v261). For the
+ * database, which can't be told to stop: whoever asked goes on without it.
+ */
+export async function within<T>(ms: number, work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`no answer within ${ms} ms`)), ms);
+  });
+  try {
+    return await Promise.race([work, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** Keeps work going after the response (background refreshes); undefined outside Workers. */
 export function workerWaitUntil(request: Request, ctx: unknown): WaitUntil | undefined {
   const req = request as unknown as CloudflareRequest;
