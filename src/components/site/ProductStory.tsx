@@ -11,6 +11,8 @@ import { BF_ENDS, BF_TIERS, inBlackFriday, useBlackFriday } from "@/lib/blackFri
 import { DEC_FAQ, isBodysuit, useDecemberOffer } from "@/lib/decemberOffer";
 import { inBundleDeal } from "@/lib/bundleDeal";
 import { isFinalSale, isHygieneItem } from "@/lib/returnsPolicy";
+import { TOP_SLIDER_HANDLE } from "@/lib/topSlider";
+import { TopSlider } from "@/components/site/TopSlider";
 import type { Review } from "@/components/site/Reviews";
 
 /*
@@ -230,6 +232,11 @@ export function ProductStory({ handle, title, descriptionHtml, colour, imageUrls
           ) : null}
         </div>
       </section>
+
+      {/* v262 (ads chat): a normal top against this bodysuit, UK shoppers for
+          now (lib/topSlider). White like the section above it, and not in the
+          shading order: the sections after it keep theirs. */}
+      {handle === TOP_SLIDER_HANDLE && <TopSlider page="product" />}
 
       {/* ── Before you ask: the three worries behind most returns ────── */}
       {worries.length > 0 && (

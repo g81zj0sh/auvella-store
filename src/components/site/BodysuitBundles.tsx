@@ -1,4 +1,4 @@
-import { Lock, Truck } from "lucide-react";
+import { Lock, MapPin, Truck } from "lucide-react";
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { shopifyImg } from "@/lib/shopify";
 import { PERK_UNLOCK, WASH_BAG } from "@/lib/perks";
@@ -19,7 +19,9 @@ import { PERK_UNLOCK, WASH_BAG } from "@/lib/perks";
  * checkout always agree. No "worth £x". v245: how they unlock (and that a
  * locked one can be tapped) is described above FreeGifts. v254 (owner, 6 Dec
  * 2026): the middle tile (the paid parcel cover's free Buy 2 version) is gone,
- * so two tiles, side by side.
+ * so two tiles, side by side. v262 (ads chat, 18 Dec 2026): "Tracked shipping"
+ * comes first, on at every quantity. It's no gift and never says free: one
+ * bodysuit still pays for delivery.
  */
 
 export type BundleCardOption = {
@@ -151,7 +153,7 @@ export type GiftState = {
  *   in (giftUnlock, 600ms ease-out); tiles unlocking together go 80ms apart.
  * - The tile's background, border and text colours change over 250ms (ease).
  * - Locking again: the gift fades out (200ms), the padlock fades back in, no slide.
- * - The heading and the "x of 2" count crossfade (200ms).
+ * - The count of gifts still locked crossfades (200ms).
  * - Nothing changes size: the gift slides inside its own 48px box, the name
  *   keeps two lines' room, "FREE" and "Unlocks at" share one slot, and the
  *   hover's 2px edge is a 1px border plus a 1px inset shadow.
@@ -254,39 +256,39 @@ export function FreeGifts({
     setAnim({ flags, gen, delay });
   }
 
-  const unlocked = tiles.filter((t) => t.unlocked).length;
+  const locked = tiles.filter((t) => !t.unlocked).length;
   const fade = "transition-opacity duration-200 motion-reduce:duration-150";
   return (
-    <section aria-label="Free gifts" data-free-gifts="" className={className}>
+    <section aria-label="With your order" data-free-gifts="" className={className}>
       <div className="flex items-center justify-between gap-3">
-        {/* The two headings share one slot and crossfade. */}
-        <p data-gifts-heading="" className="grid text-[12px] font-semibold uppercase tracking-[0.12em] text-[#151515]">
-          <span
-            data-current={unlocked ? undefined : ""}
-            aria-hidden={unlocked ? true : undefined}
-            className={`col-start-1 row-start-1 transition-[opacity,visibility] duration-200 ${unlocked ? "invisible opacity-0" : "opacity-100"}`}
-          >
-            Unlock free gifts
-          </span>
-          <span
-            data-current={unlocked ? "" : undefined}
-            aria-hidden={unlocked ? undefined : true}
-            className={`col-start-1 row-start-1 transition-[opacity,visibility] duration-200 ${unlocked ? "opacity-100" : "invisible opacity-0"}`}
-          >
-            Free gifts unlocked
-          </span>
+        <p data-gifts-heading="" className="text-[12px] font-semibold uppercase tracking-[0.12em] text-[#151515]">
+          With your order
         </p>
-        <FadeSwap data-gifts-count="" text={unlocked ? `${unlocked} of ${tiles.length}` : ""} className="text-[12px] text-[#6b6b6b]" />
+        <FadeSwap
+          data-gifts-count=""
+          text={locked === 0 ? "All unlocked" : locked === 1 ? "1 more to unlock" : `${locked} free extras to unlock`}
+          className="text-right text-[12px] text-[#6b6b6b]"
+        />
       </div>
-      {/* Keeps its line either way, so the tiles never move. */}
-      <p
-        data-gifts-hint=""
-        aria-hidden={unlocked ? true : undefined}
-        className={`mt-1 text-[12px] text-[#6b6b6b] transition-[opacity,visibility] duration-200 ${unlocked ? "invisible opacity-0" : "opacity-100"}`}
-      >
-        Add a second bodysuit to unlock
-      </p>
-      <ul className="mt-3 grid grid-cols-2 gap-2">
+      <ul className="mt-3 grid grid-cols-3 gap-2">
+        {/* v262: every order is tracked, so this one is always on: nothing to
+            unlock or tap. In the gift tiles' rows: icon, name, then the pill. */}
+        <li
+          data-tracked-tile=""
+          className="flex flex-col items-center rounded-[10px] border border-[#B99099] bg-white px-1.5 pb-3 pt-3 text-center"
+        >
+          <MapPin aria-hidden="true" className="h-12 w-12 text-[#151515]" strokeWidth={1.2} />
+          <span className="mt-1.5 flex h-[30px] items-center text-[12px] font-semibold leading-[15px] text-[#151515]">
+            Tracked shipping
+          </span>
+          <span
+            data-tracked-pill=""
+            className="mt-1 whitespace-nowrap rounded-pill bg-[#B99099] px-1.5 py-px text-[10px] font-bold uppercase tracking-[0.04em] text-white"
+          >
+            Every order
+          </span>
+          <span className="mt-1 text-[11px] leading-tight text-[#6b6b6b]">Follow it to your door</span>
+        </li>
         {tiles.map((t) => {
           const by = t.unlocked ? undefined : gifts.unlockBy[t.key];
           const tappable = !!by && !!onUnlock;
