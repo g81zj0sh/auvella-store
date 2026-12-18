@@ -232,7 +232,7 @@ export const TILE_IMAGES: Record<string, Record<string, string>> = {
     "Watermelon Red": "/tiles/satin-tie-waist-robe-watermelon-red-v2.webp",
   },
   "seamless-shaping-long-sleeve-bodysuit": {
-    "Medium Brown": "/tiles/seamless-shaping-long-sleeve-bodysuit-medium-brown-v4.webp",
+    "Medium Brown": "/tiles/seamless-shaping-long-sleeve-bodysuit-medium-brown-v5.webp",
     "Rose Pink": "/tiles/seamless-shaping-long-sleeve-bodysuit-rose-pink-v4.webp",
     "Bright Red": "/tiles/seamless-shaping-long-sleeve-bodysuit-bright-red-v4.webp",
     "Brown": "/tiles/seamless-shaping-long-sleeve-bodysuit-brown-v4.webp",
