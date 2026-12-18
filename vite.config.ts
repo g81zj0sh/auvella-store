@@ -23,6 +23,18 @@ export default defineConfig({
     tailwindcss(),
     tanstackStart({ server: { entry: "server" } }),
     viteReact(),
-    nitro({ preset: "cloudflare-module" }),
+    nitro({
+      preset: "cloudflare-module",
+      /*
+       * v261: the server as ONE file, all of it loaded before its first visitor.
+       * In 107 files, the framework's loaders fetched most of it during the
+       * first visits and shared one promise per file. Cloudflare drops the work
+       * of a visitor who leaves, so one who left at that moment could break that
+       * promise for everyone after them on that server: an error page, or no
+       * answer at all. Now nothing is loaded during a visit. Server only: the
+       * browser's files are the same. To undo, take rollupConfig out.
+       */
+      rollupConfig: { output: { inlineDynamicImports: true } },
+    }),
   ],
 });
