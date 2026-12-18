@@ -72,30 +72,31 @@ type Stored = { reviews: StoredReview[]; average: number; count: number };
 /** at = when Judge.me was asked; checked = when D1 was last looked at. */
 const memo = new Map<string, { stored: Stored; at: number; checked: number }>();
 const inflight = new Map<string, { job: Promise<void>; started: number }>();
-let tableReady: Promise<unknown> | null = null;
+let tableReady = false;
 let lastSweep = 0;
 
-function ensureTable(db: D1Database): Promise<unknown> {
-  tableReady ??= (async () => {
-    await db
-      .prepare(
-        `CREATE TABLE IF NOT EXISTS ${TABLE} (
-           handle TEXT PRIMARY KEY,
-           data TEXT NOT NULL,
-           fetched_at INTEGER NOT NULL
-         ) WITHOUT ROWID`,
-      )
-      .run();
-    await db
-      .prepare("CREATE TABLE IF NOT EXISTS review_meta (key TEXT PRIMARY KEY, at INTEGER NOT NULL) WITHOUT ROWID")
-      .run();
-    // v240: the old cache still held the imported reviews hidden in Judge.me.
-    await db.prepare("DROP TABLE IF EXISTS review_cache").run();
-  })().catch((error: unknown) => {
-    tableReady = null;
-    throw error;
-  });
-  return tableReady;
+/** The tables, made once per server. Every visit waits only for its OWN
+ *  statements (harmless to repeat) until one has finished them (v259).
+ *  Cloudflare drops the work of a visit that leaves, so a promise shared
+ *  between visits may never settle: waiting for it then throws, or on older
+ *  versions never ends, for every later visit on that server. */
+async function ensureTable(db: D1Database): Promise<void> {
+  if (tableReady) return;
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS ${TABLE} (
+         handle TEXT PRIMARY KEY,
+         data TEXT NOT NULL,
+         fetched_at INTEGER NOT NULL
+       ) WITHOUT ROWID`,
+    )
+    .run();
+  await db
+    .prepare("CREATE TABLE IF NOT EXISTS review_meta (key TEXT PRIMARY KEY, at INTEGER NOT NULL) WITHOUT ROWID")
+    .run();
+  // v240: the old cache still held the imported reviews hidden in Judge.me.
+  await db.prepare("DROP TABLE IF EXISTS review_cache").run();
+  tableReady = true;
 }
 
 /* ---------------- parsing (same fields as the old browser parser) ---------------- */
@@ -330,8 +331,15 @@ async function fetchFromJudgeme(handle: string): Promise<Stored> {
 
 function refresh(handle: string, b: WorkerBindings): Promise<void> {
   const running = inflight.get(handle);
-  // A refresh still under way is shared; one that never finished isn't.
-  if (running && Date.now() - running.started < JOB_TIMEOUT_MS) return running.job;
+  // A refresh still under way is shared; one that never finished isn't. If the
+  // visit running it has ended, waiting for it throws (Cloudflare, since 12 Nov
+  // 2026; it used to wait for ever): this visit then asks Judge.me itself.
+  if (running && Date.now() - running.started < JOB_TIMEOUT_MS) {
+    return running.job.catch(() => {
+      if (inflight.get(handle) === running) inflight.delete(handle);
+      return refresh(handle, b);
+    });
+  }
   const started = Date.now();
   const job = (async () => {
     const stored = await fetchFromJudgeme(handle);

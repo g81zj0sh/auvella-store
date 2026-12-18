@@ -26,10 +26,13 @@ const WINDOW = 144;
 const KEEP = 300;
 const BOT = /bot|crawl|spider|slurp|facebookexternalhit|preview|headless|lighthouse|pagespeed|gtmetrix|python|curl|wget|httpclient/i;
 
-let tableReady: Promise<unknown> | null = null;
+let tableReady = false;
 
-function ensureTable(db: D1Database): Promise<unknown> {
-  tableReady ??= db
+/** Made once per server. Every visit waits only for its OWN statement, never
+ *  for one started by another visit (see ensureTable in lib/reviewsServer). */
+async function ensureTable(db: D1Database): Promise<void> {
+  if (tableReady) return;
+  await db
     .prepare(
       `CREATE TABLE IF NOT EXISTS product_views (
          handle TEXT NOT NULL,
@@ -38,12 +41,8 @@ function ensureTable(db: D1Database): Promise<unknown> {
          PRIMARY KEY (handle, bucket, visitor)
        ) WITHOUT ROWID`,
     )
-    .run()
-    .catch((error: unknown) => {
-      tableReady = null;
-      throw error;
-    });
-  return tableReady;
+    .run();
+  tableReady = true;
 }
 
 async function visitorKey(request: Request, secret: string): Promise<string> {
