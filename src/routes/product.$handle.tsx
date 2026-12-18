@@ -1187,6 +1187,14 @@ function ProductPage() {
     unlockBy,
   };
 
+  /* v262 (ads chat): the phone buy bar shows the chosen colour's first photo as
+     soon as a colour is picked. It used to stay on the first colour until a size
+     was picked too. Bodysuit pages; the others keep that. */
+  const barPhoto =
+    (bodysuitPage && activeColour && colorImageMap.get(activeColour)?.[0]?.node.url) ||
+    variantImageUrl ||
+    node.images.edges[0]?.node.url;
+
   /* This exact selection (tier + variants) is what the main button last added
      and it is still in the bag: the sticky bar then just goes to checkout. */
   const unitsKey = `${count}:${units.map((u) => u.v?.id ?? "").join("|")}`;
@@ -2508,9 +2516,10 @@ function ProductPage() {
         }`}
       >
         <div className="flex items-center gap-3 px-4 py-2.5">
-          {(variantImageUrl || node.images.edges[0]?.node.url) && (
+          {barPhoto && (
             <img
-              src={shopifyImg(variantImageUrl || node.images.edges[0].node.url, 160)}
+              data-bar-photo=""
+              src={shopifyImg(barPhoto, 160)}
               alt=""
               width={40}
               height={52}
