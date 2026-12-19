@@ -309,10 +309,11 @@ async function activeHandles(): Promise<Set<string>> {
   let after: string | null = null;
   for (let call = 0; call < 8; call++) {
     const res = await storefrontApiRequest(LISTED_QUERY, { after });
-    if (!res) noAnswer();
-    const products = res.data?.products;
-    for (const node of products?.nodes ?? []) if (typeof node?.handle === "string") out.add(node.handle);
-    if (!products?.pageInfo?.hasNextPage || !products.pageInfo.endCursor) break;
+    const products = res?.data?.products;
+    if (!products) noAnswer();
+    for (const node of products.nodes ?? [])
+      if (typeof node?.handle === "string") out.add(node.handle);
+    if (!products.pageInfo?.hasNextPage || !products.pageInfo.endCursor) break;
     after = products.pageInfo.endCursor;
   }
   return out;
@@ -329,6 +330,8 @@ async function productsByHandle(handles: string[]): Promise<Map<string, ShopifyP
   const out = new Map<string, ShopifyProduct>();
   handles.forEach((handle, i) => {
     const node = res.data?.[`p${i}`];
+    // null is Shopify's "no such product"; nothing at all is no answer.
+    if (node === undefined) noAnswer();
     if (node && typeof node.handle === "string") out.set(handle, { node });
   });
   return out;

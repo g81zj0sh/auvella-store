@@ -33,6 +33,7 @@ import {
   FACET_LABELS,
   facetValuesOf,
 } from "@/lib/productFacets";
+import { allPriced, storeWhen } from "@/lib/edgeCache";
 
 import { EditorialImage } from "@/components/site/EditorialImage";
 import { Check } from "lucide-react";
@@ -554,6 +555,9 @@ function titleize(handle: string) {
    made-up title. */
 const SITE_HANDLES = new Set(["all", ...Object.keys(HANDLE_META), ...Object.keys(TILE_LABELS)]);
 
+/** The start of a stand-in's id: a search grid, not Shopify's own collection. */
+const FALLBACK_ID = "fallback:";
+
 /** null: Shopify has no such collection and the site doesn't serve one. */
 async function loadCollection(handle: string): Promise<ShopifyCollection | null> {
   let real = await fetchCollectionByHandle(handle, 96);
@@ -570,7 +574,7 @@ async function loadCollection(handle: string): Promise<ShopifyCollection | null>
   const meta = HANDLE_META[handle];
   const products = await fetchProducts(96, meta?.query);
   return {
-    id: `fallback:${handle}`,
+    id: `${FALLBACK_ID}${handle}`,
     title: meta?.title ?? titleize(handle),
     description: meta?.description ?? "",
     handle,
@@ -629,6 +633,17 @@ export const Route = createFileRoute("/collections/$handle")({
     }
     throw notFound();
   },
+  // v263: kept for everyone (lib/edgeCache) only with Shopify's own collection
+  // (not its old one or the search that stand in for it), its products and
+  // their prices.
+  headers: ({ params, loaderData }) =>
+    storeWhen(
+      !!loaderData &&
+        loaderData.handle === params.handle &&
+        !loaderData.id.startsWith(FALLBACK_ID) &&
+        loaderData.products.length > 0 &&
+        allPriced(loaderData.products),
+    ),
   head: ({ params, loaderData }) => {
     /* v256 (SEO brief 5.9, owner's yes 13 Dec 2026): the collection's own
        "Search engine listing" in Shopify admin wins where it's set - its
