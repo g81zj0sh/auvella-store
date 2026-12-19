@@ -174,8 +174,12 @@ const essentialsQuery = {
   queryKey: ["home-essentials"],
   // fetchProductsByHandles swallows errors as []; throw instead, so a failed
   // refetch (e.g. after a Ship-to switch) keeps the cards already on screen.
+  // v263: half an answer is no answer either (orThrow).
   queryFn: async () => {
-    const products = await fetchProductsByHandles(ESSENTIALS.map((e) => e.handle));
+    const products = await fetchProductsByHandles(
+      ESSENTIALS.map((e) => e.handle),
+      { orThrow: true },
+    );
     if (!products.length) throw new Error("essentials unavailable");
     return products;
   },
