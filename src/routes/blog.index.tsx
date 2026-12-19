@@ -13,6 +13,7 @@ import {
   formatArticleDate,
   type ArticleSummary,
 } from "@/lib/blog";
+import { storeWhen } from "@/lib/edgeCache";
 
 /*
  * v255 (blog brief, 11 Dec 2026): /blog, "Style notes" - the articles from
@@ -40,6 +41,8 @@ export const Route = createFileRoute("/blog/")({
     if (page > 1 && !articles.length) throw notFound();
     return { page, articles, hasOlder };
   },
+  // v263: kept for everyone (lib/edgeCache) once there are articles to show.
+  headers: ({ loaderData }) => storeWhen(!!loaderData?.articles.length),
   head: ({ loaderData }) => {
     if (!loaderData) return {};
     const { page, articles } = loaderData;

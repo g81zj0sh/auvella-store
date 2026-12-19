@@ -21,6 +21,7 @@ import { useUkDay } from "@/lib/ukDay";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { SOCIAL_LINKS } from "@/lib/socialLinks";
 import { RETURN_POLICY_LD } from "@/lib/returnPolicyLd";
+import { allPriced, storeWhen } from "@/lib/edgeCache";
 
 import { mediaUrl } from "@/lib/videoRange";
 /* Videos load from /media/ so they're answered in byte ranges (v198). */
@@ -114,7 +115,9 @@ export const Route = createFileRoute("/")({
   // shifts - but never at the hero's expense: if Shopify fails or is slow the
   // page renders without it and the client fetches it instead.
   // v241: the creator videos too (lib/creatorVideos: a 10-minute copy, 1.5 s at most).
-  loader: async ({ context }): Promise<{ essentials: ShopifyProduct[]; creators: CreatorVideo[] }> => {
+  loader: async ({
+    context,
+  }): Promise<{ essentials: ShopifyProduct[]; creators: CreatorVideo[] | null }> => {
     const [essentials, creators] = await Promise.all([
       Promise.race([
         context.queryClient.ensureQueryData(essentialsQuery).catch(() => []),
@@ -124,6 +127,16 @@ export const Route = createFileRoute("/")({
     ]);
     return { essentials, creators };
   },
+  // v263: kept for everyone (lib/edgeCache) only with the bodysuits and their
+  // prices, and the creator videos' list. None at all means they didn't load;
+  // three of the four is Shopify's answer, one is a draft.
+  headers: ({ loaderData }) =>
+    storeWhen(
+      !!loaderData &&
+        loaderData.essentials.length > 0 &&
+        allPriced(loaderData.essentials) &&
+        loaderData.creators !== null,
+    ),
   component: Index,
 });
 
@@ -178,6 +191,10 @@ function useEssentials(): ShopifyProduct[] {
   const { data = [] } = useQuery({
     ...essentialsQuery,
     initialData: initial.length ? initial : undefined,
+    // v263: dated "long ago", so the browser still fetches live prices once it
+    // has drawn these (as components/site/AddOns does): the page may be an edge
+    // copy up to 5 minutes old.
+    initialDataUpdatedAt: initial.length ? 0 : undefined,
   });
   return data;
 }

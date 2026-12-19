@@ -17,6 +17,7 @@ import {
   type ArticleImage,
   type ArticleTile,
 } from "@/lib/blog";
+import { allPriced, storeWhen } from "@/lib/edgeCache";
 
 /*
  * v255 (blog brief, 11 Dec 2026): one article from Shopify's News blog,
@@ -41,6 +42,12 @@ export const Route = createFileRoute("/blog/$handle")({
       ? await qc.ensureQueryData(articleProductsQuery(handles)).catch(() => null)
       : [];
     return { article: page.article, readNext: page.readNext, logo: page.logo, products };
+  },
+  // v263: kept for everyone (lib/edgeCache) only with its product cards (null:
+  // they didn't load) and their prices.
+  headers: ({ loaderData }) => {
+    const products = loaderData?.products;
+    return storeWhen(!!products && allPriced(products.map((p) => p.product)));
   },
   head: ({ loaderData }) => {
     if (!loaderData) return {};
