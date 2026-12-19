@@ -4,7 +4,11 @@
  * model shots (m) and garment-only shots (g), keyed by image filename so it
  * survives gallery reorders and truncated image queries. hex is the swatch
  * colour measured off the garment shot; null means use the name map.
- * Regenerate rather than patch when the catalogue changes. */
+ * Regenerate rather than patch when the catalogue changes.
+ * v262: the Long Sleeve's Medium Brown hex was measured again from its corrected
+ * photo - the median of the cloth in the middle of the first garment shot
+ * (35-65% across, 45-85% down), which gives its other five colours' values to
+ * within one step. */
 
 /* v205: the data only - lookups are in lib/galleryIndex.ts. The browser loads
    this table once the page is interactive (lib/catalogTables); a product page
@@ -237,7 +241,7 @@ export const GALLERY_DATA: Record<string, Record<string, GalleryEntry>> = {
   "seamless-shaping-long-sleeve-bodysuit": {
     "Black": { m: ["seamless-long-sleeve-shaping-bodysuit-black-1.jpg", "seamless-long-sleeve-shaping-bodysuit-black-2.jpg", "seamless-long-sleeve-shaping-bodysuit-black-3.jpg", "seamless-long-sleeve-shaping-bodysuit-black-4.jpg"], g: ["seamless-long-sleeve-shaping-bodysuit-black-5.jpg", "seamless-long-sleeve-shaping-bodysuit-black-6.jpg"], hex: "#0c0c0b" },
     "Nude": { m: ["seamless-long-sleeve-shaping-bodysuit-nude-1.jpg", "seamless-long-sleeve-shaping-bodysuit-nude-2.jpg", "seamless-long-sleeve-shaping-bodysuit-nude-3.jpg", "seamless-long-sleeve-shaping-bodysuit-nude-4.jpg"], g: ["seamless-long-sleeve-shaping-bodysuit-nude-5.jpg", "seamless-long-sleeve-shaping-bodysuit-nude-6.jpg"], hex: "#eabaa1" },
-    "Medium Brown": { m: ["seamless-long-sleeve-shaping-bodysuit-medium-brown-1.jpg", "seamless-long-sleeve-shaping-bodysuit-medium-brown-2.jpg", "seamless-long-sleeve-shaping-bodysuit-medium-brown-3.jpg", "seamless-long-sleeve-shaping-bodysuit-medium-brown-4.jpg"], g: ["seamless-long-sleeve-shaping-bodysuit-medium-brown-5.jpg", "seamless-long-sleeve-shaping-bodysuit-medium-brown-6.jpg"], hex: "#bc8565" },
+    "Medium Brown": { m: ["seamless-long-sleeve-shaping-bodysuit-medium-brown-1.jpg", "seamless-long-sleeve-shaping-bodysuit-medium-brown-2.jpg", "seamless-long-sleeve-shaping-bodysuit-medium-brown-3.jpg", "seamless-long-sleeve-shaping-bodysuit-medium-brown-4.jpg"], g: ["seamless-long-sleeve-shaping-bodysuit-medium-brown-5.jpg", "seamless-long-sleeve-shaping-bodysuit-medium-brown-6.jpg"], hex: "#d6b499" },
     "Brown": { m: ["seamless-long-sleeve-shaping-bodysuit-brown-1.jpg", "seamless-long-sleeve-shaping-bodysuit-brown-2.jpg", "seamless-long-sleeve-shaping-bodysuit-brown-3.jpg", "seamless-long-sleeve-shaping-bodysuit-brown-4.jpg"], g: ["seamless-long-sleeve-shaping-bodysuit-brown-5.jpg", "seamless-long-sleeve-shaping-bodysuit-brown-6.jpg"], hex: "#553831" },
     "Bright Red": { m: ["seamless-long-sleeve-shaping-bodysuit-bright-red-1.jpg", "seamless-long-sleeve-shaping-bodysuit-bright-red-2.jpg", "seamless-long-sleeve-shaping-bodysuit-bright-red-3.jpg", "seamless-long-sleeve-shaping-bodysuit-bright-red-4.jpg"], g: ["seamless-long-sleeve-shaping-bodysuit-bright-red-5.jpg", "seamless-long-sleeve-shaping-bodysuit-bright-red-6.jpg"], hex: "#f13944" },
     "Rose Pink": { m: ["seamless-long-sleeve-shaping-bodysuit-rose-pink-1.jpg", "seamless-long-sleeve-shaping-bodysuit-rose-pink-2.jpg", "seamless-long-sleeve-shaping-bodysuit-rose-pink-3.jpg", "seamless-long-sleeve-shaping-bodysuit-rose-pink-4.jpg"], g: ["seamless-long-sleeve-shaping-bodysuit-rose-pink-5.jpg", "seamless-long-sleeve-shaping-bodysuit-rose-pink-6.jpg"], hex: "#f16e9c" },

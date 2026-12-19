@@ -70,7 +70,7 @@ import { checkoutInSameTab, openCheckoutHere } from "@/lib/checkoutTab";
 import { trackViewedProduct } from "@/lib/klaviyoOnsite";
 import { useFavorites } from "@/stores/favoritesStore";
 import { useRecentlyViewed } from "@/stores/recentlyViewedStore";
-import { sampleBackdrop, cachedBackdrop, tableBackdrop, backdropCss, videoBackdrop, type Backdrop } from "@/lib/imageBackdrop";
+import { sampleBackdrop, cachedBackdrop, tableBackdrop, backdropCss, videoBackdrop, DEFAULT_BACKDROP_PAIR, type Backdrop } from "@/lib/imageBackdrop";
 import { catalogSeedFor, loadCatalogTables, seedCatalog, useCatalogTables } from "@/lib/catalogTables";
 import { useProductViews, ViewedBadge } from "@/components/site/ViewedBadge";
 import { Loader2, Heart, ChevronLeft, ChevronRight, ScanSearch, Share2, Pause, Play, Ruler } from "lucide-react";
@@ -898,7 +898,11 @@ function ProductPage() {
      server (the Worker isolate is reused between visitors) but empty in a
      fresh browser, so consulting it here made the server paint a colour the
      client's first render could not reproduce. */
-  const backdrop = backdropCss(tableBackdrop(frameUrl) ?? sampled);
+  /* v262: the Long Sleeve's first three photos aren't in the table; their colour
+     is read from the photo. Until it's in, or if it can't be read, the frame has
+     the colour of the colourway's other photos rather than the site's cream. */
+  const nearby = activeImages.map((im) => tableBackdrop(im.node.url)).find(Boolean);
+  const backdrop = backdropCss(tableBackdrop(frameUrl) ?? sampled ?? nearby);
   useEffect(() => {
     const url = frameUrl;
     if (!url) return;
@@ -913,7 +917,7 @@ function ProductPage() {
     if (onVideo) return;
     let live = true;
     sampleBackdrop(url).then((c) => {
-      if (live) setSampled(c);
+      if (live) setSampled(c === DEFAULT_BACKDROP_PAIR ? undefined : c);
     });
     return () => {
       live = false;
@@ -1186,6 +1190,14 @@ function ProductPage() {
     deliveryNeeds: freeFromTwo ? "Unlocks at 2" : `Unlocks at ${shipThreshold}`,
     unlockBy,
   };
+
+  /* v262 (ads chat): the phone buy bar shows the chosen colour's first photo as
+     soon as a colour is picked. It used to stay on the first colour until a size
+     was picked too. Bodysuit pages; the others keep that. */
+  const barPhoto =
+    (bodysuitPage && activeColour && colorImageMap.get(activeColour)?.[0]?.node.url) ||
+    variantImageUrl ||
+    node.images.edges[0]?.node.url;
 
   /* This exact selection (tier + variants) is what the main button last added
      and it is still in the bag: the sticky bar then just goes to checkout. */
@@ -1808,6 +1820,7 @@ function ProductPage() {
                 alt={im.node.altText ?? node.title}
                 eager={i === 0}
                 square={squareGallery}
+                nearby={nearby}
               />
             ))}
             {galleryVideo && (
@@ -2508,9 +2521,10 @@ function ProductPage() {
         }`}
       >
         <div className="flex items-center gap-3 px-4 py-2.5">
-          {(variantImageUrl || node.images.edges[0]?.node.url) && (
+          {barPhoto && (
             <img
-              src={shopifyImg(variantImageUrl || node.images.edges[0].node.url, 160)}
+              data-bar-photo=""
+              src={shopifyImg(barPhoto, 160)}
               alt=""
               width={40}
               height={52}
@@ -3053,14 +3067,14 @@ function urlPath(url: string): string {
   }
 }
 
-function MobileSlide({ url, alt, eager, square = false }: { url: string; alt: string; eager: boolean; square?: boolean }) {
+function MobileSlide({ url, alt, eager, square = false, nearby }: { url: string; alt: string; eager: boolean; square?: boolean; nearby?: Backdrop }) {
   const [sampled, setSampled] = useState<Backdrop | undefined>(undefined);
-  const backdrop = backdropCss(cachedBackdrop(url) ?? sampled);
+  const backdrop = backdropCss(cachedBackdrop(url) ?? sampled ?? nearby);
   useEffect(() => {
     if (cachedBackdrop(url)) return;
     let live = true;
     sampleBackdrop(url).then((c) => {
-      if (live) setSampled(c);
+      if (live) setSampled(c === DEFAULT_BACKDROP_PAIR ? undefined : c);
     });
     return () => {
       live = false;

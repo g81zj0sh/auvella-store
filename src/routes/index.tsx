@@ -13,6 +13,7 @@ import { fetchProductsByHandles, shopifyImg, shopifySrcSet, type ShopifyProduct 
 import { ProductCard } from "@/components/site/ProductCard";
 import { getCreatorVideos, useCreatorVideos, type CreatorVideo } from "@/lib/creatorVideos";
 import { CreatorBand } from "@/components/site/CreatorVideos";
+import { TopSlider } from "@/components/site/TopSlider";
 import { CircleDot, DoorOpen, LockKeyhole, PackageCheck, RotateCcw, Truck, Waves } from "lucide-react";
 import { FOCUS_COLLECTION } from "@/lib/focusStore";
 import { deliveryLines, estimateDelivery } from "@/lib/deliveryEstimate";
@@ -236,7 +237,10 @@ function EssentialsSection() {
  * named here (the row's product query carries only the first six images of
  * each), in the colour the link opens on while that colour is in stock. The
  * product name is Shopify's own title once loaded, the brief's until then.
+ * v262 (ads chat): the Long Sleeve's is its own picture, worn with jeans as the
+ * tile says, so it doesn't change with the photos in Shopify.
  */
+import outfitLongSleeveImg from "@/assets/home/outfit-long-sleeve-bright-red-jeans-v1.webp";
 const STORE_FILES = "https://cdn.shopify.com/s/files/1/0988/0738/2311/files/";
 /* zoom/focus: the studio shots are full length with the model small in the
    square, so each is enlarged about the point given (x% y%) to bring the
@@ -264,10 +268,10 @@ const OUTFITS = [
     label: "Worn as a top, with jeans or a skirt",
     handle: "seamless-shaping-long-sleeve-bodysuit",
     name: "Seamless Long Sleeve Shaping Bodysuit",
-    photo: "seamless-long-sleeve-shaping-bodysuit-bright-red-1.jpg",
+    photo: outfitLongSleeveImg,
     colour: "Bright Red",
-    zoom: 1.45,
-    focus: "50% 8%",
+    zoom: 1,
+    focus: "50% 50%",
   },
   {
     label: "Under everyday outfits",
@@ -300,7 +304,9 @@ function OutfitSection() {
         <ul className="mt-5 grid grid-cols-2 gap-2.5 md:mt-8 md:grid-cols-4 md:gap-4">
           {OUTFITS.map((o) => {
             const product = data.find((p) => p.node.handle === o.handle);
-            const src = `${STORE_FILES}${o.photo}`;
+            // Bundled with the site ("/assets/..."), or a photo in Shopify.
+            const own = o.photo.startsWith("/");
+            const src = own ? o.photo : `${STORE_FILES}${o.photo}`;
             return (
               <li key={o.handle}>
                 <Link
@@ -316,9 +322,9 @@ function OutfitSection() {
                     className="absolute inset-0"
                   >
                     <img
-                      src={shopifyImg(src, 800)}
-                      srcSet={shopifySrcSet(src, 1600)}
-                      sizes="(min-width: 768px) 33vw, 70vw"
+                      src={own ? src : shopifyImg(src, 800)}
+                      srcSet={own ? undefined : shopifySrcSet(src, 1600)}
+                      sizes={own ? undefined : "(min-width: 768px) 33vw, 70vw"}
                       alt=""
                       loading="lazy"
                       decoding="async"
@@ -1100,6 +1106,10 @@ function Index() {
 
       {/* v243 (ads chat): the trust bar, straight under the hero. */}
       <TrustBar />
+
+      {/* v262 (ads chat): a normal top against the Long Sleeve, UK shoppers for
+          now (lib/topSlider). */}
+      <TopSlider page="home" />
 
       <EssentialsSection />
 
