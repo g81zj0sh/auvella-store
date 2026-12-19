@@ -21,6 +21,7 @@ import { useUkDay } from "@/lib/ukDay";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { SOCIAL_LINKS } from "@/lib/socialLinks";
 import { RETURN_POLICY_LD } from "@/lib/returnPolicyLd";
+import { allPriced, storeWhen } from "@/lib/edgeCache";
 
 import { mediaUrl } from "@/lib/videoRange";
 /* Videos load from /media/ so they're answered in byte ranges (v198). */
@@ -124,6 +125,12 @@ export const Route = createFileRoute("/")({
     ]);
     return { essentials, creators };
   },
+  // v263: kept for everyone (lib/edgeCache) only with the bodysuits and their
+  // prices. None at all means they didn't load; three of the four is Shopify's
+  // answer, one is a draft. The videos don't count: a page without them asks for
+  // them itself, and their list failing mustn't make every visitor wait for it.
+  headers: ({ loaderData }) =>
+    storeWhen(!!loaderData && loaderData.essentials.length > 0 && allPriced(loaderData.essentials)),
   component: Index,
 });
 
@@ -161,8 +168,12 @@ const essentialsQuery = {
   queryKey: ["home-essentials"],
   // fetchProductsByHandles swallows errors as []; throw instead, so a failed
   // refetch (e.g. after a Ship-to switch) keeps the cards already on screen.
+  // v263: half an answer is no answer either (orThrow).
   queryFn: async () => {
-    const products = await fetchProductsByHandles(ESSENTIALS.map((e) => e.handle));
+    const products = await fetchProductsByHandles(
+      ESSENTIALS.map((e) => e.handle),
+      { orThrow: true },
+    );
     if (!products.length) throw new Error("essentials unavailable");
     return products;
   },
@@ -178,6 +189,10 @@ function useEssentials(): ShopifyProduct[] {
   const { data = [] } = useQuery({
     ...essentialsQuery,
     initialData: initial.length ? initial : undefined,
+    // v263: dated "long ago", so the browser still fetches live prices once it
+    // has drawn these (as components/site/AddOns does): the page may be an edge
+    // copy up to 5 minutes old.
+    initialDataUpdatedAt: initial.length ? 0 : undefined,
   });
   return data;
 }

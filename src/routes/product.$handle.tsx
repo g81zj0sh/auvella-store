@@ -103,6 +103,7 @@ import { FINAL_SALE_POLICY_LD, RETURN_POLICY_LD } from "@/lib/returnPolicyLd";
 import { FOCUS_COLLECTION, FOCUS_COLLECTION_PATH } from "@/lib/focusStore";
 import { focusBodysuitsQuery } from "@/lib/focusProducts";
 import { canonicalColour } from "@/lib/colourAliases";
+import { allPriced, storeWhen } from "@/lib/edgeCache";
 
 /*
  * v223: lines from a product's current Meta ad, just above its Add to bag
@@ -157,16 +158,17 @@ export const Route = createFileRoute("/product/$handle")({
        from Shopify, NOT through the query cache: nothing is dehydrated, so a
        server-only cache entry would change the server render but not the
        browser's first one (React #418). In the browser the cache saves a
-       refetch. Neither branch can reject: fetchProductsByHandles answers []
-       on any error. */
+       refetch. v263: null is "not loaded" (the page isn't stored then, see
+       headers below); a shorter list is Shopify's answer, one is a draft. */
     const addOns = isBodysuit(params.handle)
       ? Promise.race([
-          typeof window === "undefined"
-            ? fetchProductsByHandles([...ADD_ON_HANDLES])
-            : context.queryClient.ensureQueryData(addOnsQuery),
-          new Promise<ShopifyProduct[]>((resolve) => setTimeout(() => resolve([]), 1500)),
+          (typeof window === "undefined"
+            ? fetchProductsByHandles([...ADD_ON_HANDLES], { orThrow: true })
+            : context.queryClient.ensureQueryData(addOnsQuery)
+          ).catch(() => null),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), 1500)),
         ])
-      : Promise.resolve([] as ShopifyProduct[]);
+      : Promise.resolve(null);
     /* v210: a visit from another page starts on the reviews straight away
        (the server render already has them - ssrReviews). */
     if (typeof window !== "undefined") {
@@ -218,6 +220,17 @@ export const Route = createFileRoute("/product/$handle")({
        (lib/focusStore). */
     throw redirect({ href: `${FOCUS_COLLECTION_PATH}${location.searchStr}`, statusCode: 302 });
   },
+  /* v263: kept for everyone (lib/edgeCache) only with its prices and, on a
+     bodysuit, the "Complete the look" cards. The reviews and the creator videos
+     don't count: a page without them asks for them itself, and Judge.me being
+     down for hours mustn't make every visitor wait for it. */
+  headers: ({ loaderData }) =>
+    storeWhen(
+      !!loaderData &&
+        allPriced([loaderData.product]) &&
+        (!isBodysuit(loaderData.product.node.handle) ||
+          (loaderData.addOns !== null && allPriced(loaderData.addOns))),
+    ),
   head: ({ params, loaderData }) => {
     const node = loaderData?.product.node;
     if (!node) {
@@ -2246,7 +2259,11 @@ function ProductPage() {
                 page, under Add to Bag (components/site/AddOns). */}
             {isBodysuit(node.handle) && (
               <div className="mt-6 max-lg:order-1">
-                <AddOnRow heading="Complete the look" place="page" initial={loaded.addOns} />
+                <AddOnRow
+                  heading="Complete the look"
+                  place="page"
+                  initial={loaded.addOns ?? undefined}
+                />
               </div>
             )}
 

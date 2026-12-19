@@ -15,11 +15,15 @@
  *  - The key carries the build id, so a new deploy never serves HTML that
  *    points at the previous build's hashed /assets (they 404 once it ships).
  *  - Only 200 text/html without Set-Cookie is stored: never errors, 404s,
- *    redirects, server functions or anything personal.
+ *    redirects, server functions or anything personal. v263: and only a page
+ *    that says it has all its products and prices (storeWhen, below).
  *  - Browsers are told not to keep their own copy, so they always come back.
  *  - Ad and email tracking params don't split the cache (they don't change
  *    the HTML); every other param does.
  */
+
+import type { ShopifyProduct } from "@/lib/shopify";
+import styles from "@/styles.css?url";
 
 declare const __AUVELLA_BUILD_ID__: string | undefined;
 
@@ -69,18 +73,76 @@ export function isCacheableResponse(response: Response): boolean {
   return (response.headers.get("content-type") ?? "").includes("text/html");
 }
 
-/** The copy stored at the edge: kept for EDGE_TTL_SECONDS. */
-export function forEdge(response: Response): Response {
-  const stored = new Response(response.body, response);
+/*
+ * v263: a page says itself whether it may be stored. When Shopify is slow or
+ * down for a moment, the loaders go on without its answer and the browser asks
+ * again: right for that one visitor, but not a page to give everyone for the next
+ * five minutes. So every route that may be stored tells, in its `headers` option
+ * (which only runs on the server), whether its products and their prices all came.
+ * The reviews and the creator videos don't count: the browser asks for those
+ * itself. The answer is a response header that never leaves the Worker. A route
+ * that says nothing (account, favourites, tracking) is never stored.
+ */
+const WHOLE_HEADER = "x-auvella-whole";
+
+/** For a route's `headers`: has this page got its products and prices? */
+export function storeWhen(whole: boolean): Record<string, string> {
+  return { [WHOLE_HEADER]: whole ? "1" : "0" };
+}
+
+/** What the page's route said: whole, not whole, or (null) nothing. */
+export function isWhole(response: Response): boolean | null {
+  const said = response.headers.get(WHOLE_HEADER);
+  return said === null ? null : said === "1";
+}
+
+/** Every one of these products has a price to show, in every size and colour. */
+export function allPriced(products: readonly ShopifyProduct[]): boolean {
+  const priced = (money: { amount: string } | null | undefined) =>
+    Number.parseFloat(money?.amount ?? "") > 0;
+  return products.every(
+    ({ node }) =>
+      priced(node.priceRange?.minVariantPrice) &&
+      node.variants.edges.length > 0 &&
+      node.variants.edges.every((v) => priced(v.node.price)),
+  );
+}
+
+/**
+ * The copy stored at the edge, kept for EDGE_TTL_SECONDS. v263: read to its end
+ * first. Null when it isn't all there: cut off on the way, or with a part that
+ * failed on the server (React leaves "<!--$!-->" in its place and the browser
+ * draws it).
+ */
+export async function forEdge(response: Response): Promise<Response | null> {
+  const html = await response.text();
+  if (!html.trimEnd().endsWith("</html>") || html.includes("<!--$!-->")) return null;
+  const stored = new Response(html, response);
+  stored.headers.delete(WHOLE_HEADER);
   stored.headers.set("Cache-Control", `public, max-age=${EDGE_TTL_SECONDS}`);
   return stored;
 }
 
-/** What the shopper's browser gets: never reused without asking again. */
+/**
+ * What the shopper's browser gets: never reused without asking again. v263: a
+ * header names the styles, so the browser asks for them before it has read a
+ * word of the page. A stored page needs it: it's sent in one piece, and Chrome
+ * can't read any of that (zstd) until most of it has come.
+ */
 export function forBrowser(response: Response, state: "HIT" | "MISS" | "BYPASS"): Response {
   const out = new Response(response.body, response);
   out.headers.set("Cache-Control", "no-cache");
+  out.headers.set("Link", `<${styles}>; rel=preload; as=style`);
   out.headers.delete("Age");
+  out.headers.delete(WHOLE_HEADER);
   out.headers.set("x-auvella-cache", state);
+  return out;
+}
+
+/** An answer that was never for the store (an error, a 404, a HEAD), without the route's word on it. */
+export function unmarked(response: Response): Response {
+  if (!response.headers.has(WHOLE_HEADER)) return response;
+  const out = new Response(response.body, response);
+  out.headers.delete(WHOLE_HEADER);
   return out;
 }
