@@ -20,14 +20,14 @@ import {
   forEdge,
   isCacheableRequest,
   isCacheableResponse,
+  isWhole,
+  unmarked,
 } from "./lib/edgeCache";
 import { salePhaseAt } from "./lib/blackFriday";
 import { ukDayOf } from "./lib/ukDay";
 
 // v205: every server render sees the full catalogue tables (lib/catalogTables).
 installCatalogTables(FULL_CATALOG_TABLES);
-
-type WaitUntil = { waitUntil?: (promise: Promise<unknown>) => void };
 
 /** Cloudflare's per-colo edge cache; absent outside Workers (Node, tests). */
 function edgeCache(): Cache | null {
@@ -74,6 +74,27 @@ async function normalizeCatastrophicSsrResponse(response: Response): Promise<Res
   });
 }
 
+/**
+ * Stores a page in the edge cache once it has gone to its visitor. v263: handed
+ * to waitUntil, or Cloudflare ends the visit, and this with it, as soon as the
+ * page is sent. nitro hangs waitUntil on the request and not on `ctx`, where this
+ * used to look (lib/workerEnv). So the homepage, the collection, the info pages
+ * and the blog were never kept, and a product page only when its reviews' own
+ * work held the visit open for long enough.
+ */
+function keepPage(cache: Cache, key: string, page: Response, source: Request, ctx: unknown) {
+  const job = forEdge(page)
+    .then((whole) => {
+      if (whole) return cache.put(key, whole);
+      console.warn("page not stored: not all of it came", key);
+    })
+    .catch((error) => {
+      // A visitor who leaves half-way ends the render: nothing to keep.
+      if (!source.signal?.aborted) console.error("edge cache write failed", error);
+    });
+  workerWaitUntil(source, ctx)?.(job);
+}
+
 /** A page: a recent render from the edge cache, or a fresh one. `source` is
  *  the request as it arrived (bindings ride on it) when `request` is a rewrite. */
 async function renderPage(request: Request, env: unknown, ctx: unknown, source: Request = request): Promise<Response> {
@@ -106,18 +127,20 @@ async function renderPage(request: Request, env: unknown, ctx: unknown, source: 
     await handler.fetch(request, env, ctx),
   );
 
-  if (cache && key && isCacheableResponse(response)) {
-    try {
-      const put = cache.put(key, forEdge(response.clone()));
-      const wait = (ctx as WaitUntil | undefined)?.waitUntil;
-      if (wait) wait.call(ctx, put.catch((e) => console.error("edge cache write failed", e)));
-      else void put.catch(() => {});
-    } catch (error) {
-      console.error("edge cache write failed", error);
-    }
-    return forBrowser(response, "MISS");
+  if (!cache || !key || !isCacheableResponse(response)) return unmarked(response);
+  // v263: only a page with all its products and prices is kept for everyone.
+  const whole = isWhole(response);
+  if (!whole) {
+    if (whole === false)
+      console.warn("page not stored: some of its data didn't load", url.pathname);
+    return forBrowser(response, "BYPASS");
   }
-  return response;
+  try {
+    keepPage(cache, key, response.clone(), source, ctx);
+  } catch (error) {
+    console.error("edge cache write failed", error);
+  }
+  return forBrowser(response, "MISS");
 }
 
 export default {

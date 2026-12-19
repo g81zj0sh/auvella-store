@@ -12,6 +12,11 @@ export const getRouter = () => {
     // v263: not the page they land on, if they have scrolled it already.
     scrollRestoration: scrollUnlessMoved((): AnyRouter => router),
     defaultPreloadStaleTime: 0,
+    // v263: how long a page they left is kept for Back, 5 minutes more than the
+    // router's own 5. It counts from when the page was made, and one from the
+    // edge store (lib/edgeCache) can be 5 minutes old already: Back would wait
+    // for Shopify again.
+    defaultGcTime: 10 * 60_000,
   });
 
   return router;
