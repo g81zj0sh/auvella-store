@@ -18,8 +18,11 @@ import type { AnyRouter, ParsedLocation } from "@tanstack/react-router";
  */
 
 type BeforeWaking = {
-  /** The page on the screen. Back pressed early changes the address, not the page. */
+  /** The page on the screen, and which visit to it in the history (the router's
+      name for it; a new visit has none yet). Back pressed early changes the
+      address, not the page. */
   path: string;
+  key?: string;
   /** They scrolled or swiped it: a finger, the wheel, a key or the scroll bar. */
   moved?: boolean;
   stop: () => void;
@@ -32,12 +35,17 @@ declare global {
 }
 
 /** At the end of every page's HTML (routes/__root), so it runs long before the
-    main script. A scroll counts as theirs after a touch, the wheel, a key or a
-    mouse button: the browser scrolls by itself too, when a photo above loads. */
+    main script. A scroll counts as theirs after a swipe, the wheel or a key that
+    scrolls, or while a mouse button is down: the browser scrolls by itself too,
+    when a photo above loads, and a tap must not make that theirs. */
 export const BEFORE_WAKING_SCRIPT = `(function(w,b,hand){
-var kinds=["touchmove","wheel","keydown","mousedown","scroll"],how={capture:true,passive:true};
-function note(e){if(e.type!=="scroll")hand=true;else if(hand)b.moved=true}
+var kinds=["touchmove","wheel","keydown","mousedown","mouseup","scroll"],how={capture:true,passive:true};
+function key(){return(history.state||{}).__TSR_key}
+function note(e){var k=e.type;
+if(k==="scroll"){if(hand)b.moved=true,b.key=key()}
+else if(k!=="keydown"||/^(Page|Arrow|Home|End|Tab| )/.test(e.key))hand=k!=="mouseup"}
 kinds.forEach(function(k){w.addEventListener(k,note,how)});
+b.key=key();
 b.stop=function(){kinds.forEach(function(k){w.removeEventListener(k,note,how)})};
 })(window,window.__beforeWaking={path:location.pathname})`;
 
@@ -57,8 +65,10 @@ export function scrollUnlessMoved(
     const before = window.__beforeWaking;
     before?.stop();
     // Back or Forward before it woke up, or a link tapped the moment it did: what
-    // was drawn is already another page than the one they scrolled.
+    // was drawn is already another page than the one they scrolled, or an earlier
+    // visit to the same one.
     if (!before || withoutSlash(before.path) !== withoutSlash(location.pathname)) return true;
+    if (before.key && before.key !== location.state.__TSR_key) return true;
     // It belongs at the top (no old place, no #place), yet isn't there: their doing
     // too (a screen reader, say), or the browser's own way back to where they were.
     const old = getElementScrollRestorationEntry(router(), { getElement: () => window });
