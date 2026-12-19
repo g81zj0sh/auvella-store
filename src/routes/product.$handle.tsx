@@ -220,15 +220,14 @@ export const Route = createFileRoute("/product/$handle")({
        (lib/focusStore). */
     throw redirect({ href: `${FOCUS_COLLECTION_PATH}${location.searchStr}`, statusCode: 302 });
   },
-  /* v263: kept for everyone (lib/edgeCache) only with its prices, the creator
-     videos' list and, on a bodysuit, the "Complete the look" cards. The
-     reviews don't count: a page without them asks for them itself, and Judge.me
-     being down for hours mustn't make every visitor wait for it. */
+  /* v263: kept for everyone (lib/edgeCache) only with its prices and, on a
+     bodysuit, the "Complete the look" cards. The reviews and the creator videos
+     don't count: a page without them asks for them itself, and Judge.me being
+     down for hours mustn't make every visitor wait for it. */
   headers: ({ loaderData }) =>
     storeWhen(
       !!loaderData &&
         allPriced([loaderData.product]) &&
-        loaderData.creatorVideos !== null &&
         (!isBodysuit(loaderData.product.node.handle) ||
           (loaderData.addOns !== null && allPriced(loaderData.addOns))),
     ),

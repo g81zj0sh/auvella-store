@@ -115,9 +115,7 @@ export const Route = createFileRoute("/")({
   // shifts - but never at the hero's expense: if Shopify fails or is slow the
   // page renders without it and the client fetches it instead.
   // v241: the creator videos too (lib/creatorVideos: a 10-minute copy, 1.5 s at most).
-  loader: async ({
-    context,
-  }): Promise<{ essentials: ShopifyProduct[]; creators: CreatorVideo[] | null }> => {
+  loader: async ({ context }): Promise<{ essentials: ShopifyProduct[]; creators: CreatorVideo[] }> => {
     const [essentials, creators] = await Promise.all([
       Promise.race([
         context.queryClient.ensureQueryData(essentialsQuery).catch(() => []),
@@ -128,15 +126,11 @@ export const Route = createFileRoute("/")({
     return { essentials, creators };
   },
   // v263: kept for everyone (lib/edgeCache) only with the bodysuits and their
-  // prices, and the creator videos' list. None at all means they didn't load;
-  // three of the four is Shopify's answer, one is a draft.
+  // prices. None at all means they didn't load; three of the four is Shopify's
+  // answer, one is a draft. The videos don't count: a page without them asks for
+  // them itself, and their list failing mustn't make every visitor wait for it.
   headers: ({ loaderData }) =>
-    storeWhen(
-      !!loaderData &&
-        loaderData.essentials.length > 0 &&
-        allPriced(loaderData.essentials) &&
-        loaderData.creators !== null,
-    ),
+    storeWhen(!!loaderData && loaderData.essentials.length > 0 && allPriced(loaderData.essentials)),
   component: Index,
 });
 
