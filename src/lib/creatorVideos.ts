@@ -205,9 +205,11 @@ let memo: { at: number; list: CreatorVideo[] } | null = null;
  * browser holds when it is under 10 minutes old, else Shopify - waiting at most
  * `timeoutMs`, so a slow answer never holds the page up (the last copy, or
  * nothing, renders instead). No promise is shared between requests: a Worker
- * can't wait on another request's fetch.
+ * can't wait on another request's fetch. v263: null is "not loaded", so a page
+ * without them isn't stored for everyone (lib/edgeCache); an empty list is
+ * Shopify's answer.
  */
-export async function getCreatorVideos(timeoutMs = 1500): Promise<CreatorVideo[]> {
+export async function getCreatorVideos(timeoutMs = 1500): Promise<CreatorVideo[] | null> {
   const now = Date.now();
   if (memo && now - memo.at < TTL_MS) return memo.list;
   const job = fetchCreatorVideos().then((list) => {
@@ -221,7 +223,7 @@ export async function getCreatorVideos(timeoutMs = 1500): Promise<CreatorVideo[]
     ]);
   } catch {
     job.catch(() => {});
-    return memo?.list ?? [];
+    return memo?.list ?? null;
   }
 }
 

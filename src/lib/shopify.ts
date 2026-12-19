@@ -1023,8 +1023,9 @@ const BAG_PRODUCT_FIELDS = `
  */
 export async function fetchProductsByHandles(
   handles: string[],
-  /** PerkSync only: the perk products are hidden everywhere else. */
-  opts?: { includeHidden?: boolean },
+  /** includeHidden: PerkSync only, the perk products are hidden everywhere else.
+      orThrow (v263): an error when Shopify didn't answer, not an empty list. */
+  opts?: { includeHidden?: boolean; orThrow?: boolean },
 ): Promise<ShopifyProduct[]> {
   const clean = [...new Set(handles.filter(Boolean))].slice(0, 12);
   if (!clean.length) return [];
@@ -1033,12 +1034,15 @@ export async function fetchProductsByHandles(
     .join("\n")} }`;
   try {
     const data = await storefrontApiRequest(query);
+    if (opts?.orThrow && clean.some((_, i) => data?.data?.[`p${i}`] === undefined))
+      throw new Error("Shopify didn't answer for these products");
     const found = clean
       .map((_, i) => data?.data?.[`p${i}`])
       .filter(Boolean)
       .map((node: any) => ({ node })) as ShopifyProduct[];
     return opts?.includeHidden ? found : withoutHidden(found);
-  } catch {
+  } catch (error) {
+    if (opts?.orThrow) throw error;
     return [];
   }
 }
