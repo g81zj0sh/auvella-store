@@ -78,14 +78,14 @@ export function isCacheableResponse(response: Response): boolean {
  * down for a moment, the loaders go on without its answer and the browser asks
  * again: right for that one visitor, but not a page to give everyone for the next
  * five minutes. So every route that may be stored tells, in its `headers` option
- * (which only runs on the server), whether its products, their prices and the
- * rest of its data all came. The answer is a response header that never leaves
- * the Worker. A route that says nothing (account, favourites, tracking) is
- * never stored.
+ * (which only runs on the server), whether its products and their prices all came.
+ * The reviews and the creator videos don't count: the browser asks for those
+ * itself. The answer is a response header that never leaves the Worker. A route
+ * that says nothing (account, favourites, tracking) is never stored.
  */
 const WHOLE_HEADER = "x-auvella-whole";
 
-/** For a route's `headers`: has this page got everything it should show? */
+/** For a route's `headers`: has this page got its products and prices? */
 export function storeWhen(whole: boolean): Record<string, string> {
   return { [WHOLE_HEADER]: whole ? "1" : "0" };
 }

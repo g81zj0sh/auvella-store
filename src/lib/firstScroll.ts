@@ -18,13 +18,18 @@ import type { AnyRouter, ParsedLocation } from "@tanstack/react-router";
  */
 
 type BeforeWaking = {
-  /** The page on the screen, and which visit to it in the history (the router's
-      name for it; a new visit has none yet). Back pressed early changes the
-      address, not the page. */
+  /** The page on the screen. Back pressed early changes the address, not the page. */
   path: string;
+  /** Which visit to it in the history: the router's name for it. A new visit has
+      none yet, nor has one made by a link to a #place on the page. */
   key?: string;
-  /** They scrolled or swiped it: a finger, the wheel, a key or the scroll bar. */
+  /** Since it loaded, Back, Forward or such a link led to another visit to it. */
+  other?: boolean;
+  /** They scrolled or swiped it on this visit: a finger, the wheel, a key or the
+      scroll bar. */
   moved?: boolean;
+  /** Still the same visit? If not, nothing noted before counts. */
+  look: () => void;
   stop: () => void;
 };
 
@@ -37,16 +42,17 @@ declare global {
 /** At the end of every page's HTML (routes/__root), so it runs long before the
     main script. A scroll counts as theirs after a swipe, the wheel or a key that
     scrolls, or while a mouse button is down: the browser scrolls by itself too,
-    when a photo above loads, and a tap must not make that theirs. It counts for the
+    when a photo above loads, and a tap must not make that theirs. And only on the
     visit they did it on: the page may still be gliding when Back is pressed. */
 export const BEFORE_WAKING_SCRIPT = `(function(w,b,hand){
 var kinds=["touchmove","wheel","keydown","mousedown","mouseup","scroll"],how={capture:true,passive:true};
 function key(){return(history.state||{}).__TSR_key}
-function note(e){var k=e.type;
-if(k==="scroll"){if(hand)b.moved=true,b.key=hand.key}
-else if(k!=="keydown"||/^(Page|Arrow|Home|End|Tab| )/.test(e.key))hand=k!=="mouseup"&&{key:key()}}
+function note(e){var k=e.type;b.look();
+if(k==="scroll"){if(hand)b.moved=true}
+else if(k!=="keydown"||/^(Page|Arrow|Home|End|Tab| )/.test(e.key))hand=k!=="mouseup"}
 kinds.forEach(function(k){w.addEventListener(k,note,how)});
 b.key=key();
+b.look=function(){if(b.key!==key())b.key=key(),b.other=true,b.moved=hand=false};
 b.stop=function(){kinds.forEach(function(k){w.removeEventListener(k,note,how)})};
 })(window,window.__beforeWaking={path:location.pathname})`;
 
@@ -59,6 +65,13 @@ export function scrollUnlessMoved(
 ): true | ((at: { location: ParsedLocation }) => boolean) {
   // On the server it decides whether the page gets the small script: always.
   if (typeof window === "undefined") return true;
+  // The router is about to give a new visit its name: from here on another name
+  // isn't another visit.
+  const note = window.__beforeWaking;
+  if (note) {
+    note.look();
+    note.look = () => undefined;
+  }
   let waking = true;
   return ({ location }) => {
     if (!waking) return true;
@@ -66,14 +79,15 @@ export function scrollUnlessMoved(
     const before = window.__beforeWaking;
     before?.stop();
     // Back or Forward before it woke up, or a link tapped the moment it did: what
-    // was drawn is already another page than the one they scrolled, or an earlier
+    // was drawn is already another page than the one they scrolled, or another
     // visit to the same one.
     if (!before || withoutSlash(before.path) !== withoutSlash(location.pathname)) return true;
     if (before.key && before.key !== location.state.__TSR_key) return true;
     // It belongs at the top (no old place, no #place), yet isn't there: their doing
     // too (a screen reader, say), or the browser's own way back to where they were.
     const old = getElementScrollRestorationEntry(router(), { getElement: () => window });
-    if (!before.moved && (old?.scrollY || location.hash || window.scrollY <= 0)) return true;
+    const placed = before.other || old?.scrollY || location.hash || window.scrollY <= 0;
+    if (!before.moved && placed) return true;
     // Told to the router as a scroll, so that Back to this page finds the place
     // again even if they never scroll any further.
     document.dispatchEvent(new Event("scroll"));
