@@ -76,22 +76,29 @@ const KEY_STEPS: Record<string, number> = {
   PageUp: 20,
 };
 
+// Semi-bold, as the rest of the section: bold would be one more font weight for
+// the homepage's first paint, which no other text there uses.
 const CHIP =
-  "absolute top-3 rounded-[6px] px-2.5 py-2 text-[11px] font-bold uppercase leading-none tracking-[0.1em]";
+  "absolute top-3 rounded-[6px] px-2.5 py-2 text-[11px] font-semibold uppercase leading-none tracking-[0.1em]";
 /** Labels fade out once the line passes them (moveTo marks them). */
 const FADES = "transition-opacity duration-[180ms] data-off:opacity-0";
 
+/** The places where she has had the nudge, or has moved the line herself: coming
+    back to the homepage doesn't play it again. */
+const nudged = new Set<string>();
+
 /** The picture: both photos, their labels, the line and its handle. */
-function Compare() {
+function Compare({ page }: { page: string }) {
   const frameRef = useRef<HTMLDivElement>(null);
   const handleRef = useRef<HTMLButtonElement>(null);
   /* Moved straight on the elements, not through React: the line follows the
      finger without a render per frame. `pending` is a finger that's down but
-     hasn't said yet whether it's scrolling the page or moving the line. */
+     hasn't said yet whether it's scrolling the page or moving the line;
+     `dragged`: this press has moved the line already. */
   const line = useRef({
     pos: START,
     dragging: false,
-    touched: false,
+    dragged: false,
     frame: 0,
     pending: null as { x: number; y: number } | null,
   });
@@ -101,11 +108,16 @@ function Compare() {
     const handle = handleRef.current;
     if (!frame || !handle) return;
     const pos = Math.max(0, Math.min(100, to));
+    // On the narrowest phones (320px) the labels reach further into the picture.
+    const sooner = frame.clientWidth < 320 ? 7 : 0;
     line.current.pos = pos;
     frame.style.setProperty("--pos", `${pos}%`);
     frame.querySelectorAll<HTMLElement>("[data-until]").forEach((label) => {
       const until = Number(label.dataset.until);
-      label.toggleAttribute("data-off", label.dataset.side === "left" ? pos < until : pos > until);
+      label.toggleAttribute(
+        "data-off",
+        label.dataset.side === "left" ? pos < until + sooner : pos > until - sooner,
+      );
     });
     handle.setAttribute("aria-valuenow", String(Math.round(pos)));
     handle.setAttribute("aria-valuetext", valueText(pos));
@@ -116,12 +128,12 @@ function Compare() {
   };
   /** The shopper has it now: the nudge stops, or never starts. */
   const takeOver = () => {
-    line.current.touched = true;
+    nudged.add(page);
     cancelAnimationFrame(line.current.frame);
   };
   const grab = (e: React.PointerEvent<HTMLDivElement>) => {
     takeOver();
-    line.current.dragging = true;
+    line.current.dragging = line.current.dragged = true;
     // The mouse is held on to outside the picture too. A finger already is, by
     // the browser, and taking it over here would end the drag (letGo).
     if (e.pointerType === "touch") return;
@@ -137,11 +149,14 @@ function Compare() {
   };
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button) return;
+    // Ctrl and a click is a right click on a Mac.
+    if (e.button || e.ctrlKey) return;
     // A second finger: she's pinching to zoom.
     if (!e.isPrimary) return letGo();
-    // A finger only takes the line once it goes sideways, or taps: swiping past
-    // the picture scrolls the page (touch-action below) and leaves the line.
+    line.current.dragged = false;
+    // A finger only takes the line once it goes sideways, or taps (onClick):
+    // swiping past the picture scrolls the page (touch-action below) and leaves
+    // the line.
     if (e.pointerType === "touch") {
       line.current.pending = { x: e.clientX, y: e.clientY };
       return;
@@ -158,18 +173,13 @@ function Compare() {
     }
     if (line.current.dragging) moveToPointer(e.clientX);
   };
-  const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    const { pending, dragging } = line.current;
-    if (
-      pending &&
-      !dragging &&
-      Math.abs(e.clientX - pending.x) < 6 &&
-      Math.abs(e.clientY - pending.y) < 6
-    ) {
-      takeOver();
-      moveToPointer(e.clientX);
-    }
-    letGo();
+  /* A tap, as the browser sees it: a finger that only stops the gliding page
+     isn't one. After a drag the line already is where it was left, and a key on
+     the handle sends a click too, without a place (detail 0). */
+  const onClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (line.current.dragged || !e.detail) return;
+    takeOver();
+    moveToPointer(e.clientX);
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
@@ -193,15 +203,16 @@ function Compare() {
   useEffect(() => {
     const frame = frameRef.current;
     const state = line.current;
-    if (!frame || typeof IntersectionObserver === "undefined") return;
+    if (!frame || nudged.has(page) || typeof IntersectionObserver === "undefined") return;
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
     const seen = new IntersectionObserver(
       (entries) => {
-        if (!entries[entries.length - 1].isIntersecting || state.touched) return;
+        if (!entries[entries.length - 1].isIntersecting) return;
         seen.disconnect();
+        if (nudged.has(page)) return;
+        nudged.add(page);
         let started: number | null = null;
         const step = (now: number) => {
-          if (state.touched) return;
           started ??= now;
           const t = Math.max(0, Math.min(1, (now - started - 350) / 1500));
           moveTo(t < 1 ? START + Math.sin(t * Math.PI * 2) * 7 * (1 - t * 0.25) : START);
@@ -216,7 +227,7 @@ function Compare() {
       seen.disconnect();
       cancelAnimationFrame(state.frame);
     };
-  }, []);
+  }, [page]);
 
   return (
     <div
@@ -224,9 +235,10 @@ function Compare() {
       data-compare=""
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
-      onPointerUp={onPointerUp}
+      onPointerUp={letGo}
       onPointerCancel={letGo}
       onLostPointerCapture={letGo}
+      onClick={onClick}
       style={{ "--pos": `${START}%` } as CSSProperties}
       className="relative aspect-[3/4] w-full cursor-ew-resize touch-pan-y touch-pinch-zoom select-none overflow-hidden rounded-[10px] bg-[#e9e6e4]"
     >
@@ -357,6 +369,17 @@ function Pointer({
 const BUTTON =
   "order-4 flex min-h-[50px] w-full max-w-[500px] items-center justify-center justify-self-center rounded-control bg-[#151515] text-[15px] font-semibold text-white transition-colors hover:bg-[#2b2b2b] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#151515] lg:w-auto lg:max-w-none lg:justify-self-start lg:px-[34px]";
 
+/** Glides up to the colours and takes the keyboard and screen readers along: the
+    next Tab would otherwise jump straight back down to the slider. */
+function toColours(e: React.MouseEvent) {
+  const picker = document.getElementById("colour-picker");
+  if (!picker || !smoothScrollToId("colour-picker")) return;
+  e.preventDefault();
+  picker.tabIndex = -1;
+  picker.style.outline = "none";
+  picker.focus({ preventScroll: true });
+}
+
 export function TopSlider({ page }: { page: "home" | "product" }) {
   const placeRef = useRef<HTMLDivElement>(null);
   const sectionRef = useRef<HTMLElement>(null);
@@ -373,7 +396,12 @@ export function TopSlider({ page }: { page: "home" | "product" }) {
     },
     {
       title: uk ? "Sizes 8 to 24" : "Sizes S to XXL",
-      text: "Cut close, so size up if you're between sizes. 30-day returns.",
+      text: (
+        <>
+          Cut close, so size up if you're between sizes.{" "}
+          <span className="whitespace-nowrap">30-day returns.</span>
+        </>
+      ),
     },
   ];
 
@@ -406,7 +434,7 @@ export function TopSlider({ page }: { page: "home" | "product" }) {
             </div>
             <ul className="order-3 grid w-full max-w-[500px] gap-3 justify-self-center lg:max-w-none lg:gap-[18px]">
               {points.map((p) => (
-                <li key={p.text} className="grid grid-cols-[20px_1fr] items-start gap-2.5">
+                <li key={p.title} className="grid grid-cols-[20px_1fr] items-start gap-2.5">
                   <Check
                     aria-hidden="true"
                     className="mt-px h-5 w-5 text-[#B99099]"
@@ -416,7 +444,7 @@ export function TopSlider({ page }: { page: "home" | "product" }) {
                     <p className="text-[14px] font-semibold leading-[1.35] lg:text-[16px]">
                       {p.title}
                     </p>
-                    <p className="mt-0.5 text-[13px] leading-[1.45] text-[#555555] lg:text-[14px]">
+                    <p className="mt-0.5 text-pretty text-[13px] leading-[1.45] text-[#555555] lg:text-[14px]">
                       {p.text}
                     </p>
                   </div>
@@ -436,9 +464,7 @@ export function TopSlider({ page }: { page: "home" | "product" }) {
             ) : (
               <a
                 href="#colour-picker"
-                onClick={(e) => {
-                  if (smoothScrollToId("colour-picker")) e.preventDefault();
-                }}
+                onClick={toColours}
                 data-top-slider-button=""
                 className={BUTTON}
               >
@@ -447,8 +473,8 @@ export function TopSlider({ page }: { page: "home" | "product" }) {
             )}
           </div>
           <div className="order-2 w-full max-w-[500px] justify-self-center">
-            <Compare />
-            <p className="mt-2.5 text-center text-[13px] leading-normal text-[#3d3d3d]">
+            <Compare page={page} />
+            <p className="mt-2.5 text-balance text-center text-[13px] leading-normal text-[#3d3d3d]">
               Made by us to show the difference. Not a customer photo.
             </p>
           </div>
