@@ -23,6 +23,7 @@
  */
 
 import type { ShopifyProduct } from "@/lib/shopify";
+import styles from "@/styles.css?url";
 
 declare const __AUVELLA_BUILD_ID__: string | undefined;
 
@@ -119,19 +120,19 @@ export async function forEdge(response: Response): Promise<Response | null> {
   const stored = new Response(html, response);
   stored.headers.delete(WHOLE_HEADER);
   stored.headers.set("Cache-Control", `public, max-age=${EDGE_TTL_SECONDS}`);
-  // A stored page is sent in one piece, and Chrome can't read any of it (zstd)
-  // until most of it has come: on a slow line it asked for the styles a third of
-  // a second later than on a page that is still being built. So a header names
-  // them, and the browser asks for them before it has read a word.
-  const styles = html.match(/<link rel="stylesheet" href="(\/[^"]+)"/)?.[1];
-  if (styles) stored.headers.set("Link", `<${styles}>; rel=preload; as=style`);
   return stored;
 }
 
-/** What the shopper's browser gets: never reused without asking again. */
+/**
+ * What the shopper's browser gets: never reused without asking again. v263: a
+ * header names the styles, so the browser asks for them before it has read a
+ * word of the page. A stored page needs it: it's sent in one piece, and Chrome
+ * can't read any of that (zstd) until most of it has come.
+ */
 export function forBrowser(response: Response, state: "HIT" | "MISS" | "BYPASS"): Response {
   const out = new Response(response.body, response);
   out.headers.set("Cache-Control", "no-cache");
+  out.headers.set("Link", `<${styles}>; rel=preload; as=style`);
   out.headers.delete("Age");
   out.headers.delete(WHOLE_HEADER);
   out.headers.set("x-auvella-cache", state);
