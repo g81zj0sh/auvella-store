@@ -50,7 +50,7 @@ export function indexedGhost(handle: string, color: string | null | undefined, i
   const e = indexedEntry(handle, color);
   if (!e || e.g.length === 0) return null;
   for (const im of images) if (fileOf(im.url) === e.g[0]) return im.url;
-  return STORE_FILES + e.g[0];
+  return storeFile(e.g[0]);
 }
 
 /** Model photo a collection tile should rest on for a colour. Keeps Shopify's
@@ -70,11 +70,22 @@ export function indexedRestImage(handle: string, color: string | null | undefine
   }
   // Not in the fetched batch (collection queries only fetch a product's first
   // images): every indexed file lives in the store's one Files folder.
-  return STORE_FILES + e.m[0];
+  return storeFile(e.m[0]);
 }
 
 /** The store's Shopify Files folder; every indexed filename lives here. */
 const STORE_FILES = "https://cdn.shopify.com/s/files/1/0988/0738/2311/files/";
+
+/* v262: photos replaced in Shopify under the same file name, with their number
+   there (?v=). Asked for without it, Shopify's network and the browsers that
+   had the old photo can go on showing it for up to a year. */
+const REPLACED: Record<string, string> = {
+  "seamless-long-sleeve-shaping-bodysuit-medium-brown-5.jpg": "1797621634",
+};
+
+/** Address of a file in that folder. */
+const storeFile = (file: string) =>
+  STORE_FILES + file + (REPLACED[file] ? `?v=${REPLACED[file]}` : "");
 
 /** Measured swatch colour, or null to fall back to the name map. */
 export function indexedHex(handle: string, color: string | null | undefined): string | null {
@@ -98,5 +109,5 @@ export function indexedSwatch(
   // Not in the fetched batch (the bag's grids fetch 6 photos a product), so a
   // print showed as a flat dot - 'Black Floral' as plain black - until the
   // full product loaded. Every indexed file lives in the store's Files folder.
-  return { url: STORE_FILES + sw.f, position, size };
+  return { url: storeFile(sw.f), position, size };
 }
