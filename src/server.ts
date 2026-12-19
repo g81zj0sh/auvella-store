@@ -74,6 +74,9 @@ async function normalizeCatastrophicSsrResponse(response: Response): Promise<Res
   });
 }
 
+/** A page is out some hundredths of a second after its first word. */
+const KEEP_AFTER_MS = 250;
+
 /**
  * Stores a page in the edge cache once it has gone to its visitor. v263: handed
  * to waitUntil, or Cloudflare ends the visit, and this with it, as soon as the
@@ -83,7 +86,10 @@ async function normalizeCatastrophicSsrResponse(response: Response): Promise<Res
  * work held the visit open for long enough.
  */
 function keepPage(cache: Cache, key: string, page: Response, source: Request, ctx: unknown) {
-  const job = forEdge(page)
+  // Not at once: reading the copy pulls the whole page out of the render in one
+  // go, and then its visitor gets it in one piece too (see forBrowser).
+  const job = new Promise((gone) => setTimeout(gone, KEEP_AFTER_MS))
+    .then(() => forEdge(page))
     .then((whole) => {
       if (whole) return cache.put(key, whole);
       console.warn("page not stored: not all of it came", key);
