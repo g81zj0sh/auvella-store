@@ -119,6 +119,12 @@ export async function forEdge(response: Response): Promise<Response | null> {
   const stored = new Response(html, response);
   stored.headers.delete(WHOLE_HEADER);
   stored.headers.set("Cache-Control", `public, max-age=${EDGE_TTL_SECONDS}`);
+  // A stored page is sent in one piece, and Chrome can't read any of it (zstd)
+  // until most of it has come: on a slow line it asked for the styles a third of
+  // a second later than on a page that is still being built. So a header names
+  // them, and the browser asks for them before it has read a word.
+  const styles = html.match(/<link rel="stylesheet" href="(\/[^"]+)"/)?.[1];
+  if (styles) stored.headers.set("Link", `<${styles}>; rel=preload; as=style`);
   return stored;
 }
 
