@@ -37,13 +37,14 @@ declare global {
 /** At the end of every page's HTML (routes/__root), so it runs long before the
     main script. A scroll counts as theirs after a swipe, the wheel or a key that
     scrolls, or while a mouse button is down: the browser scrolls by itself too,
-    when a photo above loads, and a tap must not make that theirs. */
+    when a photo above loads, and a tap must not make that theirs. It counts for the
+    visit they did it on: the page may still be gliding when Back is pressed. */
 export const BEFORE_WAKING_SCRIPT = `(function(w,b,hand){
 var kinds=["touchmove","wheel","keydown","mousedown","mouseup","scroll"],how={capture:true,passive:true};
 function key(){return(history.state||{}).__TSR_key}
 function note(e){var k=e.type;
-if(k==="scroll"){if(hand)b.moved=true,b.key=key()}
-else if(k!=="keydown"||/^(Page|Arrow|Home|End|Tab| )/.test(e.key))hand=k!=="mouseup"}
+if(k==="scroll"){if(hand)b.moved=true,b.key=hand.key}
+else if(k!=="keydown"||/^(Page|Arrow|Home|End|Tab| )/.test(e.key))hand=k!=="mouseup"&&{key:key()}}
 kinds.forEach(function(k){w.addEventListener(k,note,how)});
 b.key=key();
 b.stop=function(){kinds.forEach(function(k){w.removeEventListener(k,note,how)})};
