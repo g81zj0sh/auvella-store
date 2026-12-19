@@ -765,12 +765,21 @@ function ProductPage() {
   const squareGallery =
     activeImages.length > 0 && activeImages.every((im) => squarePaths.has(urlPath(im.node.url)));
 
-  // Colour change: reset to that colour's first image, everywhere.
   const mobileGalRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    setImageIdx(0);
-    mobileGalRef.current?.scrollTo({ left: 0 });
-  }, [galleryColour]);
+  /* v263: photos swiped while the page was still loading stay where they are:
+     when the page wakes up, the dots follow the phone gallery and not the other
+     way round (lib/firstScroll does the same for the page itself). */
+  const galleryAwake = useRef(false);
+  const showPhoto = useCallback((idx: number) => {
+    const el = mobileGalRef.current;
+    const swipedTo =
+      !galleryAwake.current && el?.clientWidth ? Math.round(el.scrollLeft / el.clientWidth) : 0;
+    setImageIdx(swipedTo || idx);
+    if (!swipedTo && (galleryAwake.current || idx)) el?.scrollTo({ left: idx * el.clientWidth });
+  }, []);
+
+  // Colour change: reset to that colour's first image, everywhere.
+  useEffect(() => showPhoto(0), [galleryColour, showPhoto]);
 
   /* Non-colour options (the Body Adhesive's Type, say) never changed the
      photo, so every variant looked like the first one. When the chosen
@@ -786,11 +795,11 @@ function ProductPage() {
     if (!variantImageUrl || !hasOtherOption) return;
     const key = (u: string) => u.split("?")[0];
     const idx = activeImages.findIndex((i) => key(i.node.url) === key(variantImageUrl));
-    if (idx >= 0) {
-      setImageIdx(idx);
-      mobileGalRef.current?.scrollTo({ left: idx * (mobileGalRef.current?.clientWidth ?? 0) });
-    }
-  }, [variantImageUrl, activeImages, hasOtherOption]);
+    if (idx >= 0) showPhoto(idx);
+  }, [variantImageUrl, activeImages, hasOtherOption, showPhoto]);
+  useEffect(() => {
+    galleryAwake.current = true;
+  }, []);
 
   // Desktop drag state
   const [dragX, setDragX] = useState(0);

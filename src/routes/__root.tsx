@@ -5,6 +5,7 @@ import {
   createRootRouteWithContext,
   useRouter,
   HeadContent,
+  ScriptOnce,
   Scripts,
 } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
@@ -32,6 +33,7 @@ import { UK_DAY_ATTRIBUTE, useUkDay } from "@/lib/ukDay";
 import { captureCreatorRef, onCreatorRef } from "@/lib/creatorRef";
 import { applyCreatorRefToCart } from "@/lib/shopify";
 import { SHOP_LINKS } from "@/lib/focusStore";
+import { BEFORE_WAKING_SCRIPT } from "@/lib/firstScroll";
 // Side-effect import: captures the session's entry path before any route renders.
 import "@/lib/landing";
 
@@ -181,6 +183,8 @@ function RootShell({ children }: { children: ReactNode }) {
       </head>
       <body>
         {children}
+        {/* v263: notes a scroll before the main script is there. */}
+        <ScriptOnce>{BEFORE_WAKING_SCRIPT}</ScriptOnce>
         <Scripts />
       </body>
     </html>
