@@ -4,6 +4,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type ReactNode,
   type RefObject,
 } from "react";
 import { Link } from "@tanstack/react-router";
@@ -18,8 +19,9 @@ import { inTopSliderCountry, TOP_SLIDER_COLOUR, TOP_SLIDER_HANDLE } from "@/lib/
  * v262 (ads chat, 18 Dec 2026): "Your jeans are fine. Your top isn't." - the
  * same woman, pose, colour and jeans in a normal top and in the Long Sleeve,
  * with a line to drag between the two. On the homepage (under the trust bar)
- * and on the Long Sleeve page (after "How it acts"), for the countries in
- * lib/topSlider. Words, layout and behaviour are the ads chat's working example.
+ * and on the Long Sleeve page (v264: in the place of "How it acts"), for the
+ * countries in lib/topSlider. Words, layout and behaviour are the ads chat's
+ * working example.
  */
 
 /** Where the line starts: 54% runs it down her nose, not through her eye, and
@@ -33,6 +35,9 @@ const START = 54;
  * follows Ship to, which can differ from what the Worker saw (a saved choice, a
  * change in the menu): it then opens or closes only while its place is still
  * below the screen, so nothing the shopper is looking at moves.
+ *
+ * v264: the section it stands in for on the Long Sleeve page goes by this same
+ * answer, so there's always exactly one of the two.
  */
 function useOpen(section: RefObject<HTMLElement | null>, place: RefObject<HTMLElement | null>) {
   const { country, ready } = useShippingCountry();
@@ -86,6 +91,14 @@ const FADES = "transition-opacity duration-[180ms] data-off:opacity-0";
 /** The places where she has had the nudge, or has moved the line herself: coming
     back to the homepage doesn't play it again. */
 const nudged = new Set<string>();
+
+/** A finger takes the line once it goes sideways. Until then, and when it goes up
+    or down, it's the page's. */
+function goesSideways(from: { x: number; y: number } | null, to: { clientX: number; clientY: number }) {
+  if (!from) return false;
+  const dx = Math.abs(to.clientX - from.x);
+  return dx > 5 && dx > Math.abs(to.clientY - from.y);
+}
 
 /** The picture: both photos, their labels, the line and its handle. */
 function Compare({ page }: { page: string }) {
@@ -165,14 +178,26 @@ function Compare({ page }: { page: string }) {
     moveToPointer(e.clientX);
   };
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const { pending, dragging } = line.current;
-    if (pending && !dragging) {
-      const dx = Math.abs(e.clientX - pending.x);
-      const dy = Math.abs(e.clientY - pending.y);
-      if (dx > 5 && dx > dy) grab(e);
-    }
+    if (!line.current.dragging && goesSideways(line.current.pending, e)) grab(e);
     if (line.current.dragging) moveToPointer(e.clientX);
   };
+  /* v264: an iPhone gives a sideways drag back to the page as soon as the finger
+     drifts up or down a little (WebKit bugs 203335 and 232545): the page scrolls
+     and the line is dropped partway. So from the first move that goes sideways,
+     the rest of that touch is kept from the page. Any other touch is left alone
+     and scrolls it, and so are two fingers (onPointerDown lets go). React's own
+     onTouchMove is passive and can't keep anything. */
+  useEffect(() => {
+    const frame = frameRef.current;
+    const state = line.current;
+    if (!frame) return;
+    const keep = (e: TouchEvent) => {
+      if (!state.dragging && !goesSideways(state.pending, e.touches[0])) return;
+      if (e.cancelable) e.preventDefault();
+    };
+    frame.addEventListener("touchmove", keep, { passive: false });
+    return () => frame.removeEventListener("touchmove", keep);
+  }, []);
   /* A tap, as the browser sees it: a finger that only stops the gliding page
      isn't one. After a drag the line already is where it was left, and a key on
      the handle sends a click too, without a place (detail 0). */
@@ -262,9 +287,10 @@ function Compare({ page }: { page: string }) {
           label="No hem to untuck"
         />
       </div>
-      {/* On top, cut off at the line. */}
+      {/* On top, cut off at the line. v264: the frame's grey until its photo is
+          in, so the bodysuit never shows under "Normal top". */}
       <div
-        className="absolute inset-0"
+        className="absolute inset-0 bg-[#e9e6e4]"
         style={{ clipPath: "inset(0 calc(100% - var(--pos)) 0 0)" }}
       >
         <Photo
@@ -380,7 +406,14 @@ function toColours(e: React.MouseEvent) {
   picker.focus({ preventScroll: true });
 }
 
-export function TopSlider({ page }: { page: "home" | "product" }) {
+export function TopSlider({
+  page,
+  instead,
+}: {
+  page: "home" | "product";
+  /** The section it takes the place of: for whoever doesn't get the slider. */
+  instead?: ReactNode;
+}) {
   const placeRef = useRef<HTMLDivElement>(null);
   const sectionRef = useRef<HTMLElement>(null);
   const { open, uk } = useOpen(sectionRef, placeRef);
@@ -408,6 +441,12 @@ export function TopSlider({ page }: { page: "home" | "product" }) {
   return (
     // Always in the page, so its place can be measured while the section is closed.
     <div ref={placeRef}>
+      {instead && (
+        // Rendered open, and closed by the Worker where it opens the slider.
+        <div hidden={open} suppressHydrationWarning data-top-slider-instead="">
+          {instead}
+        </div>
+      )}
       <section
         ref={sectionRef}
         hidden={!open}

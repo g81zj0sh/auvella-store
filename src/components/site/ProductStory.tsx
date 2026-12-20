@@ -21,6 +21,10 @@ import type { Review } from "@/components/site/Reviews";
  * "Find your fit" strip, a large "Why Auvella?" table and a two-column FAQ.
  * Derived per product from its own data and store policy.
  *
+ * v264 (owner, 19 Dec 2026): on the Long Sleeve page whoever gets the "Normal
+ * top / Bodysuit" slider (components/site/TopSlider) has it in the place of the
+ * first of those sections, "A fabric that stays smooth".
+ *
  * Honest differences from Smooche: no customer-panel percentages (Auvella
  * has none yet); "Others" shows a "not always" dash, never a cross; the
  * second section's image is UGC-style brand imagery, never passed off as a
@@ -188,55 +192,58 @@ export function ProductStory({ handle, title, descriptionHtml, colour, imageUrls
   const sectionBg = (k: string) => (shaded(k) ? "bg-zone" : "bg-white");
   const surface = (k: string) => (shaded(k) ? "bg-white" : "bg-zone");
 
+  /* ── 2. How it acts: story left, image right ─────────────────────── */
+  const howItActs = (
+    <section className="mx-auto grid max-w-[1320px] items-center gap-8 px-5 pb-14 pt-14 md:grid-cols-2 md:gap-16 md:px-10 md:pb-20 md:pt-20">
+      <div className="order-2 md:order-1">
+        <h2 className={H2}>
+          {head.lead} <Highlight>{head.hi}</Highlight>
+        </h2>
+        {actionCopy && <p className={`mt-6 max-w-[560px] ${BODY}`}>{actionCopy}</p>}
+        <ul className="mt-10 max-w-[560px] space-y-4">
+          {(built.length ? built : fab.length ? fab.slice(0, 2).map((f) => f.tag) : specificPoints(html, title, 4).filter((p) => !featureA.includes(p))).map((b) => (
+            <li key={b} className="flex items-start gap-3 text-[16px] font-medium leading-snug text-[#0a0a0a]"><Tick />{b}</li>
+          ))}
+        </ul>
+      </div>
+      <div className="relative order-1 aspect-[4/5] overflow-hidden rounded-[20px] bg-[#f4f4f2] md:order-2">
+        {shotB && <img src={img(shotB, 1100)} alt={story?.alt ?? `${title} detail`} loading="lazy" className="h-full w-full object-cover" />}
+        {story?.callouts?.length ? (
+          <>
+            <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
+              {story.callouts.map((c) => (
+                <line key={c.label} x1={c.x} y1={c.y} x2={c.toX} y2={c.toY} stroke="#fff" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+              ))}
+            </svg>
+            {story.callouts.map((c) => (
+              <span
+                key={c.label}
+                className="absolute -translate-x-1/2 -translate-y-full whitespace-nowrap pb-1 font-serif text-[26px] text-white [text-shadow:0_2px_14px_rgba(0,0,0,0.5)] md:text-[34px]"
+                style={{ left: `${c.x}%`, top: `${c.y}%` }}
+              >
+                {c.label}
+              </span>
+            ))}
+          </>
+        ) : shareLabel && !story ? (
+          <span className="absolute bottom-7 left-1/2 -translate-x-1/2 whitespace-nowrap bg-white/90 px-5 py-2 font-serif text-[22px] text-[#0a0a0a]">
+            {shareLabel}
+          </span>
+        ) : null}
+      </div>
+    </section>
+  );
+
   return (
     <div className="bg-white">
       {/* Sections alternate white and zone (v154) so the page reads as
           distinct content blocks, not one white wall, and the vertical
           padding is tighter than before for a denser page. */}
-      {/* ── 2. How it acts: story left, image right ─────────────────────── */}
-      <section className="mx-auto grid max-w-[1320px] items-center gap-8 px-5 pb-14 pt-14 md:grid-cols-2 md:gap-16 md:px-10 md:pb-20 md:pt-20">
-        <div className="order-2 md:order-1">
-          <h2 className={H2}>
-            {head.lead} <Highlight>{head.hi}</Highlight>
-          </h2>
-          {actionCopy && <p className={`mt-6 max-w-[560px] ${BODY}`}>{actionCopy}</p>}
-          <ul className="mt-10 max-w-[560px] space-y-4">
-            {(built.length ? built : fab.length ? fab.slice(0, 2).map((f) => f.tag) : specificPoints(html, title, 4).filter((p) => !featureA.includes(p))).map((b) => (
-              <li key={b} className="flex items-start gap-3 text-[16px] font-medium leading-snug text-[#0a0a0a]"><Tick />{b}</li>
-            ))}
-          </ul>
-        </div>
-        <div className="relative order-1 aspect-[4/5] overflow-hidden rounded-[20px] bg-[#f4f4f2] md:order-2">
-          {shotB && <img src={img(shotB, 1100)} alt={story?.alt ?? `${title} detail`} loading="lazy" className="h-full w-full object-cover" />}
-          {story?.callouts?.length ? (
-            <>
-              <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
-                {story.callouts.map((c) => (
-                  <line key={c.label} x1={c.x} y1={c.y} x2={c.toX} y2={c.toY} stroke="#fff" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
-                ))}
-              </svg>
-              {story.callouts.map((c) => (
-                <span
-                  key={c.label}
-                  className="absolute -translate-x-1/2 -translate-y-full whitespace-nowrap pb-1 font-serif text-[26px] text-white [text-shadow:0_2px_14px_rgba(0,0,0,0.5)] md:text-[34px]"
-                  style={{ left: `${c.x}%`, top: `${c.y}%` }}
-                >
-                  {c.label}
-                </span>
-              ))}
-            </>
-          ) : shareLabel && !story ? (
-            <span className="absolute bottom-7 left-1/2 -translate-x-1/2 whitespace-nowrap bg-white/90 px-5 py-2 font-serif text-[22px] text-[#0a0a0a]">
-              {shareLabel}
-            </span>
-          ) : null}
-        </div>
-      </section>
-
       {/* v262 (ads chat): a normal top against this bodysuit, UK shoppers for
-          now (lib/topSlider). White like the section above it, and not in the
-          shading order: the sections after it keep theirs. */}
-      {handle === TOP_SLIDER_HANDLE && <TopSlider page="product" />}
+          now (lib/topSlider). v264 (owner): in the place of "How it acts", which
+          everyone else keeps. Both are white and only one of them shows, so the
+          sections after them keep their shading. */}
+      {handle === TOP_SLIDER_HANDLE ? <TopSlider page="product" instead={howItActs} /> : howItActs}
 
       {/* ── Before you ask: the three worries behind most returns ────── */}
       {worries.length > 0 && (
