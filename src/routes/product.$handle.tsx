@@ -158,8 +158,9 @@ export const Route = createFileRoute("/product/$handle")({
        from Shopify, NOT through the query cache: nothing is dehydrated, so a
        server-only cache entry would change the server render but not the
        browser's first one (React #418). In the browser the cache saves a
-       refetch. v263: null is "not loaded" (the page isn't stored then, see
-       headers below); a shorter list is Shopify's answer, one is a draft. */
+       refetch. v263: on a bodysuit null is "not loaded" (the page isn't stored
+       then, see headers below); on the server a shorter list is Shopify's
+       answer, one is a draft. */
     const addOns = isBodysuit(params.handle)
       ? Promise.race([
           (typeof window === "undefined"
@@ -791,15 +792,18 @@ function ProductPage() {
     if (!swipedTo && (galleryAwake.current || idx)) el?.scrollTo({ left: idx * el.clientWidth });
   }, []);
 
-  // Colour change: reset to that colour's first image, everywhere.
-  useEffect(() => showPhoto(0), [galleryColour, showPhoto]);
+  // Another colour: its first image, everywhere. v264: another product too (the
+  // route stays mounted between them), also when it starts on the same colour.
+  useEffect(() => showPhoto(0), [handle, galleryColour, showPhoto]);
 
   /* Non-colour options (the Body Adhesive's Type, say) never changed the
      photo, so every variant looked like the first one. When the chosen
      variant has its own linked photo in the visible gallery, jump to it.
      v196: only for products that have such an option. The eye mask has no
      size, so its variant resolved on load and the page opened on the flat
-     lay (photo 2 of 3) instead of the model shot. */
+     lay (photo 2 of 3) instead of the model shot.
+     v264: also if the row is on another photo by then, so that it never shows
+     one Type while Add to Bag adds the other. */
   const variantImageUrl = variant?.image?.url;
   const hasOtherOption = !!node?.options.some(
     (o) => !/colou?r|size|title/i.test(o.name) && o.values.length > 1,
@@ -808,7 +812,10 @@ function ProductPage() {
     if (!variantImageUrl || !hasOtherOption) return;
     const key = (u: string) => u.split("?")[0];
     const idx = activeImages.findIndex((i) => key(i.node.url) === key(variantImageUrl));
-    if (idx >= 0) showPhoto(idx);
+    if (idx >= 0) {
+      galleryAwake.current = true;
+      showPhoto(idx);
+    }
   }, [variantImageUrl, activeImages, hasOtherOption, showPhoto]);
   useEffect(() => {
     galleryAwake.current = true;
@@ -1008,6 +1015,13 @@ function ProductPage() {
      size. Accessories need this; without it such variants were unselectable. */
   const otherOptions = node.options.filter(
     (o) => o !== colorOption && o !== sizeOption && o.values.length > 1,
+  );
+  /* v264: the phone gallery's name for the router, which puts a row back where it
+     was left, right after our own effects, and on the next page as well if that has
+     the same row. With this it's the same row only for the same product, colour and
+     Type: any other starts at its own first photo. */
+  const photosOf = encodeURIComponent(
+    [handle, galleryColour, ...otherOptions.map((o) => currentSelected[o.name])].join(" "),
   );
 
   const unitPrice = parseFloat(priceVariant?.price.amount ?? "0");
@@ -1828,6 +1842,7 @@ function ProductPage() {
           )}
           <div
             ref={mobileGalRef}
+            data-scroll-restoration-id={`photos-${photosOf}`}
             className="flex snap-x snap-mandatory overflow-x-auto"
             onScroll={(e) => {
               const el = e.currentTarget;
