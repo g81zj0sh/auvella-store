@@ -35,23 +35,28 @@ export function readConsent(): ConsentState {
   if (typeof window === "undefined") return null;
   const v = safeStorage.getItem(KEY); // First: it notes what another tab has saved.
   const now = held(KEY);
-  // v265: a saved Decline always counts, also over an Accept that couldn't be saved.
-  if ([v, now, refused.get(KEY)].includes("declined")) return "declined";
+  const no = refused.get(KEY);
+  // v265: a Decline the browser shows always counts, also over an Accept that couldn't be saved.
+  if ([v, now, no?.said].includes("declined")) return "declined";
   /* An Accept counts while the browser shows it, or in the tab where it was
      given if the browser never kept it and has said the same ever since. One that
      it kept and no longer shows may have been taken back in another tab: no
      answer, as before v265. */
-  const onlyHere = refused.has(KEY) && refused.get(KEY) === now;
+  const onlyHere = !!no && no.said === now;
   return now === "accepted" || (v === "accepted" && onlyHere) ? "accepted" : null;
 }
 
 export function setConsent(choice: ConsentChoice): void {
   /* Where the browser won't keep it (private mode, site data blocked), the
      answer lasts while the page is open, which is acceptable. v265: until then
-     it was forgotten at once, and a Decline never reached checkout. (An Accept
-     taken back reloads the page: there the banner asks again, and nothing goes
-     out before it is answered.) */
+     it was forgotten at once, and a Decline was not on the checkout link. (An
+     Accept taken back reloads the page: there the banner asks again, and nothing
+     goes out before it is answered.) */
   safeStorage.setItem(KEY, choice);
+  /* A Decline the browser wouldn't keep: whatever it shows next is taken as from
+     before, so that no older Accept counts over it. */
+  const no = refused.get(KEY);
+  if (choice === "declined" && no) no.seen = undefined;
   /* A Decline it didn't keep, with an older Accept still saved: that one has to
      go, or it would count again after the reload. */
   if (choice === "declined" && held(KEY) === "accepted") {
