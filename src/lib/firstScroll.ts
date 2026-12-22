@@ -23,7 +23,9 @@ type BeforeWaking = {
   /** Which visit to it in the history: the router's name for it. A new visit has
       none yet, nor has one made by a link to a #place on the page. */
   key?: string;
-  /** Since it loaded, Back, Forward or such a link led to another visit to it. */
+  /** v264: and its #place, which tells those two apart. */
+  hash: string;
+  /** Since it loaded, Back or Forward led to another visit to it, one with a name. */
   other?: boolean;
   /** They scrolled or swiped it on this visit: a finger, the wheel, a key or the
       scroll bar. */
@@ -43,18 +45,21 @@ declare global {
     main script. A scroll counts as theirs after a swipe, the wheel or a key that
     scrolls, or while a mouse button is down: the browser scrolls by itself too,
     when a photo above loads, and a tap must not make that theirs. And only on the
-    visit they did it on: the page may still be gliding when Back is pressed. */
+    visit they did it on: the page may still be gliding when Back is pressed. v264: a
+    tap on a link to a #place on the page counts as theirs too. If it changes the
+    address, that's a new visit, and the router finds the #place by itself. */
 export const BEFORE_WAKING_SCRIPT = `(function(w,b,hand){
-var kinds=["touchmove","wheel","keydown","mousedown","mouseup","scroll"],how={capture:true,passive:true};
+var kinds=["touchmove","wheel","keydown","mousedown","mouseup","click","scroll"],how={capture:true,passive:true};
 function key(){return(history.state||{}).__TSR_key}
 function note(e){var k=e.type;b.look();
 if(k==="scroll"){if(hand)b.moved=true}
+else if(k==="click"){if(e.target.closest('a[href^="#"]'))b.moved=true,hand=false}
 else if(k!=="keydown"||/^(Page|Arrow|Home|End|Tab| )/.test(e.key))hand=k!=="mouseup"}
 kinds.forEach(function(k){w.addEventListener(k,note,how)});
 b.key=key();
-b.look=function(){if(b.key!==key())b.key=key(),b.other=true,b.moved=hand=false};
+b.look=function(){var k=key(),h=location.hash;if(b.key!==k||b.hash!==h)b.key=k,b.hash=h,b.other=!!k,b.moved=hand=false};
 b.stop=function(){kinds.forEach(function(k){w.removeEventListener(k,note,how)})};
-})(window,window.__beforeWaking={path:location.pathname})`;
+})(window,window.__beforeWaking={path:location.pathname,hash:location.hash})`;
 
 const withoutSlash = (pathname: string) => pathname.replace(/\/+$/, "");
 
@@ -83,6 +88,7 @@ export function scrollUnlessMoved(
     // visit to the same one.
     if (!before || withoutSlash(before.path) !== withoutSlash(location.pathname)) return true;
     if (before.key && before.key !== location.state.__TSR_key) return true;
+    if (before.hash !== window.location.hash) return true;
     // It belongs at the top (no old place, no #place), yet isn't there: their doing
     // too (a screen reader, say), or the browser's own way back to where they were.
     const old = getElementScrollRestorationEntry(router(), { getElement: () => window });

@@ -8,11 +8,18 @@
  * taken off for the countries that see it, after the page store, so the section
  * is there from the first paint and nothing moves once the browser knows the
  * country. Everyone else gets the page exactly as it was rendered.
+ *
+ * v264: on the Long Sleeve page the slider takes the place of "How it acts"
+ * (components/site/ProductStory). That section is closed in the same step, so
+ * everyone gets one of the two, and never both.
  */
 import { visitorCountry } from "./countryApi";
 import { inTopSliderCountry, TOP_SLIDER_HANDLE } from "./topSlider";
 
-type RewriterElement = { removeAttribute(name: string): void };
+type RewriterElement = {
+  setAttribute(name: string, value: string): void;
+  removeAttribute(name: string): void;
+};
 type Rewriter = {
   on(selector: string, handlers: { element(el: RewriterElement): void }): Rewriter;
   transform(response: Response): Response;
@@ -34,6 +41,11 @@ export function withTopSlider(page: Response, path: string, visitor: Request): R
     .on("section[data-top-slider]", {
       element(el) {
         el.removeAttribute("hidden");
+      },
+    })
+    .on("div[data-top-slider-instead]", {
+      element(el) {
+        el.setAttribute("hidden", "");
       },
     })
     .transform(page);

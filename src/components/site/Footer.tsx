@@ -6,6 +6,7 @@ import { subscribeToNewsletter } from "@/lib/klaviyo";
 import { identifyKlaviyo } from "@/lib/klaviyoOnsite";
 import { openCookieSettings } from "@/lib/consent";
 import { SHOP_LINKS } from "@/lib/focusStore";
+import { useUkDay } from "@/lib/ukDay";
 import paymentMethodsAssetImg from "@/assets/payment-methods.png";
 const paymentMethodsAsset = { url: paymentMethodsAssetImg };
 
@@ -259,7 +260,8 @@ export function Footer() {
       <div className="border-t border-[#EBEBEB]">
         <div className="container-px flex flex-col items-center justify-between gap-5 py-6 text-[11px] uppercase tracking-[0.16em] text-[#888888] md:flex-row">
           <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 md:justify-start">
-            <p>© {new Date().getFullYear()} AUVELLA</p>
+            {/* v264: the UK's year, as the stored page has it (lib/ukDay). */}
+            <p>© {useUkDay().slice(0, 4)} AUVELLA</p>
             <span className="text-[#DDDDDD]">|</span>
             <Link to="/pages/$slug" params={{ slug: "privacy" }} className="transition-colors hover:text-[#0a0a0a]">Privacy</Link>
             <span className="text-[#DDDDDD]">|</span>
