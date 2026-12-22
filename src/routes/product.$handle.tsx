@@ -1202,16 +1202,17 @@ function ProductPage() {
   const realBag = bagItems.filter((i) => !perkKindOf(i.variantId));
   const giftPlanAfter = (items: typeof bagItems) =>
     perkPlan([...items.filter((i) => !perkKindOf(i.variantId)), pendingLine]);
-  const bagSubtotal = realBag.reduce((s, i) => s + parseFloat(i.price.amount) * i.quantity, 0);
-  /** The gifts the bag will have with `q` of this product added. */
-  const giftsAt = (q: number) => {
+  /** The gifts the bag will have with `q` of this product added. v265: a bundle
+      card asks with an empty bag - what its quantity earns by itself. */
+  const giftsAt = (q: number, bag: typeof bagItems = realBag, now?: number) => {
     const pending = { ...pendingLine, quantity: q };
-    const plan = perkPlan([...realBag, pending]);
+    const plan = perkPlan([...bag, pending], now);
     const t = tiers.find((x) => x.quantity === q) ?? { quantity: q, percent: 0 };
     const total = q === count ? payTotal : totalAt(tierUnitPrices(t), t.percent);
+    const bagSubtotal = bag.reduce((s, i) => s + parseFloat(i.price.amount) * i.quantity, 0);
     return {
       delivery: freeFromTwo
-        ? deliveryCount([...realBag, pending]).freeByRule
+        ? deliveryCount([...bag, pending]).freeByRule
         : total + bagSubtotal >= freeShippingThreshold(currency),
       washbag: plan.washBagFree,
     };
@@ -2194,6 +2195,8 @@ function ProductPage() {
                       total: cur(total),
                       full: saving > 0 ? cur(full) : null,
                       saving: saving > 0 ? cur(saving) : null,
+                      // By the page's own day, so the server's cards and the first ones here match.
+                      free: giftsAt(t.quantity, [], Date.parse(ukDay)),
                     };
                   })}
                   value={tier.quantity}
