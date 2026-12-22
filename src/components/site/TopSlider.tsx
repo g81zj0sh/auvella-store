@@ -93,11 +93,14 @@ const FADES = "transition-opacity duration-[180ms] data-off:opacity-0";
 const nudged = new Set<string>();
 
 /** A finger takes the line once it goes sideways. Until then, and when it goes up
-    or down, it's the page's. */
+    or down, it's the page's. Not sooner than 8px: a thumb rolls a little as it
+    lands, also when it's about to swipe up. Nor later on a page she has zoomed in:
+    it's 8px on the glass, as an iPhone takes the touch itself after 10 there. */
 function goesSideways(from: { x: number; y: number } | null, to: { clientX: number; clientY: number }) {
   if (!from) return false;
   const dx = Math.abs(to.clientX - from.x);
-  return dx > 5 && dx > Math.abs(to.clientY - from.y);
+  const zoom = window.visualViewport?.scale ?? 1;
+  return dx * zoom > 8 && dx > Math.abs(to.clientY - from.y);
 }
 
 /** The picture: both photos, their labels, the line and its handle. */
@@ -184,16 +187,19 @@ function Compare({ page }: { page: string }) {
   /* v264: an iPhone gives a sideways drag back to the page as soon as the finger
      drifts up or down a little (WebKit bugs 203335 and 232545): the page scrolls
      and the line is dropped partway. So from the first move that goes sideways,
-     the rest of that touch is kept from the page. Any other touch is left alone
-     and scrolls it, and so are two fingers (onPointerDown lets go). React's own
-     onTouchMove is passive and can't keep anything. */
+     the rest of that touch is kept from the page. Judged by the touch's own moves:
+     the line can already have jumped to a thumb that goes on up. Any other touch is
+     left alone and scrolls the page, and so is a pen, and two fingers zoom, also
+     with one of them beside the picture. React's own onTouchMove is passive and
+     can't keep anything. */
   useEffect(() => {
     const frame = frameRef.current;
     const state = line.current;
     if (!frame) return;
+    let kept: typeof state.pending = null; // the touch it has kept, by where it began
     const keep = (e: TouchEvent) => {
-      if (!state.dragging && !goesSideways(state.pending, e.touches[0])) return;
-      if (e.cancelable) e.preventDefault();
+      if (e.touches.length === 1 && goesSideways(state.pending, e.touches[0])) kept = state.pending;
+      if (kept && kept === state.pending && e.cancelable) e.preventDefault();
     };
     frame.addEventListener("touchmove", keep, { passive: false });
     return () => frame.removeEventListener("touchmove", keep);
