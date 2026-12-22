@@ -16,7 +16,7 @@ import type { StateStorage } from "zustand/middleware";
 const known = new Map<string, string | null>();
 /** The names whose last save the browser didn't keep, with what it held instead.
  *  `known` counts until that changes: then another tab has saved since. */
-const refused = new Map<string, string | null | undefined>();
+export const refused = new Map<string, string | null | undefined>();
 
 /** What the browser itself holds, or undefined if it won't say. */
 export function held(name: string): string | null | undefined {
@@ -43,13 +43,16 @@ export const safeStorage = {
   setItem: (name: string, value: string): void => {
     if (typeof window === "undefined") return; // The server serves everyone.
     known.set(name, value);
+    let threw = false;
     try {
       window.localStorage.setItem(name, value);
     } catch {
-      /* seen below, with the ones that refuse without a word */
+      threw = true;
     }
+    /* Some refuse without a word, so it's read back. If only that fails, the save
+       went through: another tab's later one must count over it. */
     const now = held(name);
-    if (now === value) refused.delete(name);
+    if (now === value || (now === undefined && !threw)) refused.delete(name);
     else refused.set(name, now);
   },
   removeItem: (name: string): void => {

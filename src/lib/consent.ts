@@ -21,7 +21,7 @@
  * working regardless of the answer here.
  */
 
-import { held, safeStorage } from "@/lib/safeStorage";
+import { held, refused, safeStorage } from "@/lib/safeStorage";
 
 const KEY = "auvella_cookie_consent_v1";
 
@@ -33,10 +33,16 @@ const listeners = new Set<Listener>();
 
 export function readConsent(): ConsentState {
   if (typeof window === "undefined") return null;
+  const v = safeStorage.getItem(KEY); // First: it notes what another tab has saved.
+  const now = held(KEY);
   // v265: a saved Decline always counts, also over an Accept that couldn't be saved.
-  if (held(KEY) === "declined") return "declined";
-  const v = safeStorage.getItem(KEY);
-  return v === "accepted" || v === "declined" ? v : null;
+  if ([v, now, refused.get(KEY)].includes("declined")) return "declined";
+  /* An Accept counts while the browser shows it, or in the tab where it was
+     given if the browser never kept it and has said the same ever since. One that
+     it kept and no longer shows may have been taken back in another tab: no
+     answer, as before v265. */
+  const onlyHere = refused.has(KEY) && refused.get(KEY) === now;
+  return now === "accepted" || (v === "accepted" && onlyHere) ? "accepted" : null;
 }
 
 export function setConsent(choice: ConsentChoice): void {
@@ -46,6 +52,12 @@ export function setConsent(choice: ConsentChoice): void {
      taken back reloads the page: there the banner asks again, and nothing goes
      out before it is answered.) */
   safeStorage.setItem(KEY, choice);
+  /* A Decline it didn't keep, with an older Accept still saved: that one has to
+     go, or it would count again after the reload. */
+  if (choice === "declined" && held(KEY) === "accepted") {
+    safeStorage.removeItem(KEY);
+    safeStorage.setItem(KEY, choice);
+  }
   for (const l of listeners) l(choice);
 }
 
