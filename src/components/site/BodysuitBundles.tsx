@@ -12,6 +12,10 @@ import { PERK_UNLOCK, WASH_BAG } from "@/lib/perks";
  * there's a real saving; on the right the price (16px 600) over the full price
  * struck (grey 12px), again only with a real saving. Selected: 1.5px #151515
  * edge on blush #FAF6F7; unselected: 1px #E3E3E3 on white. 10px corners.
+ * v265 (ads chat, 22 Dec 2026): after "Save £x", in the same style, "Free
+ * delivery" and "Free wash bag" where that card's quantity earns them by
+ * itself (the product page asks the gift tiles' own rules, with an empty bag).
+ * Never a value: the wash bag has never been sold by itself.
  *
  * Gift tiles: free delivery (2+ items) and the mesh wash bag (3+ bodysuits) -
  * unlocked from exactly what the bag will hold once this selection is added
@@ -33,7 +37,13 @@ export type BundleCardOption = {
   /** The same items at full price, only when there's a real saving. */
   full: string | null;
   saving: string | null;
+  /** v265: what this quantity earns by itself, whatever is in the bag. */
+  free: { delivery: boolean; washbag: boolean };
 };
+
+/** A card's small pills: the saving, then what comes free. */
+const CARD_PILL =
+  "whitespace-nowrap rounded-pill border border-[#B99099] bg-[#FAF6F7] px-2 py-px text-[11px] font-semibold text-[#151515]";
 
 export function BundleCards({
   name,
@@ -94,8 +104,11 @@ export function BundleCards({
                 >
                   {active && <span className="h-2 w-2 rounded-full bg-[#151515]" />}
                 </span>
-                {/* Name, quantity and Save pill wrap as whole pieces on a phone. */}
-                <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 leading-snug">
+                {/* Name, quantity and pills wrap as whole pieces on a phone. v265: at most 310px,
+                    so that a free pill never fits on the first line, after "Save": in some fonts
+                    it would and in others not, and the card would jump as the shop's own font
+                    arrives. (On most phones "Save" moves down too, "Free delivery" beside it.) */}
+                <span className="flex min-w-0 max-w-[310px] flex-wrap items-center gap-x-1.5 gap-y-1 leading-snug">
                   <span data-bundle-name="" className="text-[15px] font-semibold text-[#151515]">
                     {o.name}
                   </span>
@@ -105,11 +118,18 @@ export function BundleCards({
                     </span>
                   )}
                   {o.saving && (
-                    <span
-                      data-save-pill=""
-                      className="whitespace-nowrap rounded-pill border border-[#B99099] bg-[#FAF6F7] px-2 py-px text-[11px] font-semibold text-[#151515]"
-                    >
+                    <span data-save-pill="" className={CARD_PILL}>
                       Save {o.saving}
+                    </span>
+                  )}
+                  {o.free.delivery && (
+                    <span data-free-pill="delivery" className={CARD_PILL}>
+                      Free delivery
+                    </span>
+                  )}
+                  {o.free.washbag && (
+                    <span data-free-pill="washbag" className={CARD_PILL}>
+                      Free wash bag
                     </span>
                   )}
                 </span>
