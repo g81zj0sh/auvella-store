@@ -782,14 +782,16 @@ function ProductPage() {
   const mobileGalRef = useRef<HTMLDivElement>(null);
   /* v263: photos swiped while the page was still loading stay where they are:
      when the page wakes up, the dots follow the phone gallery and not the other
-     way round (lib/firstScroll does the same for the page itself). */
+     way round (lib/firstScroll does the same for the page itself). v264: told to the
+     router as a scroll, so that Back finds that photo again. */
   const galleryAwake = useRef(false);
   const showPhoto = useCallback((idx: number) => {
     const el = mobileGalRef.current;
     const swipedTo =
       !galleryAwake.current && el?.clientWidth ? Math.round(el.scrollLeft / el.clientWidth) : 0;
     setImageIdx(swipedTo || idx);
-    if (!swipedTo && (galleryAwake.current || idx)) el?.scrollTo({ left: idx * el.clientWidth });
+    if (swipedTo) el?.dispatchEvent(new Event("scroll"));
+    else if (galleryAwake.current || idx) el?.scrollTo({ left: idx * el.clientWidth });
   }, []);
 
   // Another colour: its first image, everywhere. v264: another product too (the
@@ -802,8 +804,9 @@ function ProductPage() {
      v196: only for products that have such an option. The eye mask has no
      size, so its variant resolved on load and the page opened on the flat
      lay (photo 2 of 3) instead of the model shot.
-     v264: also if the row is on another photo by then, so that it never shows
-     one Type while Add to Bag adds the other. */
+     v264: also when the page wakes up on another Type's photo, so that it never
+     shows one Type while Add to Bag adds the other. A photo that belongs to no
+     Type stays. */
   const variantImageUrl = variant?.image?.url;
   const hasOtherOption = !!node?.options.some(
     (o) => !/colou?r|size|title/i.test(o.name) && o.values.length > 1,
@@ -811,12 +814,17 @@ function ProductPage() {
   useEffect(() => {
     if (!variantImageUrl || !hasOtherOption) return;
     const key = (u: string) => u.split("?")[0];
-    const idx = activeImages.findIndex((i) => key(i.node.url) === key(variantImageUrl));
-    if (idx >= 0) {
-      galleryAwake.current = true;
-      showPhoto(idx);
-    }
-  }, [variantImageUrl, activeImages, hasOtherOption, showPhoto]);
+    const photos = activeImages.map((i) => key(i.node.url));
+    const idx = photos.indexOf(key(variantImageUrl));
+    if (idx < 0) return;
+    const el = mobileGalRef.current;
+    const at = el?.clientWidth ? Math.round(el.scrollLeft / el.clientWidth) : idx;
+    const ofAType = node?.variants.edges.some(
+      (v) => v.node.image && key(v.node.image.url) === photos[at],
+    );
+    if (at !== idx && ofAType) galleryAwake.current = true;
+    showPhoto(idx);
+  }, [variantImageUrl, activeImages, hasOtherOption, node, showPhoto]);
   useEffect(() => {
     galleryAwake.current = true;
   }, []);
