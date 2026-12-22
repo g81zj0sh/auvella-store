@@ -21,6 +21,8 @@
  * working regardless of the answer here.
  */
 
+import { held, safeStorage } from "@/lib/safeStorage";
+
 const KEY = "auvella_cookie_consent_v1";
 
 export type ConsentChoice = "accepted" | "declined";
@@ -31,30 +33,25 @@ const listeners = new Set<Listener>();
 
 export function readConsent(): ConsentState {
   if (typeof window === "undefined") return null;
-  try {
-    const v = window.localStorage.getItem(KEY);
-    return v === "accepted" || v === "declined" ? v : null;
-  } catch {
-    return null;
-  }
+  // v265: a saved Decline always counts, also over an Accept that couldn't be saved.
+  if (held(KEY) === "declined") return "declined";
+  const v = safeStorage.getItem(KEY);
+  return v === "accepted" || v === "declined" ? v : null;
 }
 
 export function setConsent(choice: ConsentChoice): void {
-  try {
-    window.localStorage.setItem(KEY, choice);
-  } catch {
-    /* private mode — consent lasts the session only, which is acceptable */
-  }
+  /* Where the browser won't keep it (private mode, site data blocked), the
+     answer lasts while the page is open, which is acceptable. v265: until then
+     it was forgotten at once, and a Decline never reached checkout. (An Accept
+     taken back reloads the page: there the banner asks again, and nothing goes
+     out before it is answered.) */
+  safeStorage.setItem(KEY, choice);
   for (const l of listeners) l(choice);
 }
 
 /** Clears the stored answer so the banner is shown again. */
 export function resetConsent(): void {
-  try {
-    window.localStorage.removeItem(KEY);
-  } catch {
-    /* ignore */
-  }
+  safeStorage.removeItem(KEY);
   for (const l of listeners) l(null);
 }
 
