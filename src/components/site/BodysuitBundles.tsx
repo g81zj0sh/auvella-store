@@ -107,7 +107,7 @@ export function BundleCards({
                 {/* Name, quantity and pills wrap as whole pieces on a phone. v265: at most 310px,
                     so that a free pill never fits on the first line, after "Save": in some fonts
                     it would and in others not, and the card would jump as the shop's own font
-                    arrives. (On most phones "Save" moves down too, "Free delivery" beside it.) */}
+                    arrives. ("Save" stays on the line it was on, on phones mostly the second.) */}
                 <span className="flex min-w-0 max-w-[310px] flex-wrap items-center gap-x-1.5 gap-y-1 leading-snug">
                   <span data-bundle-name="" className="text-[15px] font-semibold text-[#151515]">
                     {o.name}
