@@ -45,14 +45,15 @@ declare global {
     main script. A scroll counts as theirs after a swipe, the wheel or a key that
     scrolls, or while a mouse button is down: the browser scrolls by itself too,
     when a photo above loads, and a tap must not make that theirs. And only on the
-    visit they did it on: the page may still be gliding when Back is pressed. v264:
-    nor does it count any more once they tap a link to a #place on the page. */
+    visit they did it on: the page may still be gliding when Back is pressed. v264: a
+    tap on a link to a #place on the page counts as theirs too. If it changes the
+    address, that's a new visit, and the router finds the #place by itself. */
 export const BEFORE_WAKING_SCRIPT = `(function(w,b,hand){
 var kinds=["touchmove","wheel","keydown","mousedown","mouseup","click","scroll"],how={capture:true,passive:true};
 function key(){return(history.state||{}).__TSR_key}
 function note(e){var k=e.type;b.look();
 if(k==="scroll"){if(hand)b.moved=true}
-else if(k==="click"){if(e.target.closest('a[href^="#"]'))b.moved=hand=false}
+else if(k==="click"){if(e.target.closest('a[href^="#"]'))b.moved=true,hand=false}
 else if(k!=="keydown"||/^(Page|Arrow|Home|End|Tab| )/.test(e.key))hand=k!=="mouseup"}
 kinds.forEach(function(k){w.addEventListener(k,note,how)});
 b.key=key();
