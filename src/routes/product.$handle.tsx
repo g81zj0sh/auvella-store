@@ -785,11 +785,18 @@ function ProductPage() {
      way round (lib/firstScroll does the same for the page itself). v264: told to the
      router as a scroll, so that Back finds that photo again. */
   const galleryAwake = useRef(false);
+  /** v265: the photo she's on, also before React has drawn it: another colour
+      can be tapped as the tablet turns (turned, below). */
+  const photoNow = useRef(0);
+  useEffect(() => {
+    photoNow.current = imageIdx;
+  }, [imageIdx]);
   const showPhoto = useCallback((idx: number) => {
     const el = mobileGalRef.current;
     const swipedTo =
       !galleryAwake.current && el?.clientWidth ? Math.round(el.scrollLeft / el.clientWidth) : 0;
-    setImageIdx(swipedTo || idx);
+    photoNow.current = swipedTo || idx;
+    setImageIdx(photoNow.current);
     if (swipedTo) el?.dispatchEvent(new Event("scroll"));
     else if (galleryAwake.current || idx) el?.scrollTo({ left: idx * el.clientWidth });
   }, []);
@@ -909,13 +916,37 @@ function ProductPage() {
     const next = (safeIdx + dir + galleryLen) % galleryLen;
     el.scrollTo({ left: next * el.clientWidth, behavior: "smooth" });
   };
-  /* v243: keep the chosen thumbnail in view when the row scrolls (desktop). */
   const thumbRowRef = useRef<HTMLDivElement>(null);
+  /** v265: the phone gallery is hidden, or not yet back on her photo (below). */
+  const phoneGalAway = useRef<boolean | undefined>(undefined);
   useEffect(() => {
-    const row = thumbRowRef.current;
-    const thumb = row?.children[safeIdx] as HTMLElement | undefined;
-    if (!row || !thumb || row.scrollWidth <= row.clientWidth) return;
-    row.scrollTo({ left: thumb.offsetLeft - row.clientWidth / 2 + thumb.offsetWidth / 2, behavior: "smooth" });
+    /* v243: keep the chosen thumbnail in view when the row scrolls (desktop). */
+    const thumbInView = (behavior?: ScrollBehavior) => {
+      const row = thumbRowRef.current;
+      const thumb = row?.children[safeIdx] as HTMLElement | undefined;
+      if (!row || !thumb || row.scrollWidth <= row.clientWidth) return;
+      const left = thumb.offsetLeft - row.clientWidth / 2 + thumb.offsetWidth / 2;
+      row.scrollTo({ left, behavior });
+    };
+    thumbInView("smooth");
+    /* v265: a tablet turned upright, or a window made narrower, swaps the big
+       photo and its thumbnails for the phone gallery. What was hidden comes back
+       where it was last left: take it to the photo she's on, the one the dots
+       mark. Until then the phone gallery's own scroll doesn't count. 64rem is
+       Tailwind's lg, which moves with the browser's own font size. */
+    const wide = window.matchMedia?.("(min-width: 64rem)");
+    if (!wide?.addEventListener) return;
+    const turned = () => {
+      phoneGalAway.current = wide.matches;
+      if (wide.matches) return thumbInView();
+      const el = mobileGalRef.current;
+      el?.scrollTo({ left: photoNow.current * el.clientWidth });
+    };
+    if (phoneGalAway.current === undefined) phoneGalAway.current = wide.matches;
+    // Turned as the photo changed: this new listener would never hear of it.
+    else if (phoneGalAway.current !== wide.matches) turned();
+    wide.addEventListener("change", turned);
+    return () => wide.removeEventListener("change", turned);
   }, [safeIdx]);
   const onVideo = safeIdx === videoIdx;
   /** The photo on show; on the video slide, the colour's first photo (the
@@ -1642,8 +1673,10 @@ function ProductPage() {
         </div>
 
         {/* ============ GALLERY — dominant, editorial ============ */}
+        {/* v265: min-w-0, so that a long row of thumbnails scrolls inside its
+            column instead of pushing Add to Bag off a small laptop's screen. */}
         <section
-          className="relative"
+          className="relative min-w-0"
           style={{ background: backdrop }}
         >
           {/* Desktop: single immersive frame with subtle controls. v243 (ads
@@ -1855,6 +1888,7 @@ function ProductPage() {
             className="flex snap-x snap-mandatory overflow-x-auto"
             onScroll={(e) => {
               const el = e.currentTarget;
+              if (phoneGalAway.current || !el.clientWidth) return;
               const idx = Math.round(el.scrollLeft / el.clientWidth);
               if (idx !== imageIdx) setImageIdx(idx);
             }}
