@@ -161,17 +161,50 @@ async function refreshTokens(refresh_token: string): Promise<Tokens | null> {
   return readTokens();
 }
 
-async function getValidAccessToken(): Promise<string | null> {
-  let tokens = readTokens();
-  if (!tokens) return null;
-  if (Date.now() >= tokens.expires_at) {
-    tokens = await refreshTokens(tokens.refresh_token);
-    if (!tokens) {
-      localStorage.removeItem(TOKENS_KEY);
-      return null;
-    }
+/* v266: one tab at a time. A refresh token works once, and since a change of Ship to
+   reaches every tab (lib/otherTabs), two account tabs could renew at the same moment:
+   the second was refused, and that signed the shopper out. After 5 seconds, or in a
+   browser without locks, it goes ahead as before. */
+async function oneTabAtATime<T>(job: () => Promise<T>): Promise<T> {
+  let started = false;
+  try {
+    return await navigator.locks.request(
+      "auvella-customer",
+      { signal: AbortSignal.timeout(5000) },
+      () => {
+        started = true;
+        return job();
+      },
+    );
+  } catch (error) {
+    if (started) throw error;
+    return job();
   }
-  return tokens.access_token;
+}
+
+const moment = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+async function getValidAccessToken(): Promise<string | null> {
+  const tokens = readTokens();
+  if (!tokens) return null;
+  if (Date.now() < tokens.expires_at) return tokens.access_token;
+  return oneTabAtATime(async () => {
+    // Another tab may just have renewed them, and this tab's turn can come a moment
+    // before its storage shows what the other one saved.
+    await moment(100);
+    const now = readTokens();
+    if (!now) return null;
+    if (Date.now() < now.expires_at) return now.access_token;
+    const renewed = await refreshTokens(now.refresh_token);
+    if (renewed) return renewed.access_token;
+    // Refused: unless another tab did renew them meanwhile (a browser without locks),
+    // the sign-in is over.
+    await moment(500);
+    const newer = readTokens();
+    if (newer && newer.refresh_token !== now.refresh_token) return newer.access_token;
+    localStorage.removeItem(TOKENS_KEY);
+    return null;
+  });
 }
 
 export function logout() {
