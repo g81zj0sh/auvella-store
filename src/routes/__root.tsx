@@ -276,7 +276,20 @@ function RootComponent() {
       // Zustand notifies subscribers before persist writes to localStorage,
       // and the request layer reads the country from there - so refetch on
       // the next tick, or it asks Shopify for the OLD market (QA 28 Sept).
-      setTimeout(() => void queryClient.invalidateQueries(), 0);
+      setTimeout(() => {
+        /* v266: a question already on its way was asked for the old market, and
+           invalidateQueries doesn't repeat it: a shopper abroad who had just
+           landed on a bodysuit kept converted UK prices in "You may also like"
+           ($44.44 for $46.00). So its answer counts as old the moment it's in.
+           Not cancelled: the page that waits for it would get an error instead. */
+        for (const query of queryClient.getQueryCache().findAll({ fetchStatus: "fetching" })) {
+          if (query.state.data !== undefined && query.isActive()) continue; // repeated below
+          const again = () =>
+            void queryClient.invalidateQueries({ queryKey: query.queryKey, exact: true });
+          query.promise?.then(again, again);
+        }
+        void queryClient.invalidateQueries();
+      }, 0);
     };
     syncMarket();
     const unsubscribePrefs = usePreferences.subscribe(syncMarket);
