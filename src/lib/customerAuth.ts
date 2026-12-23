@@ -182,17 +182,28 @@ async function oneTabAtATime<T>(job: () => Promise<T>): Promise<T> {
   }
 }
 
+const moment = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
 async function getValidAccessToken(): Promise<string | null> {
   const tokens = readTokens();
   if (!tokens) return null;
   if (Date.now() < tokens.expires_at) return tokens.access_token;
   return oneTabAtATime(async () => {
-    const now = readTokens(); // another tab may just have renewed them
+    // Another tab may just have renewed them, and this tab's turn can come a moment
+    // before its storage shows what the other one saved.
+    await moment(100);
+    const now = readTokens();
     if (!now) return null;
     if (Date.now() < now.expires_at) return now.access_token;
     const renewed = await refreshTokens(now.refresh_token);
-    if (!renewed) localStorage.removeItem(TOKENS_KEY);
-    return renewed?.access_token ?? null;
+    if (renewed) return renewed.access_token;
+    // Refused: unless another tab did renew them meanwhile (a browser without locks),
+    // the sign-in is over.
+    await moment(500);
+    const newer = readTokens();
+    if (newer && newer.refresh_token !== now.refresh_token) return newer.access_token;
+    localStorage.removeItem(TOKENS_KEY);
+    return null;
   });
 }
 
