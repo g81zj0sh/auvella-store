@@ -18,6 +18,7 @@ import {
   type ArticleTile,
 } from "@/lib/blog";
 import { allPriced, storeWhen } from "@/lib/edgeCache";
+import { stillToAsk } from "@/lib/stillToAsk";
 
 /*
  * v255 (blog brief, 11 Dec 2026): one article from Shopify's News blog,
@@ -85,14 +86,19 @@ const BLACK_BUTTON =
 
 function ArticlePage() {
   const { article, readNext, products: loaded } = Route.useLoaderData();
-  /* Priced like the Bodysuits page (the brief): the cards keep the prices
-     they were loaded with, and a Ship-to switch converts them there and
-     here alike. The browser fetches them itself only when the server
-     couldn't (null), so a slow Shopify never leaves an article without them. */
+  /* Priced like the Bodysuits page (the brief) and, since v266, like the product
+     page in every country: seeded from the loader, then live, as the homepage's
+     essentials (routes/index) - the browser asks again once it has drawn these,
+     and when Ship to changes (root route). If the server couldn't load them
+     (null) they come that way too; if Shopify doesn't answer, the cards on
+     screen stay. */
   const { data: products = [] } = useQuery({
     ...articleProductsQuery(article.handles),
     initialData: loaded ?? undefined,
-    enabled: article.handles.length > 0 && loaded === null,
+    initialDataUpdatedAt: loaded ? 0 : undefined,
+    enabled: article.handles.length > 0,
+    refetchOnWindowFocus: stillToAsk,
+    refetchOnReconnect: stillToAsk,
   });
   const byHandle = new Map(products.map((p) => [p.handle, p.product]));
 
