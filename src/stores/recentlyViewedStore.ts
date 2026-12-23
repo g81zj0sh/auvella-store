@@ -1,6 +1,7 @@
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { createJSONStorage, persist } from "zustand/middleware";
 import { isHiddenHandle } from "@/lib/perks";
+import { browserStorage } from "@/lib/safeStorage";
 
 /*
  * Recently Viewed — product handles the customer has opened (PDP visit or
@@ -30,6 +31,6 @@ export const useRecentlyViewed = create<RecentlyViewedStore>()(
             })),
       clear: () => set({ handles: [] }),
     }),
-    { name: "auvella_recently_viewed_v1" },
+    { name: "auvella_recently_viewed_v1", storage: createJSONStorage(browserStorage) },
   ),
 );

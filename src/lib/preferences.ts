@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
+import { browserStorage } from "@/lib/safeStorage";
 import { sizeRegionForCountry, type SizeRegion } from "@/lib/sizeRegions";
 
 export type LanguageCode =
@@ -145,7 +146,7 @@ export const usePreferences = create<PreferencesState>()(
     }),
     {
       name: "auvella-preferences",
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(browserStorage),
       // Persisted values diverge from SSR defaults (GBP/en) and cause hydration
       // mismatches if applied during initial client render. Rehydrate manually
       // after mount (see RootComponent).

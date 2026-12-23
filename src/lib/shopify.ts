@@ -3,6 +3,7 @@ import { GALLERY_VIDEO_HANDLES } from "@/lib/galleryVideo";
 import { creatorRef, creatorRefAttributes, creatorRefNeeded, markCreatorRefApplied } from "@/lib/creatorRef";
 import { readConsent } from "@/lib/consent";
 import { isSiteDeliveryCode } from "@/lib/freeDelivery";
+import { safeStorage } from "@/lib/safeStorage";
 import { toast } from "sonner";
 
 export const SHOPIFY_API_VERSION = "2025-07";
@@ -115,13 +116,14 @@ export function shopifySrcSet(url: string, maxWidth = 1600): string {
  * query carries @inContext(country) for the shopper's stored country and
  * Shopify returns that market's prices in its currency. On the server (no
  * preference) the default GB market is used; the client refetches for
- * anyone else (see the root route).
+ * anyone else (see the root route). v265: safeStorage, so that Ship to counts
+ * here also in a browser that saves nothing.
  */
 const COUNTRY_CODE = /^[A-Z]{2}$/;
 export function storefrontCountry(): string {
   try {
     if (typeof window === "undefined") return "GB";
-    const raw = window.localStorage.getItem("auvella-preferences");
+    const raw = safeStorage.getItem("auvella-preferences");
     const code = raw ? JSON.parse(raw)?.state?.shippingCountry?.code : undefined;
     return typeof code === "string" && COUNTRY_CODE.test(code) ? code : "GB";
   } catch {

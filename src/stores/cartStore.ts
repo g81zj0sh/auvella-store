@@ -39,6 +39,7 @@ import {
   wantedDelivery,
 } from "@/lib/freeDelivery";
 import { startDeliveryOffer } from "@/lib/deliveryOffer.functions";
+import { browserStorage, safeStorage } from "@/lib/safeStorage";
 
 export interface CartItem {
   /** The variant's first Shopify cart line. */
@@ -166,8 +167,8 @@ const BAG_KEY = "auvella-cart";
 /** The save this tab last wrote or read. */
 let seenBag: string | null = null;
 
-/** localStorage, noting what this tab saved or loaded. */
-function trackSaves(ls: Storage): StateStorage {
+/** The browser's storage, noting what this tab saved or loaded. */
+function trackSaves(ls: typeof safeStorage): StateStorage {
   return {
     getItem: (name) => (seenBag = ls.getItem(name)),
     setItem: (name, value) => {
@@ -183,11 +184,8 @@ function trackSaves(ls: Storage): StateStorage {
 
 /** Take another tab's save, if there has been one since this tab's last. */
 function catchUp() {
-  try {
-    if (localStorage.getItem(BAG_KEY) === seenBag) return;
-  } catch {
-    return; // storage blocked: this tab's bag is the only one
-  }
+  // v265: where the browser keeps nothing, this tab's bag is the only one.
+  if (safeStorage.getItem(BAG_KEY) === seenBag) return;
   void useCartStore.persist?.rehydrate();
 }
 
@@ -794,7 +792,7 @@ export const useCartStore = create<CartStore>()(
     })),
     {
       name: BAG_KEY,
-      storage: createJSONStorage(() => trackSaves(localStorage)),
+      storage: createJSONStorage(() => trackSaves(browserStorage())),
       // Keep SSR and the first client render identical; persisted cart contents
       // are restored manually after mount from the root component.
       skipHydration: true,

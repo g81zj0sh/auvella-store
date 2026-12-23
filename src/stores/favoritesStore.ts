@@ -1,6 +1,7 @@
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { createJSONStorage, persist } from "zustand/middleware";
 import { isHiddenHandle } from "@/lib/perks";
+import { browserStorage } from "@/lib/safeStorage";
 
 /*
  * Favourites ("wishlist", but the customer-facing word is always Favourites).
@@ -31,6 +32,6 @@ export const useFavorites = create<FavoritesStore>()(
       has: (handle) => get().handles.includes(handle),
       remove: (handle) => set((s) => ({ handles: s.handles.filter((h) => h !== handle) })),
     }),
-    { name: "auvella_favourites_v1" },
+    { name: "auvella_favourites_v1", storage: createJSONStorage(browserStorage) },
   ),
 );
