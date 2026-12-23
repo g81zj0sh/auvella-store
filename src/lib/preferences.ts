@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
+import { followOtherTabs } from "@/lib/otherTabs";
 import { browserStorage } from "@/lib/safeStorage";
 import { sizeRegionForCountry, type SizeRegion } from "@/lib/sizeRegions";
 
@@ -175,6 +176,8 @@ export const usePreferences = create<PreferencesState>()(
     },
   ),
 );
+// v266: Ship to changed in another tab counts in this one too.
+followOtherTabs(usePreferences);
 
 /**
  * v250 (ads chat brief, 2 Dec 2026): the size system for the size buttons,
