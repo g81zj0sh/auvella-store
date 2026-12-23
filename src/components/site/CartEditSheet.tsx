@@ -1,8 +1,10 @@
 import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useCartStore, type CartItem } from "@/stores/cartStore";
 import { useDisplayPrice } from "@/lib/preferences";
+import { fetchProductByHandle } from "@/lib/shopify";
 import { colorToHex, twoToneSwatch } from "@/lib/colorMap";
 import { indexedHex } from "@/lib/galleryIndex";
 import { cartLineImage } from "@/lib/cartImage";
@@ -42,7 +44,7 @@ export function CartEditSheet({ item, open, onOpenChange }: Props) {
 function EditBody({ item, onDone }: { item: CartItem; onDone: () => void }) {
   const node = item.product.node;
   const display = useDisplayPrice();
-  const { swapVariant, isLoading } = useCartStore();
+  const { items, swapVariant, isLoading } = useCartStore();
 
   const colorOption = node.options.find((o) => /colou?r/i.test(o.name));
   const sizeOption = node.options.find((o) => /size/i.test(o.name));
@@ -112,8 +114,21 @@ function EditBody({ item, onDone }: { item: CartItem; onDone: () => void }) {
   };
 
   const thumb = cartLineImage(item.product, selected?.id ?? item.variantId, selected?.selectedOptions ?? item.selectedOptions, 300);
-  // v239 (ads chat): a bag line shows today's price only, never the compare-at.
-  const price = selected?.price ?? item.price;
+  /* v239 (ads chat): a bag line shows today's price only, never the compare-at.
+     v266: and in the country in Ship to now. The product kept with the line has
+     the prices of when it was added, so after a change of Ship to this said
+     $44.44 beside the bag's $46.00. This piece: the bag's own price; another
+     size or colour: the product's price now, as quick add asks for it. */
+  const { data: live } = useQuery({
+    queryKey: ["product", node.handle],
+    queryFn: () => fetchProductByHandle(node.handle),
+    staleTime: 5 * 60_000,
+  });
+  const price =
+    !selected || unchanged
+      ? (items.find((i) => i.variantId === item.variantId) ?? item).price
+      : (live?.node.variants.edges.find(({ node: v }) => v.id === selected.id)?.node.price ??
+        selected.price);
 
   return (
     <div className="flex h-full flex-col">

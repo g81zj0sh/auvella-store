@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { ShoppingBag, Minus, Plus, Trash2, Loader2, ChevronDown, X } from "lucide-react";
-import { useCartStore, type CartItem } from "@/stores/cartStore";
+import { bagAnswered, useCartStore, type CartItem } from "@/stores/cartStore";
 import { useFavorites } from "@/stores/favoritesStore";
 import { useRecentlyViewed } from "@/stores/recentlyViewedStore";
 import { useQuickAdd } from "@/stores/quickAddStore";
@@ -273,13 +273,22 @@ export function CartDrawer() {
   const handleCheckout = async () => {
     if (isCheckingOut) return;
     setIsCheckingOut(true);
-    // v214: Meta's checkout event (v220: CheckoutTap), before checkout opens.
-    trackCheckoutTap();
     // v218: phones and the in-app browsers stay in this tab (lib/checkoutTab).
     const sameTab = checkoutInSameTab();
     // Synchronous window.open inside the gesture: mobile Safari blocks it after an await.
     const win = sameTab ? null : window.open("", "_blank");
     try {
+      // v266: tapped while the bag was being read from Shopify (it was just
+      // opened, or the tab shown again), or before a change to it had gone
+      // through: that first, then on to checkout. No answer, or the change
+      // didn't go through: nothing opens, she is back at her bag.
+      if (!(await bagAnswered())) {
+        win?.close();
+        return;
+      }
+      // v214: Meta's checkout event (v220: CheckoutTap), before checkout opens.
+      // v266: after that wait, so it counts the bag as Shopify has it.
+      trackCheckoutTap();
       // Perks in step with the bag before Shopify sees it.
       await ensurePerks();
       const url = (await resolveCheckoutUrl()) ?? getCheckoutUrl();
@@ -638,10 +647,14 @@ export function CartDrawer() {
                     )}
                   </span>
                 </div>
+                {/* v266: while the bag is read from Shopify it looks as before
+                    (faded, turning), but a tap counts (handleCheckout) - so
+                    screen readers hear its name then too. */}
                 <Button
                   onClick={handleCheckout}
-                  className="w-full bg-cta text-cream hover:bg-cta-hover uppercase tracking-[0.2em] text-[11px] py-6 rounded-control"
-                  disabled={totalItems === 0 || isLoading || isSyncing || isCheckingOut}
+                  aria-label={isSyncing ? t("Checkout securely") : undefined}
+                  className={`w-full bg-cta text-cream hover:bg-cta-hover uppercase tracking-[0.2em] text-[11px] py-6 rounded-control ${isSyncing ? "opacity-50" : ""}`}
+                  disabled={totalItems === 0 || isLoading || isCheckingOut}
                 >
                   {isLoading || isSyncing || isCheckingOut ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
