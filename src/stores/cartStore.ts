@@ -248,7 +248,7 @@ function inOrder<T>(fn: () => Promise<T>): Promise<T> {
 /* v266: a change the shopper makes (an add, the quantity, the bin, Edit), and when
    the last one is done: its turn in the queue, then Shopify's answer. isLoading
    only goes on once its turn has come. One that didn't go through (false, or an
-   error) is counted. */
+   error) is counted; so is one for a piece that was gone by its turn. */
 let lastChange: Promise<unknown> = Promise.resolve();
 let failedChanges = 0;
 function change<T>(fn: () => Promise<T>): Promise<T> {
@@ -603,7 +603,7 @@ export const useCartStore = create<CartStore>()(
         }
         await change(async () => {
           const cartId = get().cartId;
-          if (!cartId || !get().items.some((i) => i.variantId === variantId)) return;
+          if (!cartId || !get().items.some((i) => i.variantId === variantId)) return false;
           set({ isLoading: true });
           try {
             const { ok } = await setVariantUnits(variantId, quantity);
@@ -635,7 +635,8 @@ export const useCartStore = create<CartStore>()(
         await change(async () => {
           const { items, cartId } = get();
           const item = items.find((i) => i.variantId === variantId);
-          if (!item || next.variantId === variantId) return;
+          if (next.variantId === variantId) return;
+          if (!item) return false;
           // Local-only cart (no Shopify id yet): just rewrite the line.
           if (!cartId || !item.lineId) {
             set({
@@ -791,7 +792,8 @@ export const useCartStore = create<CartStore>()(
         }
 
         // v266: a change of hers may just have emptied that cart: its answer first,
-        // then the bag as it is now, so nothing she took out comes back.
+        // then the bag as it is now, so what she took out doesn't come back (unless
+        // Shopify's answer to that got lost).
         await bagAnswered();
         const now = get();
         if (now.cartId !== cartId) return now.cartId ? now.resolveCheckoutUrl() : null;
