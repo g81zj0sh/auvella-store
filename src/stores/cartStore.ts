@@ -39,7 +39,7 @@ import {
   wantedDelivery,
 } from "@/lib/freeDelivery";
 import { startDeliveryOffer } from "@/lib/deliveryOffer.functions";
-import { browserStorage, safeStorage } from "@/lib/safeStorage";
+import { browserStorage, held, safeStorage } from "@/lib/safeStorage";
 
 export interface CartItem {
   /** The variant's first Shopify cart line. */
@@ -167,11 +167,21 @@ const BAG_KEY = "auvella-cart";
 /** The save this tab last wrote or read. */
 let seenBag: string | null = null;
 
+/* v266 (ads chat, 23 Dec 2026): Shopify gives the cart another checkout link at
+   every read. Each one was saved, the other tab took that for a change to the
+   bag, read the cart again and saved the link it got, and so on for as long as
+   both were open - with the Checkout button off at every read. So a bag the
+   browser already holds, but for its link, isn't saved again. Nothing needs the
+   newest link there: a tap on Checkout asks for its own (resolveCheckoutUrl). */
+const butForLink = (save: string) => save.replace(/"checkoutUrl":"[^"]*"/, "");
+
 /** The browser's storage, noting what this tab saved or loaded. */
 function trackSaves(ls: typeof safeStorage): StateStorage {
   return {
     getItem: (name) => (seenBag = ls.getItem(name)),
     setItem: (name, value) => {
+      if (seenBag !== null && held(name) === seenBag && butForLink(value) === butForLink(seenBag))
+        return;
       ls.setItem(name, value);
       seenBag = value;
     },
@@ -233,6 +243,46 @@ function inOrder<T>(fn: () => Promise<T>): Promise<T> {
   const run = cartQueue.then(fn, fn);
   cartQueue = run.catch(() => undefined);
   return run;
+}
+
+/* v266: a change the shopper makes (an add, the quantity, the bin, Edit), and when
+   the last one is done: its turn in the queue, then Shopify's answer. isLoading
+   only goes on once its turn has come. One that didn't go through (false, or an
+   error) is counted; so is one for a piece that was gone by its turn. */
+let lastChange: Promise<unknown> = Promise.resolve();
+let failedChanges = 0;
+function change<T>(fn: () => Promise<T>): Promise<T> {
+  const run = inOrder(fn);
+  lastChange = cartQueue;
+  run.then(
+    (done) => {
+      if (done === false) failedChanges++;
+    },
+    () => {
+      failedChanges++;
+    },
+  );
+  return run;
+}
+
+/** v266: for a tap on Checkout: waits for what the bag is asking Shopify now. A
+ *  read of the cart gets 4 seconds, as in ensurePerks, and a change 30 more, so
+ *  that checkout doesn't open on the bag as it was before it. false: still no
+ *  answer, or a change didn't go through meanwhile. */
+export async function bagAnswered(): Promise<boolean> {
+  const failedBefore = failedChanges;
+  const within = (ms: number, job: Promise<unknown>) =>
+    Promise.race([
+      job.then(() => true),
+      new Promise<boolean>((done) => setTimeout(() => done(false), ms)),
+    ]);
+  await within(4000, cartQueue);
+  let last: Promise<unknown>;
+  do {
+    last = lastChange;
+    if (!(await within(30_000, last))) return false;
+  } while (last !== lastChange); // she changed it again meanwhile
+  return failedChanges === failedBefore;
 }
 
 /** A plain product for a line whose product can't be fetched: enough to show it. */
@@ -464,7 +514,7 @@ export const useCartStore = create<CartStore>()(
         set({ items: [...items.filter((i) => !perkKindOf(i.variantId)), ...perks] });
       },
 
-      addItem: (item, opts) => inOrder(async () => {
+      addItem: (item, opts) => change(async () => {
         // v225: the latest save (latestFirst) - a cart another tab made since
         // this one loaded is this tab's too, and so is the offer's start time.
         const { cartId, offerStartedAt } = get();
@@ -551,12 +601,14 @@ export const useCartStore = create<CartStore>()(
           await get().removeItem(variantId);
           return;
         }
-        await inOrder(async () => {
+        await change(async () => {
           const cartId = get().cartId;
-          if (!cartId || !get().items.some((i) => i.variantId === variantId)) return;
+          if (!cartId || !get().items.some((i) => i.variantId === variantId)) return false;
           set({ isLoading: true });
           try {
-            if ((await setVariantUnits(variantId, quantity)).ok) void applyCreatorRefToCart(cartId); // v241
+            const { ok } = await setVariantUnits(variantId, quantity);
+            if (ok) void applyCreatorRefToCart(cartId); // v241
+            return ok;
           } finally {
             set({ isLoading: false });
           }
@@ -565,12 +617,14 @@ export const useCartStore = create<CartStore>()(
 
       /* v248: Remove takes out every Shopify line of the variant. */
       removeItem: async (variantId) => {
-        await inOrder(async () => {
+        await change(async () => {
           const cartId = get().cartId;
           if (!cartId || !get().items.some((i) => i.variantId === variantId)) return;
           set({ isLoading: true });
           try {
-            if ((await setVariantUnits(variantId, 0)).ok && get().cartId) void applyCreatorRefToCart(cartId); // v241
+            const { ok } = await setVariantUnits(variantId, 0);
+            if (ok && get().cartId) void applyCreatorRefToCart(cartId); // v241
+            return ok;
           } finally {
             set({ isLoading: false });
           }
@@ -578,10 +632,11 @@ export const useCartStore = create<CartStore>()(
       },
 
       swapVariant: async (variantId, next) => {
-        await inOrder(async () => {
+        await change(async () => {
           const { items, cartId } = get();
           const item = items.find((i) => i.variantId === variantId);
-          if (!item || next.variantId === variantId) return;
+          if (next.variantId === variantId) return;
+          if (!item) return false;
           // Local-only cart (no Shopify id yet): just rewrite the line.
           if (!cartId || !item.lineId) {
             set({
@@ -609,7 +664,7 @@ export const useCartStore = create<CartStore>()(
             await get().applySnapshot(add.snap, { products: [item.product] });
             const after = add.snap.lines.filter((l) => l.variantId === next.variantId).reduce((s, l) => s + l.quantity, 0);
             if (after < before + item.quantity) throw new Error("Couldn't update that item.");
-            await setVariantUnits(variantId, 0);
+            return (await setVariantUnits(variantId, 0)).ok;
           } finally {
             set({ isLoading: false });
           }
@@ -655,7 +710,7 @@ export const useCartStore = create<CartStore>()(
         const { cartId } = get();
         if (!cartId) return;
         const url = await updateShopifyCartCountry(cartId, countryCode);
-        if (url) set({ checkoutUrl: url });
+        if (url && get().cartId === cartId) set({ checkoutUrl: url }); // v266: not on a bag emptied since
         await get().refreshTotals();
       },
       refreshTotals: async () => {
@@ -666,7 +721,8 @@ export const useCartStore = create<CartStore>()(
         }
         try {
           const t = await fetchCartTotals(cartId);
-          if (!t) return;
+          // v266: nor for a cart the bag has left (its link would come back too).
+          if (!t || get().cartId !== cartId) return;
           // v248: Shopify's cart holds a different bag (a split line, another
           // tab, Shopify's own /cart page): rebuild the bag from it.
           if (t.lineKey !== cartLineKey(get().items)) {
@@ -704,7 +760,7 @@ export const useCartStore = create<CartStore>()(
        * rebuild it from the lines still in the bag.
        */
       resolveCheckoutUrl: async () => {
-        const { cartId, items, checkoutUrl } = get();
+        const { cartId, checkoutUrl } = get();
         // v224: the bag's free-delivery code is put right (a Shopify call only
         // if it changes) alongside the link's own call, so the tap waits no
         // longer.
@@ -735,6 +791,13 @@ export const useCartStore = create<CartStore>()(
           }
         }
 
+        // v266: a change of hers may just have emptied that cart: its answer first,
+        // then the bag as it is now, so what she took out doesn't come back (unless
+        // Shopify's answer to that got lost).
+        await bagAnswered();
+        const now = get();
+        if (now.cartId !== cartId) return now.cartId ? now.resolveCheckoutUrl() : null;
+        const { items } = now;
         if (!items.length) return null;
 
         // v248: the new cart's lines, as Shopify made them, become the bag.
