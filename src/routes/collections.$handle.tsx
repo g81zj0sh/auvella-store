@@ -34,6 +34,8 @@ import {
   facetValuesOf,
 } from "@/lib/productFacets";
 import { allPriced, storeWhen } from "@/lib/edgeCache";
+import { convertPrice } from "@/lib/preferences";
+import { stillToAsk } from "@/lib/stillToAsk";
 
 import { EditorialImage } from "@/components/site/EditorialImage";
 import { Check } from "lucide-react";
@@ -590,6 +592,31 @@ function collectionQueryOptions(handle: string) {
   };
 }
 
+/** The list's products. v266 (ads chat, 23 Dec 2026): seeded from the loader, then
+    live, as the homepage's essentials (routes/index) - the browser asks again once
+    it has drawn the page's own, and when Ship to changes (root route). Before, a
+    shopper abroad who landed here saw the page's pounds converted ($44.44) where
+    the product page has Shopify's own price for their country ($46.00). */
+function useLiveProducts(handle: string, loaded: ShopifyCollection | undefined): ShopifyProduct[] {
+  const { data } = useQuery({
+    ...collectionQueryOptions(handle),
+    // No answer, or only the search that stands in for the collection: an error,
+    // so the cards already on screen stay.
+    queryFn: async () => {
+      const live = await loadCollection(handle);
+      const standsIn = live?.id.startsWith(FALLBACK_ID) && !loaded?.id.startsWith(FALLBACK_ID);
+      if (!live?.products.length || standsIn) throw new Error("collection unavailable");
+      return live;
+    },
+    initialData: loaded,
+    initialDataUpdatedAt: loaded ? 0 : undefined,
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: stillToAsk,
+    refetchOnReconnect: stillToAsk,
+  });
+  return data?.products ?? [];
+}
+
 export const Route = createFileRoute("/collections/$handle")({
   component: CollectionPage,
   validateSearch: (search: Record<string, unknown>): { colour?: string } =>
@@ -751,11 +778,21 @@ function productColourValues(p: ShopifyProduct): string[] {
   return opt?.values ?? [];
 }
 
+function firstPrice(p: ShopifyProduct): { amount: string; currencyCode: string } {
+  return p.node.variants.edges[0]?.node.price ?? p.node.priceRange.minVariantPrice;
+}
+
 function minPrice(p: ShopifyProduct): number {
-  const v =
-    p.node.variants.edges[0]?.node.price.amount ??
-    p.node.priceRange.minVariantPrice.amount;
-  return parseFloat(v || "0");
+  return parseFloat(firstPrice(p).amount || "0");
+}
+
+/** The price for the Price filter, whose ranges are in pounds. v266: abroad the
+    cards have their own market's price, so there it's the UK price the page came
+    with (`loaded`), or else the card's put into pounds. */
+function priceInPounds(p: ShopifyProduct, loaded: ShopifyProduct[]): number {
+  const same = loaded.filter((l) => l.node.handle === p.node.handle);
+  const uk = [p, ...same].find((x) => firstPrice(x).currencyCode === "GBP");
+  return uk ? minPrice(uk) : convertPrice(minPrice(p), firstPrice(p).currencyCode, "GBP");
 }
 
 function optionValues(products: ShopifyProduct[], matcher: RegExp): string[] {
@@ -817,7 +854,7 @@ function CollectionPage() {
   const { colour: paletteParam } = Route.useSearch();
   const data = Route.useLoaderData();
 
-  const products: ShopifyProduct[] = data?.products ?? [];
+  const products = useLiveProducts(handle, data);
   const meta = HANDLE_META[handle];
   const title = data?.title ?? meta?.title ?? titleize(handle);
   const description = data?.description ?? meta?.description ?? "";
@@ -1061,7 +1098,7 @@ function CollectionPage() {
     }
     if (selPrices.size) {
       list = list.filter((p) => {
-        const price = minPrice(p);
+        const price = priceInPounds(p, data?.products ?? []);
         return Array.from(selPrices).some((i) => {
           const r = PRICE_RANGES[i];
           return price >= r.min && price < r.max;
@@ -1074,7 +1111,7 @@ function CollectionPage() {
       case "title": list.sort((a, b) => a.node.title.localeCompare(b.node.title)); break;
     }
     return list;
-  }, [products, palette, selSizes, selColors, selPrices, selFacets, sort]);
+  }, [products, data, palette, selSizes, selColors, selPrices, selFacets, sort]);
 
   const visible = filtered.slice(0, visibleCount);
   const hasMore = filtered.length > visibleCount;
