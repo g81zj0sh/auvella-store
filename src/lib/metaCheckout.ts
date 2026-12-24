@@ -1,4 +1,5 @@
 import { bagTotals } from "@/lib/bagTotals";
+import { clarityEvent } from "@/lib/clarity";
 import { metaContentId, trackMetaEvent } from "@/lib/metaPixel";
 import { perkKindOf } from "@/lib/perks";
 import { useCartStore } from "@/stores/cartStore";
@@ -23,6 +24,7 @@ export function trackCheckoutTap(): string | null {
   // The free Buy 2 / Buy 3 gifts are £0 lines, not things anyone chose to buy.
   const lines = items.filter((i) => !(perkKindOf(i.variantId) && !(Number(i.price.amount) > 0)));
   if (!lines.length) return null;
+  clarityEvent("checkout_click"); // v270
   // The subtotal the bag shows (after the multi-buy, bundle and code savings).
   const { payable, baseCurrency } = bagTotals(items, totals, items[0].price.currencyCode, discountCodes);
   const contents = lines.map((i) => ({

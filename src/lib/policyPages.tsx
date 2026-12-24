@@ -430,16 +430,34 @@ export const PAGES: Record<string, { title: string; description: string; body: R
           <strong>Klaviyo</strong> (email), <strong>Judge.me</strong> (reviews), and our
           shipping and fulfilment partners (name and delivery address only, to deliver
           your order). Each processes your data under its own privacy safeguards and our
-          instructions. <strong>We do not sell your personal information.</strong>
+          instructions. If you accept cookies, Meta (ads) and Microsoft (Clarity) also receive
+          data about your visit, and may use it for their own services and ads.{" "}
+          <strong>We do not sell your personal information.</strong>
         </P>
         <H2 id="cookies">Cookies</H2>
         <P>
-          We use essential cookies to run the site (cart, checkout, currency preferences)
-          and analytics cookies to understand site usage. With your permission, we also use
-          Klaviyo cookies to personalise our emails, such as a reminder about items left in
-          your bag. You can change your choice at any time with Cookie settings at the
-          bottom of every page. You can control or delete
-          cookies in your browser settings; blocking essential cookies may stop parts of
+          We use essential cookies to run the site (cart, checkout, currency preferences).
+          With your permission, we also use cookies to see how people use the shop (Microsoft
+          Clarity), to measure how our ads perform (Meta) and to personalise our emails, like
+          a reminder about your bag (Klaviyo).
+        </P>
+        <P>
+          Microsoft Clarity records taps and scrolling, never what you type, and Microsoft may
+          use that data for its own services and ads. See the{" "}
+          <a
+            href="https://privacy.microsoft.com/en-us/privacystatement"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline underline-offset-2"
+          >
+            Microsoft Privacy Statement
+          </a>
+          .
+        </P>
+        <P>
+          All of that is entirely up to you, and the store works exactly the same either way.
+          You can change your choice at any time with Cookie settings at the bottom of every
+          page. You can control or delete cookies in your browser settings; blocking essential cookies may stop parts of
           the store (like the cart) from working.
         </P>
         <H2>How long we keep it</H2>

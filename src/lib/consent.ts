@@ -23,10 +23,34 @@
 
 import { held, refused, safeStorage } from "@/lib/safeStorage";
 
-const KEY = "auvella_cookie_consent_v1";
+/*
+ * v270: everyone is asked once more, because what they agree to has changed.
+ * With each choice go its date and the version of the wording it answered:
+ * 1 = ads and emails (until v269), 2 = also how people use the shop, with
+ * Microsoft Clarity. An answer to wording 1 was kept under the old name; it
+ * counts as no answer and is removed.
+ */
+const KEY = "auvella_cookie_consent_v2";
+const OLD_KEY = "auvella_cookie_consent_v1";
+const WORDING = 2;
 
 export type ConsentChoice = "accepted" | "declined";
 export type ConsentState = ConsentChoice | null;
+
+const toSave = (choice: ConsentChoice): string =>
+  JSON.stringify({ choice, date: new Date().toISOString(), wording: WORDING });
+
+/** The choice in what was saved; null for nothing, or anything else. */
+function choiceIn(saved: string | null | undefined): ConsentState {
+  try {
+    const choice: unknown = JSON.parse(saved ?? "null")?.choice;
+    return choice === "accepted" || choice === "declined" ? choice : null;
+  } catch {
+    return null;
+  }
+}
+
+if (typeof window !== "undefined") safeStorage.removeItem(OLD_KEY);
 
 type Listener = (state: ConsentState) => void;
 const listeners = new Set<Listener>();
@@ -37,13 +61,15 @@ export function readConsent(): ConsentState {
   const now = held(KEY);
   const no = refused.get(KEY);
   // v265: a Decline the browser shows always counts, also over an Accept that couldn't be saved.
-  if ([v, now, no?.said].includes("declined")) return "declined";
+  if ([v, now, no?.said].some((saved) => choiceIn(saved) === "declined")) return "declined";
   /* An Accept counts while the browser shows it, or in the tab where it was
      given if the browser never kept it and has said the same ever since. One that
      it kept and no longer shows may have been taken back in another tab: no
      answer, as before v265. */
   const onlyHere = !!no && no.said === now;
-  return now === "accepted" || (v === "accepted" && onlyHere) ? "accepted" : null;
+  return choiceIn(now) === "accepted" || (choiceIn(v) === "accepted" && onlyHere)
+    ? "accepted"
+    : null;
 }
 
 export function setConsent(choice: ConsentChoice): void {
@@ -52,16 +78,17 @@ export function setConsent(choice: ConsentChoice): void {
      it was forgotten at once, and a Decline was not on the checkout link. (An
      Accept taken back reloads the page: there the banner asks again, and nothing
      goes out before it is answered.) */
-  safeStorage.setItem(KEY, choice);
+  const saved = toSave(choice);
+  safeStorage.setItem(KEY, saved);
   /* A Decline the browser wouldn't keep: whatever it shows next is taken as from
      before, so that no older Accept counts over it. */
   const no = refused.get(KEY);
   if (choice === "declined" && no) no.seen = undefined;
   /* A Decline it didn't keep, with an older Accept still saved: that one has to
      go, or it would count again after the reload. */
-  if (choice === "declined" && held(KEY) === "accepted") {
+  if (choice === "declined" && choiceIn(held(KEY)) === "accepted") {
     safeStorage.removeItem(KEY);
-    safeStorage.setItem(KEY, choice);
+    safeStorage.setItem(KEY, saved);
   }
   for (const l of listeners) l(choice);
 }
