@@ -627,7 +627,12 @@ export function CartDrawer() {
                 )}
                 {savingLines.map((l) => (
                   <div key={l.label} className="mb-2 flex items-center justify-between gap-3 text-[12px]">
-                    <span className="text-cocoa">{l.label} — applied at checkout</span>
+                    <span
+                data-clarity-mask={discountCodes.some((c) => c.toLowerCase() === l.label.toLowerCase()) ? "true" : undefined}
+                className="text-cocoa"
+              >
+                {l.label} — applied at checkout
+              </span>
                     {/* v231: the amount stays in one piece beside a long label. */}
                     <span data-clarity-unmask="true" className="shrink-0 whitespace-nowrap text-ink">−{display(l.amount, baseCurrency)}</span>
                   </div>
@@ -820,7 +825,7 @@ function PromoCode({
           {codes.length > 0 && (
             <ul className="mt-3 flex flex-wrap gap-2">
               {codes.map((c) => (
-                <li key={c} className="inline-flex items-center gap-1.5 rounded-pill border border-border px-2.5 py-1 text-[12px] text-ink">
+                <li key={c} data-clarity-mask="true" className="inline-flex items-center gap-1.5 rounded-pill border border-border px-2.5 py-1 text-[12px] text-ink">
                   {c}
                   <button type="button" aria-label={`Remove ${c}`} onClick={() => onRemove(c)} className="text-cocoa hover:text-ink"><X className="h-3 w-3" /></button>
                 </li>
