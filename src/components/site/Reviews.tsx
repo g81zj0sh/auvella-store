@@ -545,6 +545,8 @@ function PhotoViewer({ photos, index, name, onClose }: { photos: string[]; index
       onClick={onClose}
     >
       <img
+        // With a tap on a picture Clarity notes its alt text: this one has the name in it.
+        data-clarity-mask="true"
         src={photos[i]}
         alt={`Review photo ${i + 1} from ${name}`}
         className="max-h-[88vh] max-w-[92vw] object-contain"
