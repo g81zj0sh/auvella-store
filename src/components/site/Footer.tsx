@@ -153,6 +153,7 @@ export function Footer() {
                   className="mx-auto mt-6 flex max-w-xs overflow-hidden rounded-control border border-[#0a0a0a]"
                 >
                   <input
+                    data-clarity-typed="hidden"
                     type="email"
                     required
                     value={email}

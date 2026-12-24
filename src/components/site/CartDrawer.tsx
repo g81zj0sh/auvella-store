@@ -810,6 +810,7 @@ function PromoCode({
         <div className="pb-4">
           <div className="flex gap-2">
             <input
+              data-clarity-typed="hidden"
               value={code}
               onChange={(e) => setCode(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter") void apply(); }}

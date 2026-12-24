@@ -125,6 +125,7 @@ export function SearchDrawer({ light = false }: { light?: boolean }) {
         <div className="flex items-center gap-3 border-b border-[#EBEBEB] px-5 py-4">
           <Search className="h-[18px] w-[18px] shrink-0 text-[#888888]" strokeWidth={1.5} />
           <input
+            data-clarity-typed="hidden"
             autoFocus
             value={term}
             onChange={(e) => setTerm(e.target.value)}

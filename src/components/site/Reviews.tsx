@@ -188,6 +188,7 @@ function WriteReviewForm({ productGid, onDone }: { productGid: string; onDone: (
             {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4" />}
             <span className="text-[10px] uppercase tracking-[0.1em]">{uploading ? "Adding" : "Add"}</span>
             <input
+              data-clarity-typed="hidden"
               type="file"
               accept="image/jpeg,image/png,image/webp,image/heic"
               className="hidden"
@@ -214,6 +215,7 @@ function WriteReviewForm({ productGid, onDone }: { productGid: string; onDone: (
       </div>
       <div className="grid gap-3 md:grid-cols-2">
         <input
+          data-clarity-typed="hidden"
           className={inputCls}
           placeholder="Name"
           value={name}
@@ -221,6 +223,7 @@ function WriteReviewForm({ productGid, onDone }: { productGid: string; onDone: (
           autoComplete="name"
         />
         <input
+          data-clarity-typed="hidden"
           className={inputCls}
           placeholder="Email (not published)"
           type="email"
@@ -230,12 +233,14 @@ function WriteReviewForm({ productGid, onDone }: { productGid: string; onDone: (
         />
       </div>
       <input
+        data-clarity-typed="hidden"
         className={inputCls}
         placeholder="Review title (optional)"
         value={title}
         onChange={(e) => setTitle(e.target.value)}
       />
       <textarea
+        data-clarity-typed="hidden"
         className={`${inputCls} min-h-[110px] resize-y`}
         placeholder="Your review"
         value={body}
