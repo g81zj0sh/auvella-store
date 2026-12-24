@@ -8,6 +8,7 @@ import { addedToBagText } from "@/lib/freeDelivery";
 import { useDisplayPrice } from "@/lib/preferences";
 import { fetchProductsByHandles, shopifyImg, type ShopifyProduct } from "@/lib/shopify";
 import { ADD_ON_HANDLES, isAddOn } from "@/lib/addOns";
+import { reached } from "@/lib/stepCounter";
 
 /*
  * "Complete the look" (v238, the ads chat's brief of 23 Nov 2026): the two
@@ -249,6 +250,7 @@ function AddOnCard({
           value={size}
           onChange={(e) => {
             setSize(e.target.value);
+            reached("size", [n.handle]);
             setNeedSize(false);
           }}
           className={`mt-1.5 ${select} ${needSize && !size ? "border-[#b00020]" : ""}`}

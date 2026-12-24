@@ -8,6 +8,7 @@ import { useCartStore } from "@/stores/cartStore";
 import { addedToBagText } from "@/lib/freeDelivery";
 import { useDisplayPrice, useSizeSystem } from "@/lib/preferences";
 import { sizeButtonLabel } from "@/lib/sizeLabels";
+import { reached } from "@/lib/stepCounter";
 import { fetchProductByHandle, shopifyImg, type ShopifyProduct } from "@/lib/shopify";
 import { buildColorImageMap } from "@/lib/colorImages";
 import { colourSwatchStyle } from "@/lib/swatch";
@@ -363,7 +364,10 @@ function QuickAddBody({
                   <button
                     key={sz}
                     disabled={!inStock}
-                    onClick={() => setSelSize(sz)}
+                    onClick={() => {
+                      setSelSize(sz);
+                      reached("size", [node.handle]);
+                    }}
                     // v250: a named size ("XXL (AUS-NZ 22–24)") may drop its
                     // bracket under the letter on the smallest phones.
                     className={`relative ${sizeSystem.named ? "flex min-h-10 flex-wrap items-center justify-center gap-x-1 py-1" : "h-10"} whitespace-nowrap rounded-control border px-1 text-[11px] uppercase tracking-[0.06em] transition ${

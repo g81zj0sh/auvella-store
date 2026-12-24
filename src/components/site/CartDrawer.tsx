@@ -22,6 +22,7 @@ import {
 import { DUO_DEAL, DUO_SHOPIFY_TITLES, duoLabel } from "@/lib/duoDeal";
 import { bagTotals } from "@/lib/bagTotals";
 import { trackCheckoutTap } from "@/lib/metaCheckout";
+import { bagProducts, reached } from "@/lib/stepCounter";
 import { checkoutInSameTab, openCheckoutHere } from "@/lib/checkoutTab";
 import { deliveryLines } from "@/lib/deliveryEstimate";
 import { useUkDay } from "@/lib/ukDay";
@@ -225,6 +226,9 @@ export function CartDrawer() {
   useEffect(() => {
     if (open) syncCart();
   }, [open, syncCart]);
+  useEffect(() => {
+    if (open) reached("bag", bagProducts(useCartStore.getState().items));
+  }, [open]);
 
   /* Delivery window (v235: the same "arrives" line as under Add to Bag,
      lib/deliveryEstimate). Today's UK date moves on at midnight by itself
@@ -273,6 +277,7 @@ export function CartDrawer() {
   const handleCheckout = async () => {
     if (isCheckingOut) return;
     setIsCheckingOut(true);
+    reached("checkout", bagProducts(items));
     // v218: phones and the in-app browsers stay in this tab (lib/checkoutTab).
     const sameTab = checkoutInSameTab();
     // Synchronous window.open inside the gesture: mobile Safari blocks it after an await.

@@ -18,6 +18,7 @@ import { fetchProductByHandle, shopifyImg } from "@/lib/shopify";
 import { unitOffAt } from "@/lib/duoDeal";
 import { ensurePerks } from "@/components/site/PerkSync";
 import { trackCheckoutTap } from "@/lib/metaCheckout";
+import { bagProducts, reached } from "@/lib/stepCounter";
 import { checkoutInSameTab, openCheckoutHere } from "@/lib/checkoutTab";
 import {
   BAG_ADD_EVENT,
@@ -229,6 +230,7 @@ function GlueOfferBody({ noun, onClose }: { noun: string; onClose: () => void })
   const onCheckout = async () => {
     if (leaving) return;
     setLeaving(true);
+    reached("checkout", bagProducts(useCartStore.getState().items));
     // v214: Meta's checkout event (v220: CheckoutTap), before checkout opens.
     trackCheckoutTap();
     // v218: phones and the in-app browsers stay in this tab (lib/checkoutTab).
