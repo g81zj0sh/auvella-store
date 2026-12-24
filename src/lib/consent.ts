@@ -37,8 +37,8 @@ const WORDING = 2;
 export type ConsentChoice = "accepted" | "declined";
 export type ConsentState = ConsentChoice | null;
 
-const toSave = (choice: ConsentChoice): string =>
-  JSON.stringify({ choice, date: new Date().toISOString(), wording: WORDING });
+const toSave = (choice: ConsentChoice, wording = WORDING): string =>
+  JSON.stringify({ choice, date: new Date().toISOString(), wording });
 
 /** The choice in what was saved; null for nothing, or anything else. */
 function choiceIn(saved: string | null | undefined): ConsentState {
@@ -50,7 +50,20 @@ function choiceIn(saved: string | null | undefined): ConsentState {
   }
 }
 
-if (typeof window !== "undefined") safeStorage.removeItem(OLD_KEY);
+/* A Decline under the old name next to an Accept came after it, from a tab that
+   was still open from before v270: it takes the Accept back. */
+function takeOldAnswer(): void {
+  const old = safeStorage.getItem(OLD_KEY);
+  if (old === null) return;
+  safeStorage.removeItem(OLD_KEY);
+  if (old === "declined" && choiceIn(safeStorage.getItem(KEY)) === "accepted")
+    safeStorage.setItem(KEY, toSave("declined", 1));
+}
+
+if (typeof window !== "undefined") {
+  takeOldAnswer();
+  window.addEventListener("storage", takeOldAnswer);
+}
 
 type Listener = (state: ConsentState) => void;
 const listeners = new Set<Listener>();

@@ -47,6 +47,7 @@ export function loadClarity(): void {
     console.debug(`[clarity] not the live site, so not loaded. Would load: ${PROJECT_ID}`);
     return;
   }
+  for (const tap of ["click", "contextmenu"]) window.addEventListener(tap, keepWordsBack, true);
   // Microsoft's own snippet, transcribed.
   const stub: Clarity = (...args) => void (stub.q ??= []).push(args);
   window.clarity ??= stub;
@@ -62,6 +63,27 @@ export function loadClarity(): void {
   window.addEventListener("pageshow", (event) => {
     if (event.persisted) setTimeout(stopIfDeclined, 0);
   });
+}
+
+/*
+ * With each tap Clarity also notes the first words inside whatever was tapped,
+ * and hides them only if that itself is marked. A tap beside something hidden,
+ * on the box around it, would give it away: for Clarity such a box has no words.
+ * (It listens on the document: this comes before it, and ends right after it.)
+ */
+function keepWordsBack(event: Event): void {
+  const tapped = event.target;
+  if (!(tapped instanceof Element) || !tapped.querySelector('[data-clarity-mask="true"]')) return;
+  const end = () => void Reflect.deleteProperty(tapped, "textContent");
+  Object.defineProperty(tapped, "textContent", {
+    configurable: true,
+    get: () => "",
+    set: (text: string) => {
+      end();
+      tapped.textContent = text;
+    },
+  });
+  document.addEventListener(event.type, end, { capture: true, once: true });
 }
 
 function stopIfDeclined(): void {
