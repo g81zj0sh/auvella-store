@@ -207,7 +207,7 @@ function WriteReviewForm({ productGid, onDone }: { productGid: string; onDone: (
   );
 
   return (
-    <div className="mt-6 max-w-[560px] space-y-4">
+    <div data-clarity-mask="true" className="mt-6 max-w-[560px] space-y-4">
       <div>
         <p className="mb-1.5 text-[11px] uppercase tracking-[0.1em] text-[#555555]">Rating</p>
         <StarPicker value={rating} onChange={setRating} />
@@ -411,7 +411,7 @@ export function Reviews({
                 >
                   {/* Reviewer meta */}
                   <div className="text-[11px] leading-relaxed text-[#888888]">
-                    <p className="text-[13px] text-[#0a0a0a]">{r.name}</p>
+                    <p data-clarity-mask="true" className="text-[13px] text-[#0a0a0a]">{r.name}</p>
                     {/*
                       "Verified Buyer" is a factual claim — Judge.me marks a
                       review verified when it can tie it to a real order
@@ -438,7 +438,7 @@ export function Reviews({
                       {r.size && (
                         <div className="flex gap-2">
                           <dt>Size Purchased:</dt>
-                          <dd className="text-[#0a0a0a]">{r.size}</dd>
+                          <dd data-clarity-unmask="true" className="text-[#0a0a0a]">{r.size}</dd>
                         </div>
                       )}
                     </dl>
@@ -487,7 +487,7 @@ export function Reviews({
                         reviews: a reply offering help only makes sense to
                         Auvella's own customers. */}
                     {r.reply && r.verified && (
-                      <div className="mt-5 max-w-[620px] rounded-r-card border-l-2 border-[#0a0a0a] bg-[#f7f6f4] px-5 py-4">
+                      <div data-clarity-mask="true" className="mt-5 max-w-[620px] rounded-r-card border-l-2 border-[#0a0a0a] bg-[#f7f6f4] px-5 py-4">
                         <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#0a0a0a]">
                           Reply from {r.replier && !/owner|store/i.test(r.replier) ? r.replier : "Auvella"}
                         </p>

@@ -351,7 +351,8 @@ export function CartDrawer() {
                     <>Free delivery on 2+ items (excludes underwear), and easy 30-day returns either way.</>
                   ) : (
                     <>
-                      Free delivery from {display(threshold, baseCurrency)}
+                      Free delivery from{" "}
+                      <span data-clarity-unmask="true">{display(threshold, baseCurrency)}</span>
                       {country?.name ? ` to ${country.the ? "the " : ""}${country.name}` : ""}, and easy 30-day returns either way.
                     </>
                   )}
@@ -407,7 +408,7 @@ export function CartDrawer() {
                     </>
                   ) : (
                     <>
-                      You're <span className="font-semibold text-ink">{display(remaining, baseCurrency)}</span> away from free shipping
+                      You're <span data-clarity-unmask="true" className="font-semibold text-ink">{display(remaining, baseCurrency)}</span> away from free shipping
                       {country?.name ? ` to ${country.the ? "the " : ""}${country.name}` : ""}
                     </>
                   )}
@@ -510,7 +511,7 @@ export function CartDrawer() {
                             </button>
                           </div>
 
-                          <p className="mt-1.5 text-[14px] text-ink">
+                          <p data-clarity-unmask="true" className="mt-1.5 text-[14px] text-ink">
                             {display(item.price.amount, item.price.currencyCode)}
                           </p>
 
@@ -524,7 +525,7 @@ export function CartDrawer() {
                             {size && <p>Size <span className="text-ink">{size}</span></p>}
                             {colour && <p>Colour <span className="text-ink">{colour}</span></p>}
                             {otherOptions.map((o) => (
-                              <p key={o.name}>{o.name} <span className="text-ink">{o.value}</span></p>
+                              <p key={o.name}>{o.name} <span data-clarity-unmask="true" className="text-ink">{o.value}</span></p>
                             ))}
                           </div>
 
@@ -628,7 +629,7 @@ export function CartDrawer() {
                   <div key={l.label} className="mb-2 flex items-center justify-between gap-3 text-[12px]">
                     <span className="text-cocoa">{l.label} — applied at checkout</span>
                     {/* v231: the amount stays in one piece beside a long label. */}
-                    <span className="shrink-0 whitespace-nowrap text-ink">−{display(l.amount, baseCurrency)}</span>
+                    <span data-clarity-unmask="true" className="shrink-0 whitespace-nowrap text-ink">−{display(l.amount, baseCurrency)}</span>
                   </div>
                 ))}
                 {bfLine && <p className="mb-2 text-[12px] font-medium text-ink">{bfLine}</p>}
@@ -639,7 +640,7 @@ export function CartDrawer() {
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] uppercase tracking-[0.2em] text-cocoa">{t("Subtotal")}</span>
                   {/* v248: Shopify's figure, or a wait - never the bag's own. */}
-                  <span data-bag-subtotal="" className="font-serif text-[20px] text-ink">
+                  <span data-bag-subtotal="" data-clarity-unmask="true" className="font-serif text-[20px] text-ink">
                     {shopPayable !== null ? (
                       display(shopPayable, baseCurrency)
                     ) : (
@@ -651,6 +652,7 @@ export function CartDrawer() {
                     (faded, turning), but a tap counts (handleCheckout) - so
                     screen readers hear its name then too. */}
                 <Button
+                  data-clarity-unmask="true"
                   onClick={handleCheckout}
                   aria-label={isSyncing ? t("Checkout securely") : undefined}
                   className={`w-full bg-cta text-cream hover:bg-cta-hover uppercase tracking-[0.2em] text-[11px] py-6 rounded-control ${isSyncing ? "opacity-50" : ""}`}
@@ -754,7 +756,7 @@ function PerkLine({
             <span className="font-semibold text-[#166534]">FREE</span>
           </p>
         ) : (
-          <p className="mt-1.5 text-[14px] font-semibold text-ink">
+          <p data-clarity-unmask="true" className="mt-1.5 text-[14px] font-semibold text-ink">
             {display(item.price.amount, item.price.currencyCode)}
           </p>
         )}
@@ -865,7 +867,7 @@ function ProductGrid({
               </button>
               {n.productType && <p className="mt-3 text-[10px] uppercase tracking-[0.18em] text-cocoa">{n.productType}</p>}
               <p className="mt-0.5 font-serif text-[14px] leading-snug text-ink line-clamp-2">{n.title}</p>
-              <p className="relative mt-1 text-[13px] text-ink">
+              <p data-clarity-unmask="true" className="relative mt-1 text-[13px] text-ink">
                 {salePrice !== null ? (
                   <>
                     <span className="sr-only">{LIVE_PRICE_LABEL}</span>

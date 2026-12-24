@@ -56,7 +56,7 @@ function ResultCard({
       <p className="mt-2 line-clamp-2 text-[11px] uppercase tracking-[0.08em] text-[#0a0a0a]">
         {p.node.title}
       </p>
-      <p className="relative mt-0.5 text-[12px] text-[#555555]">
+      <p data-clarity-unmask="true" className="relative mt-0.5 text-[12px] text-[#555555]">
         {salePrice !== null ? (
           <>
             <span className="sr-only">{LIVE_PRICE_LABEL}</span>
@@ -154,13 +154,13 @@ export function SearchDrawer({ light = false }: { light?: boolean }) {
 
           {/* Results / featured */}
           <div className="pt-8">
-            <p className="flex items-center gap-2 text-[13px] font-medium text-[#0a0a0a]">
+            <p data-clarity-mask="true" className="flex items-center gap-2 text-[13px] font-medium text-[#0a0a0a]">
               {searching ? `Results for “${q}”` : "Are you looking for…"}
               {isFetching && <Loader2 className="h-3.5 w-3.5 animate-spin text-[#888888]" />}
             </p>
 
             {showEmpty ? (
-              <p className="mt-4 text-[13px] leading-relaxed text-[#555555]">
+              <p data-clarity-mask="true" className="mt-4 text-[13px] leading-relaxed text-[#555555]">
                 Nothing matches “{q}”. Try one of the suggestions above — or browse{" "}
                 <Link
                   to="/collections/$handle"

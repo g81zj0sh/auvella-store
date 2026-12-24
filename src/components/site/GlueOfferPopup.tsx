@@ -294,7 +294,7 @@ function GlueOfferBody({ noun, onClose }: { noun: string; onClose: () => void })
         </DialogTitle>
 
         {variant && (
-          <p className="mt-2 flex flex-wrap items-center gap-2">
+          <p data-clarity-unmask="true" className="mt-2 flex flex-wrap items-center gap-2">
             {offerLive ? (
               <>
                 <s className="text-[15px] text-[#6b6b6b]">

@@ -343,7 +343,7 @@ export function ProductCard({ product, badge, bleed = false, note, fromPrice = f
         {note && <p className="mt-0.5 text-[12px] leading-snug text-[#555555]">{note}</p>}
         {/* relative: keeps the screen-reader labels inside a scrolling
             carousel (unpositioned, they widen the whole phone page). */}
-        <div className="relative mt-1 flex items-baseline gap-2 text-[13px]">
+        <div data-clarity-unmask="true" className="relative mt-1 flex items-baseline gap-2 text-[13px]">
           {fromLowest ? (
             <span className="text-[#0a0a0a]" data-from-price="">
               From {display(fromLowest.amount, fromLowest.currencyCode)}
@@ -371,7 +371,7 @@ export function ProductCard({ product, badge, bleed = false, note, fromPrice = f
           )}
         </div>
         {twoForTotal !== null && (
-          <p data-two-for="" className="mt-0.5 text-[12px] font-medium leading-snug text-[#0a0a0a]">
+          <p data-two-for="" data-clarity-unmask="true" className="mt-0.5 text-[12px] font-medium leading-snug text-[#0a0a0a]">
             2 for {display(twoForTotal, shownPrice.currencyCode)}
           </p>
         )}

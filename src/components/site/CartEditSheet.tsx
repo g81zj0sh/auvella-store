@@ -146,7 +146,7 @@ function EditBody({ item, onDone }: { item: CartItem; onDone: () => void }) {
               <p className="text-[10px] uppercase tracking-[0.18em] text-cocoa">{node.productType}</p>
             )}
             <p className="mt-1 font-serif text-[17px] leading-snug text-ink">{node.title}</p>
-            <p className="mt-1.5 text-[14px] text-ink">
+            <p data-clarity-unmask="true" className="mt-1.5 text-[14px] text-ink">
               {display(price.amount, price.currencyCode)}
             </p>
           </div>
@@ -188,7 +188,7 @@ function EditBody({ item, onDone }: { item: CartItem; onDone: () => void }) {
               Size
               <span className="ml-2 font-normal normal-case tracking-normal text-cocoa">{selSize}</span>
             </p>
-            <div className="mt-2.5 grid grid-cols-5 gap-1.5">
+            <div data-clarity-unmask="true" className="mt-2.5 grid grid-cols-5 gap-1.5">
               {sizeOption.values.map((sz) => {
                 const active = sz === selSize;
                 const inStock = sizeInStock(sz);

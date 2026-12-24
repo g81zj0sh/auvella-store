@@ -208,7 +208,7 @@ export function SizeGuide({
 
             {/* Chart — columns render dynamically per guide */}
             <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-sm">
+              <table data-clarity-unmask="true" className="w-full border-collapse text-sm">
                 <thead>
                   <tr className="border-b border-ink/20 text-left text-[11px] uppercase tracking-[0.16em] text-cocoa">
                     {guide.columns.map((c) => (

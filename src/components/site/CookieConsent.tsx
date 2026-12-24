@@ -121,7 +121,7 @@ export function CookieConsent() {
             it was. */}
         <div className="mx-auto flex max-w-[1100px] flex-col gap-2 px-4 py-2.5 md:flex-row md:items-center md:justify-between md:gap-10 md:px-10 md:py-7">
           <p className="text-[12px] leading-[1.45] text-[#555555] md:hidden">
-            May we use cookies for ads and emails?{" "}
+            May we use cookies for ads, emails and to see how you use the shop (Microsoft Clarity)?{" "}
             <Link
               to="/pages/$slug"
               params={{ slug: "privacy" }}
@@ -136,9 +136,10 @@ export function CookieConsent() {
             </p>
             <p className="mt-1 text-[12.5px] leading-[1.6] text-[#555555] md:mt-1.5 md:text-[13px] md:leading-[1.7]">
               We use a few to keep your bag and size preferences, which we need to run the shop. We'd also like to
-              use them to measure how our ads perform and to personalise our emails, like a reminder about your
-              bag. That second part is entirely up to you, and the store works
-              exactly the same either way.{" "}
+              use them to see how people use the shop, to measure how our ads perform and to personalise our emails,
+              like a reminder about your bag. Microsoft Clarity records taps and scrolling, never what you type, and
+              Microsoft may use that data for its own services and ads. All of that is entirely up to you, and the
+              store works exactly the same either way.{" "}
               <Link
                 to="/pages/$slug"
                 params={{ slug: "privacy" }}
@@ -156,14 +157,14 @@ export function CookieConsent() {
             <button
               type="button"
               onClick={() => choose("declined")}
-              className="h-10 flex-1 rounded-control border border-[#0a0a0a] px-7 text-[11px] font-medium uppercase tracking-[0.18em] text-[#0a0a0a] transition-colors hover:bg-[#0a0a0a] hover:text-[#faf9f7] md:h-11 md:flex-none"
+              className="h-10 flex-1 rounded-control border border-[#0a0a0a] px-7 text-[11px] font-medium uppercase tracking-[0.18em] text-[#0a0a0a] transition-colors hover:bg-[#0a0a0a] hover:text-[#faf9f7] md:h-11 md:w-[118px] md:flex-none"
             >
               Decline
             </button>
             <button
               type="button"
               onClick={() => choose("accepted")}
-              className="h-10 flex-1 rounded-control border border-[#0a0a0a] bg-transparent px-7 text-[11px] font-medium uppercase tracking-[0.18em] text-[#0a0a0a] transition-colors hover:bg-[#0a0a0a] hover:text-[#faf9f7] md:h-11 md:flex-none md:bg-[#0a0a0a] md:text-[#faf9f7] md:hover:border-[#555555] md:hover:bg-[#555555]"
+              className="h-10 flex-1 rounded-control border border-[#0a0a0a] bg-transparent px-7 text-[11px] font-medium uppercase tracking-[0.18em] text-[#0a0a0a] transition-colors hover:bg-[#0a0a0a] hover:text-[#faf9f7] md:h-11 md:w-[118px] md:flex-none md:bg-[#0a0a0a] md:text-[#faf9f7] md:hover:border-[#555555] md:hover:bg-[#555555]"
             >
               Accept
             </button>
