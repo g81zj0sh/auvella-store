@@ -415,6 +415,11 @@ export const PAGES: Record<string, { title: string; description: string; body: R
             remember your cart and currency, and understand how the store is used
           </LI>
         </ul>
+        <P>
+          We count how many visits reach each step, such as opening a product or adding
+          to the bag. We keep daily totals only, without cookies and without anything
+          that identifies you.
+        </P>
         <H2>How we use it</H2>
         <ul className="mt-2 list-disc pl-5">
           <LI>To fulfil orders: processing payment, arranging shipping, sending order and tracking confirmations</LI>
