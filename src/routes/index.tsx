@@ -9,7 +9,7 @@ import { BF_ENDS, BF_TIERS, useBlackFriday } from "@/lib/blackFriday";
 import { DEC_FAQ_HOW, DEC_FAQ_MIX, DEC_HERO_LINES, DEC_HERO_NOTE, useDecemberOffer } from "@/lib/decemberOffer";
 import { usePreferences } from "@/lib/preferences";
 import { useQuery } from "@tanstack/react-query";
-import { fetchProductsByHandles, shopifyImg, shopifySrcSet, type ShopifyProduct } from "@/lib/shopify";
+import { fetchProductsByHandles, shopifyImg, type ShopifyProduct } from "@/lib/shopify";
 import { ProductCard } from "@/components/site/ProductCard";
 import { getCreatorVideos, useCreatorVideos, type CreatorVideo } from "@/lib/creatorVideos";
 import { CreatorBand } from "@/components/site/CreatorVideos";
@@ -248,54 +248,52 @@ function EssentialsSection() {
 /*
  * Four tiles, each the bodysuit made for that outfit: 2x2 on phones, four
  * across from 768px, about 480px tall on a phone with the heading, so the
- * words sit on the photo. The photos are the products' own studio shots,
- * named here (the row's product query carries only the first six images of
- * each), in the colour the link opens on while that colour is in stock. The
- * product name is Shopify's own title once loaded, the brief's until then.
- * v262 (ads chat): the Long Sleeve's is its own picture, worn with jeans as the
- * tile says, so it doesn't change with the photos in Shopify.
+ * words sit on the photo. The link opens the bodysuit in the colour shown while
+ * that colour is in stock. The product name is Shopify's own title once loaded,
+ * the brief's until then.
+ * v268 (ads chat, 24 Dec 2026): every tile shows the outfit itself, a picture
+ * that comes with the site, so it doesn't change with the photos in Shopify.
+ * The dresses and the T-shirt aren't ours: the small photo in the corner is what
+ * she buys, one of the product's own in Shopify, named here (the row's product
+ * query carries only the first six images of each).
  */
+import outfitEverydayImg from "@/assets/home/outfit-tummy-control-everyday-v1.webp";
 import outfitLongSleeveImg from "@/assets/home/outfit-long-sleeve-bright-red-jeans-v1.webp";
+import outfitLowBackImg from "@/assets/home/outfit-open-back-low-back-dress-v1.webp";
+import outfitOffShoulderImg from "@/assets/home/outfit-strapless-off-shoulder-dress-v1.webp";
 const STORE_FILES = "https://cdn.shopify.com/s/files/1/0988/0738/2311/files/";
-/* zoom/focus: the studio shots are full length with the model small in the
-   square, so each is enlarged about the point given (x% y%) to bring the
-   bodysuit up above the words. */
 const OUTFITS = [
   {
     label: "Backless or low-back dress",
     handle: "seamless-sculpting-bodysuit",
     name: "Open-Back Sculpting Bodysuit",
-    photo: "open-back-sculpting-bodysuit-coffee-3.jpg",
+    photo: outfitLowBackImg,
+    bodysuit: "open-back-sculpting-bodysuit-coffee-7.jpg",
     colour: "Coffee",
-    zoom: 1.12,
-    focus: "50% 0%",
   },
   {
     label: "Strapless or off-shoulder",
     handle: "strapless-tummy-control-body-shaper",
     name: "Strapless Tummy Control Bodysuit",
-    photo: "strapless-tummy-control-bodysuit-black-1.jpg",
+    photo: outfitOffShoulderImg,
+    bodysuit: "strapless-tummy-control-bodysuit-black-5.jpg",
     colour: "Black",
-    zoom: 1.5,
-    focus: "50% 12%",
   },
   {
     label: "Worn as a top, with jeans or a skirt",
     handle: "seamless-shaping-long-sleeve-bodysuit",
     name: "Seamless Long Sleeve Shaping Bodysuit",
     photo: outfitLongSleeveImg,
+    bodysuit: "seamless-long-sleeve-shaping-bodysuit-bright-red-5.jpg",
     colour: "Bright Red",
-    zoom: 1,
-    focus: "50% 50%",
   },
   {
     label: "Under everyday outfits",
     handle: "one-piece-shapewear-bodysuit-with-tummy-control",
     name: "Tummy Control Sculpting Bodysuit",
-    photo: "tummy-control-sculpting-bodysuit-nude-1.jpg",
+    photo: outfitEverydayImg,
+    bodysuit: "tummy-control-sculpting-bodysuit-nude-5.jpg",
     colour: "Nude",
-    zoom: 1.45,
-    focus: "50% 10%",
   },
 ] as const;
 
@@ -319,9 +317,6 @@ function OutfitSection() {
         <ul className="mt-5 grid grid-cols-2 gap-2.5 md:mt-8 md:grid-cols-4 md:gap-4">
           {OUTFITS.map((o) => {
             const product = data.find((p) => p.node.handle === o.handle);
-            // Bundled with the site ("/assets/..."), or a photo in Shopify.
-            const own = o.photo.startsWith("/");
-            const src = own ? o.photo : `${STORE_FILES}${o.photo}`;
             return (
               <li key={o.handle}>
                 <Link
@@ -331,24 +326,27 @@ function OutfitSection() {
                   data-outfit={o.handle}
                   className="group relative block aspect-square overflow-hidden bg-[#eeeeee]"
                 >
-                  <span
-                    aria-hidden="true"
-                    style={{ transform: `scale(${o.zoom})`, transformOrigin: o.focus }}
-                    className="absolute inset-0"
-                  >
-                    <img
-                      src={own ? src : shopifyImg(src, 800)}
-                      srcSet={own ? undefined : shopifySrcSet(src, 1600)}
-                      sizes={own ? undefined : "(min-width: 768px) 33vw, 70vw"}
-                      alt=""
-                      loading="lazy"
-                      decoding="async"
-                      className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
-                    />
-                  </span>
+                  <img
+                    src={o.photo}
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                    className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+                  />
                   <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/60 via-black/25 to-transparent" />
+                  <img
+                    src={shopifyImg(`${STORE_FILES}${o.bodysuit}`, 240)}
+                    alt=""
+                    aria-hidden="true"
+                    loading="lazy"
+                    decoding="async"
+                    className="absolute right-2 top-2 aspect-[4/5] w-[27%] border-2 border-white bg-[#eeeeee] object-cover shadow-[0_1px_6px_rgba(0,0,0,0.18)] md:right-3.5 md:top-3.5 md:w-1/4"
+                  />
                   <span className="absolute inset-x-0 bottom-0 p-2.5 md:p-4">
-                    <span className="block text-[13px] font-medium leading-tight text-white md:text-[15px]">{o.label}</span>
+                    {/* A size smaller where the longest label would take a third line and reach the small photo. */}
+                    <span className="block text-[13px] font-medium leading-tight text-white max-[339px]:text-[12px] min-[820px]:text-[15px]">
+                      {o.label}
+                    </span>
                     <span className="mt-0.5 block text-[11px] leading-snug text-white/80 md:text-[12px]">
                       {product?.node.title ?? o.name}
                     </span>
