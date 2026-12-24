@@ -210,6 +210,7 @@ function AboutYou() {
         <label className="block">
           <span className="text-[11px] uppercase tracking-[0.14em] text-[#888888]">First Name</span>
           <input
+            data-clarity-typed="hidden"
             value={firstName}
             onChange={(e) => { setFirstName(e.target.value); setDirty(true); }}
             className="mt-1.5 h-11 w-full rounded-control border border-[#EBEBEB] bg-white px-3 text-[14px] text-[#0a0a0a] outline-none transition-colors focus:border-[#0a0a0a]"
@@ -218,6 +219,7 @@ function AboutYou() {
         <label className="block">
           <span className="text-[11px] uppercase tracking-[0.14em] text-[#888888]">Last Name</span>
           <input
+            data-clarity-typed="hidden"
             value={lastName}
             onChange={(e) => { setLastName(e.target.value); setDirty(true); }}
             className="mt-1.5 h-11 w-full rounded-control border border-[#EBEBEB] bg-white px-3 text-[14px] text-[#0a0a0a] outline-none transition-colors focus:border-[#0a0a0a]"
@@ -226,6 +228,7 @@ function AboutYou() {
         <label className="block sm:col-span-2">
           <span className="text-[11px] uppercase tracking-[0.14em] text-[#888888]">Email</span>
           <input
+            data-clarity-typed="hidden"
             value={profile?.email ?? ""}
             disabled
             className="mt-1.5 h-11 w-full rounded-control border border-[#EBEBEB] bg-[#FAFAF8] px-3 text-[14px] text-[#888888]"

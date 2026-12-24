@@ -131,6 +131,7 @@ function TrackingPage() {
           <label className="block">
             <span className="text-[11px] uppercase tracking-[0.18em] text-[#0a0a0a]">Order number</span>
             <input
+              data-clarity-typed="hidden"
               value={orderNumber}
               onChange={(e) => setOrderNumber(e.target.value)}
               placeholder="#1042"
@@ -145,6 +146,7 @@ function TrackingPage() {
               Email, phone or postcode
             </span>
             <input
+              data-clarity-typed="hidden"
               type="text"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
