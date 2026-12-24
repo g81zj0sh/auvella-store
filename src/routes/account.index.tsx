@@ -49,7 +49,7 @@ function AccountPage() {
   return (
     <div className="min-h-screen bg-white">
       <Header />
-      <main className="container-px mx-auto max-w-5xl pb-24 pt-32 md:pt-40">
+      <main data-clarity-mask="true" className="container-px mx-auto max-w-5xl pb-24 pt-32 md:pt-40">
         {!mounted ? null : !ACCOUNTS_READY ? (
           <NotReady />
         ) : !loggedIn ? (
