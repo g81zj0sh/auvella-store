@@ -347,9 +347,17 @@ function LookupFailure({ reason, orderNumber }: { reason: Exclude<LookupResult, 
 function SupportLink({ orderName }: { orderName?: string }) {
   const subject = orderName ? `Order ${orderName}` : "My order";
   return (
-    <OrderLink to={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subject)}`} className="border-b border-[#0a0a0a] leading-[1.3] text-[#0a0a0a]">
+    // The link has the shop's address only, to hold and copy; a tap writes about the order.
+    <a
+      href={`mailto:${SUPPORT_EMAIL}`}
+      onClick={(e) => {
+        e.preventDefault();
+        openUnseen(`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subject)}`);
+      }}
+      className="border-b border-[#0a0a0a] text-[#0a0a0a]"
+    >
       {SUPPORT_EMAIL}
-    </OrderLink>
+    </a>
   );
 }
 
@@ -357,18 +365,19 @@ function SupportLink({ orderName }: { orderName?: string }) {
    or not. The addresses here are about one customer's order (Shopify's order
    page opens with its key alone), so the page shows no link for it to note: a
    tap opens one that is never on the page. */
+function openUnseen(to: string, newTab = false) {
+  const link = document.createElement("a");
+  link.href = to;
+  if (newTab) {
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+  }
+  link.click();
+}
+
 function OrderLink({ to, newTab, className, children }: { to: string; newTab?: boolean; className: string; children: ReactNode }) {
-  const open = () => {
-    const link = document.createElement("a");
-    link.href = to;
-    if (newTab) {
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
-    }
-    link.click();
-  };
   return (
-    <button type="button" role="link" onClick={open} className={`cursor-pointer ${className}`}>
+    <button type="button" role="link" onClick={() => openUnseen(to, newTab)} className={`cursor-pointer ${className}`}>
       {children}
     </button>
   );
