@@ -63,6 +63,8 @@ function takeOldAnswer(): void {
 if (typeof window !== "undefined") {
   takeOldAnswer();
   window.addEventListener("storage", takeOldAnswer);
+  // Some browsers don't tell a page that slept: it looks when it wakes up (Back).
+  window.addEventListener("pageshow", takeOldAnswer);
 }
 
 type Listener = (state: ConsentState) => void;

@@ -16,6 +16,10 @@ import { hasMarketingConsent, readConsent } from "@/lib/consent";
  *   name, address, email or order. The address of a tapped link is noted
  *   whatever the marks say: links with an order in them are buttons
  *   (routes/tracking).
+ * - For what is typed Clarity sends dots, but beside them a short code worked out
+ *   from it: enough to find a short order number again. It leaves that out for a
+ *   field it takes for a secret one, by words such as "hidden" in its attributes:
+ *   `data-clarity-typed="hidden"` is on every text field.
  */
 
 const PROJECT_ID = "zxxcbqcoc3";
