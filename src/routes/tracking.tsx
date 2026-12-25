@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import { Header } from "@/components/site/Header";
 import { Footer } from "@/components/site/Footer";
@@ -115,7 +115,7 @@ function TrackingPage() {
     <div className="min-h-screen bg-white">
       <Header />
 
-      <main className="mx-auto max-w-[680px] px-5 pb-24 pt-14 md:pt-20">
+      <main data-clarity-mask="true" className="mx-auto max-w-[680px] px-5 pb-24 pt-14 md:pt-20">
         <header className="text-center">
           <p className="text-[10px] uppercase tracking-[0.28em] text-[#8a8a8a]">Order tracking</p>
           <h1 className="mt-4 font-serif text-[34px] font-light leading-[1.1] text-[#0a0a0a] md:text-[42px]">
@@ -131,6 +131,7 @@ function TrackingPage() {
           <label className="block">
             <span className="text-[11px] uppercase tracking-[0.18em] text-[#0a0a0a]">Order number</span>
             <input
+              data-clarity-typed="hidden"
               value={orderNumber}
               onChange={(e) => setOrderNumber(e.target.value)}
               placeholder="#1042"
@@ -145,6 +146,7 @@ function TrackingPage() {
               Email, phone or postcode
             </span>
             <input
+              data-clarity-typed="hidden"
               type="text"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -221,9 +223,9 @@ function OrderResult({ order }: { order: TrackedOrder }) {
               {order.courier && <p>Courier: <span className="text-[#0a0a0a]">{order.courier}</span></p>}
               {order.trackingNumber && <p>Tracking number: <span className="text-[#0a0a0a]">{order.trackingNumber}</span></p>}
               {order.trackingUrl && (
-                <a href={order.trackingUrl} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block border-b border-[#0a0a0a] text-[#0a0a0a]">
+                <OrderLink to={order.trackingUrl} newTab className="mt-2 border-b border-[#0a0a0a] text-[#0a0a0a]">
                   Open courier tracking
-                </a>
+                </OrderLink>
               )}
             </div>
           )}
@@ -274,7 +276,7 @@ function OrderResult({ order }: { order: TrackedOrder }) {
           {order.orderStatusUrl && (
             <p className="mt-6 text-[13px] text-[#8a8a8a]">
               You can also view the full order on{" "}
-              <a href={order.orderStatusUrl} className="border-b border-[#8a8a8a] text-[#555555]">your order page</a>.
+              <OrderLink to={order.orderStatusUrl} className="border-b border-[#8a8a8a] leading-[1.3] text-[#555555]">your order page</OrderLink>.
             </p>
           )}
         </>
@@ -347,8 +349,38 @@ function LookupFailure({ reason, orderNumber }: { reason: Exclude<LookupResult, 
 function SupportLink({ orderName }: { orderName?: string }) {
   const subject = orderName ? `Order ${orderName}` : "My order";
   return (
-    <a href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subject)}`} className="border-b border-[#0a0a0a] text-[#0a0a0a]">
+    // The link has the shop's address only, to hold and copy; a tap writes about the order.
+    <a
+      href={`mailto:${SUPPORT_EMAIL}`}
+      onClick={(e) => {
+        e.preventDefault();
+        openUnseen(`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subject)}`);
+      }}
+      className="border-b border-[#0a0a0a] text-[#0a0a0a]"
+    >
       {SUPPORT_EMAIL}
     </a>
+  );
+}
+
+/* v270: Microsoft Clarity notes the address of every link that's tapped, hidden
+   or not. The addresses here are about one customer's order (Shopify's order
+   page opens with its key alone), so the page shows no link for it to note: a
+   tap opens one that is never on the page. */
+function openUnseen(to: string, newTab = false) {
+  const link = document.createElement("a");
+  link.href = to;
+  if (newTab) {
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+  }
+  link.click();
+}
+
+function OrderLink({ to, newTab, className, children }: { to: string; newTab?: boolean; className: string; children: ReactNode }) {
+  return (
+    <button type="button" role="link" onClick={() => openUnseen(to, newTab)} className={`cursor-pointer ${className}`}>
+      {children}
+    </button>
   );
 }

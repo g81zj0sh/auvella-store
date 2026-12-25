@@ -118,7 +118,7 @@ export function BundleCards({
                     </span>
                   )}
                   {o.saving && (
-                    <span data-save-pill="" className={CARD_PILL}>
+                    <span data-save-pill="" data-clarity-unmask="true" className={CARD_PILL}>
                       Save {o.saving}
                     </span>
                   )}
@@ -134,7 +134,7 @@ export function BundleCards({
                   )}
                 </span>
               </span>
-              <span className="shrink-0 text-right leading-tight">
+              <span data-clarity-unmask="true" className="shrink-0 text-right leading-tight">
                 <span data-bundle-price="" className="block text-[16px] font-semibold text-[#151515]">
                   {o.total}
                 </span>

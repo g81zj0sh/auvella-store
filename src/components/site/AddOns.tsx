@@ -224,7 +224,7 @@ function AddOnCard({
       >
         {n.title}
       </Link>
-      <p className="mt-1 text-[12px] leading-4 text-[#0a0a0a]">{priceText}</p>
+      <p data-clarity-unmask="true" className="mt-1 text-[12px] leading-4 text-[#0a0a0a]">{priceText}</p>
       {colourOpt && colourOpt.values.length > 1 && (
         <select
           aria-label={`Colour for ${n.title}`}

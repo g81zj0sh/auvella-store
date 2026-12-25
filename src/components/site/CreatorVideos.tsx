@@ -512,7 +512,7 @@ function NameLine({ video }: { video: CreatorVideo }) {
   if (!video.displayName && !video.badge) return null;
   return (
     <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-      {video.displayName && <span className="text-[13px] font-medium text-white">{video.displayName}</span>}
+      {video.displayName && <span data-clarity-mask="true" className="text-[13px] font-medium text-white">{video.displayName}</span>}
       {video.badge && (
         <span className="inline-flex items-center gap-1 text-[12px] text-white/80">
           <Check aria-hidden="true" className="h-3 w-3" strokeWidth={2.4} />
@@ -567,7 +567,7 @@ function CardNameLine({ video }: { video: CreatorVideo }) {
   return (
     <p data-name-line="" className="mt-4 flex flex-wrap items-center">
       {video.displayName && (
-        <span className="mr-3 text-[15px] leading-[23px] text-[#151515] md:text-[16px]">{video.displayName}</span>
+        <span data-clarity-mask="true" className="mr-3 text-[15px] leading-[23px] text-[#151515] md:text-[16px]">{video.displayName}</span>
       )}
       {video.badge && (
         <span className="inline-flex items-center">

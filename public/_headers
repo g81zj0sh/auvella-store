@@ -1,0 +1,3 @@
+# v270: Clarity's recordings load the shop's fonts from its own website.
+/assets/*.woff2
+  access-control-allow-origin: *

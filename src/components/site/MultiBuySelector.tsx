@@ -168,7 +168,7 @@ export function MultiBuySelector({
                       )}
                     </span>
                     {saving ? (
-                      <span className="mt-1 block text-[16px] font-semibold leading-tight text-[#166534]">
+                      <span data-clarity-unmask="true" className="mt-1 block text-[16px] font-semibold leading-tight text-[#166534]">
                         Save {saving}
                       </span>
                     ) : (
@@ -176,7 +176,7 @@ export function MultiBuySelector({
                     )}
                   </span>
                 </span>
-                <span className="shrink-0 text-right">
+                <span data-clarity-unmask="true" className="shrink-0 text-right">
                   <span className="block text-[16px] font-semibold text-[#0a0a0a]">{total}</span>
                   {full && (
                     <span className="block text-[12px] text-[#6b6b6b]">

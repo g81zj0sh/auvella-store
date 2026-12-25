@@ -188,6 +188,7 @@ function WriteReviewForm({ productGid, onDone }: { productGid: string; onDone: (
             {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4" />}
             <span className="text-[10px] uppercase tracking-[0.1em]">{uploading ? "Adding" : "Add"}</span>
             <input
+              data-clarity-typed="hidden"
               type="file"
               accept="image/jpeg,image/png,image/webp,image/heic"
               className="hidden"
@@ -207,13 +208,14 @@ function WriteReviewForm({ productGid, onDone }: { productGid: string; onDone: (
   );
 
   return (
-    <div className="mt-6 max-w-[560px] space-y-4">
+    <div data-clarity-mask="true" className="mt-6 max-w-[560px] space-y-4">
       <div>
         <p className="mb-1.5 text-[11px] uppercase tracking-[0.1em] text-[#555555]">Rating</p>
         <StarPicker value={rating} onChange={setRating} />
       </div>
       <div className="grid gap-3 md:grid-cols-2">
         <input
+          data-clarity-typed="hidden"
           className={inputCls}
           placeholder="Name"
           value={name}
@@ -221,6 +223,7 @@ function WriteReviewForm({ productGid, onDone }: { productGid: string; onDone: (
           autoComplete="name"
         />
         <input
+          data-clarity-typed="hidden"
           className={inputCls}
           placeholder="Email (not published)"
           type="email"
@@ -230,12 +233,14 @@ function WriteReviewForm({ productGid, onDone }: { productGid: string; onDone: (
         />
       </div>
       <input
+        data-clarity-typed="hidden"
         className={inputCls}
         placeholder="Review title (optional)"
         value={title}
         onChange={(e) => setTitle(e.target.value)}
       />
       <textarea
+        data-clarity-typed="hidden"
         className={`${inputCls} min-h-[110px] resize-y`}
         placeholder="Your review"
         value={body}
@@ -411,7 +416,7 @@ export function Reviews({
                 >
                   {/* Reviewer meta */}
                   <div className="text-[11px] leading-relaxed text-[#888888]">
-                    <p className="text-[13px] text-[#0a0a0a]">{r.name}</p>
+                    <p data-clarity-mask="true" className="text-[13px] text-[#0a0a0a]">{r.name}</p>
                     {/*
                       "Verified Buyer" is a factual claim — Judge.me marks a
                       review verified when it can tie it to a real order
@@ -438,7 +443,7 @@ export function Reviews({
                       {r.size && (
                         <div className="flex gap-2">
                           <dt>Size Purchased:</dt>
-                          <dd className="text-[#0a0a0a]">{r.size}</dd>
+                          <dd data-clarity-unmask="true" className="text-[#0a0a0a]">{r.size}</dd>
                         </div>
                       )}
                     </dl>
@@ -487,7 +492,7 @@ export function Reviews({
                         reviews: a reply offering help only makes sense to
                         Auvella's own customers. */}
                     {r.reply && r.verified && (
-                      <div className="mt-5 max-w-[620px] rounded-r-card border-l-2 border-[#0a0a0a] bg-[#f7f6f4] px-5 py-4">
+                      <div data-clarity-mask="true" className="mt-5 max-w-[620px] rounded-r-card border-l-2 border-[#0a0a0a] bg-[#f7f6f4] px-5 py-4">
                         <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#0a0a0a]">
                           Reply from {r.replier && !/owner|store/i.test(r.replier) ? r.replier : "Auvella"}
                         </p>
@@ -545,6 +550,8 @@ function PhotoViewer({ photos, index, name, onClose }: { photos: string[]; index
       onClick={onClose}
     >
       <img
+        // With a tap on a picture Clarity notes its alt text: this one has the name in it.
+        data-clarity-mask="true"
         src={photos[i]}
         alt={`Review photo ${i + 1} from ${name}`}
         className="max-h-[88vh] max-w-[92vw] object-contain"

@@ -14,6 +14,7 @@ import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { clearMetaPixelCookies, dropHeldMetaEvents, initMetaPixel, trackMetaPageView } from "../lib/metaPixel";
 import { clearKlaviyoIdentity, loadKlaviyo } from "@/lib/klaviyoOnsite";
+import { clearClarity, loadClarity } from "@/lib/clarity";
 import { usePreferences } from "../lib/preferences";
 import { CookieConsent } from "@/components/site/CookieConsent";
 import { hasMarketingConsent, onConsentChange, readConsent } from "@/lib/consent";
@@ -190,10 +191,11 @@ function RootShell({ children }: { children: ReactNode }) {
   );
 }
 
-/** v188: the cookies and storage the Meta pixel and klaviyo.js leave behind. */
+/** v188: the cookies and storage the Meta pixel and klaviyo.js leave behind (v270: and Clarity). */
 function clearMarketingData() {
   clearMetaPixelCookies();
   clearKlaviyoIdentity();
+  clearClarity();
   // klaviyo.js's own onsite state, seen in the browser after an Accept
   // (15 Oct 2026). Logout keeps these; a withdrawal drops everything.
   const drop = (store: () => Storage, keys: string[]) => {
@@ -259,8 +261,11 @@ function RootComponent() {
       initMetaPixel();
       // Klaviyo bag tracking (v186) sits behind the same consent.
       loadKlaviyo();
+      // v270: recordings and heatmaps, under the same consent.
+      loadClarity();
       unsubscribeRouter = router.subscribe("onResolved", () => {
         trackMetaPageView();
+        loadClarity();
       });
     };
 

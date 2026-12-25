@@ -69,6 +69,7 @@ import { trackCheckoutTap } from "@/lib/metaCheckout";
 import { bagProducts, reached } from "@/lib/stepCounter";
 import { checkoutInSameTab, openCheckoutHere } from "@/lib/checkoutTab";
 import { trackViewedProduct } from "@/lib/klaviyoOnsite";
+import { clarityEvent } from "@/lib/clarity";
 import { useFavorites } from "@/stores/favoritesStore";
 import { useRecentlyViewed } from "@/stores/recentlyViewedStore";
 import { sampleBackdrop, cachedBackdrop, tableBackdrop, backdropCss, videoBackdrop, DEFAULT_BACKDROP_PAIR, type Backdrop } from "@/lib/imageBackdrop";
@@ -1112,6 +1113,7 @@ function ProductPage() {
     if (name === sizeOption?.name) reached("size", [node.handle]);
     setSelected({ ...currentSelected, [name]: value });
     setPreviewColour(undefined);
+    if (name === sizeOption?.name) clarityEvent("size_selected"); // v270
   };
 
   const scrollToSizes = () => {
@@ -1652,7 +1654,7 @@ function ProductPage() {
           <h1 className={TITLE_CLASS}>{node.title}</h1>
           {bfOne !== null ? (
             <>
-              <p className="mt-1.5 text-[22px] font-semibold leading-tight text-[#0a0a0a]">
+              <p data-clarity-unmask="true" className="mt-1.5 text-[22px] font-semibold leading-tight text-[#0a0a0a]">
                 <span className="sr-only">Black Friday price </span>
                 {cur(bfOne)}
                 <span className="ml-2 text-[14px] font-normal text-[#6b6b6b] line-through">
@@ -1667,7 +1669,7 @@ function ProductPage() {
               </div>
             </>
           ) : (
-          <p className="mt-1.5 text-[22px] font-semibold leading-tight text-[#0a0a0a]">
+          <p data-clarity-unmask="true" className="mt-1.5 text-[22px] font-semibold leading-tight text-[#0a0a0a]">
             {cur(unitPrice)}
           </p>
           )}
@@ -1970,7 +1972,7 @@ function ProductPage() {
 
             {bfOne !== null ? (
               <>
-                <p className="mt-2 text-[22px] font-semibold leading-tight text-[#0a0a0a]">
+                <p data-clarity-unmask="true" className="mt-2 text-[22px] font-semibold leading-tight text-[#0a0a0a]">
                   <span className="sr-only">Black Friday price </span>
                   {cur(bfOne)}
                   <span className="ml-2.5 text-[15px] font-normal text-[#6b6b6b] line-through">
@@ -1985,7 +1987,7 @@ function ProductPage() {
                 </div>
               </>
             ) : (
-            <p className="mt-2 text-[22px] font-semibold leading-tight text-[#0a0a0a]">
+            <p data-clarity-unmask="true" className="mt-2 text-[22px] font-semibold leading-tight text-[#0a0a0a]">
               {cur(unitPrice)}
             </p>
             )}
@@ -2100,7 +2102,10 @@ function ProductPage() {
                   </p>
                   {showSizeGuide && (
                     <button
-                      onClick={() => setSizeGuideOpen(true)}
+                      onClick={() => {
+                        setSizeGuideOpen(true);
+                        clarityEvent("size_guide_open"); // v270
+                      }}
                       className="-my-2 inline-flex min-h-[44px] items-center gap-2 text-[14px] font-semibold text-[#0a0a0a] transition-opacity hover:opacity-60"
                     >
                       {/* v210: bigger, with a full-size tap target (owner's ask). */}
@@ -2116,6 +2121,7 @@ function ProductPage() {
                     "S (8–10)" keeps three across (four), exactly as before. */}
                 <div
                   data-size-grid=""
+                  data-clarity-unmask="true"
                   className={`mt-3 grid gap-1.5 ${sizeLabelled ? (sizeSystem.named ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-3 sm:grid-cols-4") : "grid-cols-5"}`}
                 >
                   {sizeOption.values.map((v) => {
@@ -2262,6 +2268,7 @@ function ProductPage() {
             <button
               ref={atcRef}
               data-atc=""
+              data-clarity-unmask="true"
               onClick={handleAdd}
               disabled={adding}
               className={`flex h-14 w-full items-center justify-center rounded-control text-[13px] font-semibold uppercase tracking-[0.16em] text-white shadow-[0_10px_24px_-12px_rgba(0,0,0,0.55)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a0a0a] disabled:opacity-60 ${
@@ -2631,7 +2638,7 @@ function ProductPage() {
             <p className="truncate text-[12px] font-medium uppercase tracking-[0.06em] text-[#0a0a0a]">
               {node.title}
             </p>
-            <p className="text-[15px] font-semibold leading-tight text-[#0a0a0a]">
+            <p data-clarity-unmask="true" className="text-[15px] font-semibold leading-tight text-[#0a0a0a]">
               {payLabel ?? `${count} pairs`}
               {payLabel && count > 1 && (
                 <span className="text-[12px] font-normal text-[#555555]">
@@ -2681,7 +2688,7 @@ function ProductPage() {
             <p className="truncate text-[12px] font-medium uppercase tracking-[0.06em] text-[#0a0a0a]">
               {node.title}
             </p>
-            <p className="text-[15px] font-semibold leading-tight text-[#0a0a0a]">
+            <p data-clarity-unmask="true" className="text-[15px] font-semibold leading-tight text-[#0a0a0a]">
               {payLabel ?? `${count} pairs`}
               {payLabel && count > 1 && (
                 <span className="text-[12px] font-normal text-[#555555]">
@@ -2824,7 +2831,7 @@ function RailCard({ p, blackFriday = false }: { p: ShopifyProduct; blackFriday?:
           </p>
           {/* relative: keeps the screen-reader labels inside the scrolling
               strip (unpositioned, they widen the whole phone page). */}
-          <p className="relative mt-1 text-[11px] text-[#555555]">
+          <p data-clarity-unmask="true" className="relative mt-1 text-[11px] text-[#555555]">
             {bfPrice ? (
               <>
                 <span className="sr-only">Black Friday price </span>
@@ -3122,7 +3129,7 @@ function VisualSearchResults({
             <p className="mt-2 line-clamp-2 text-[11px] font-medium uppercase tracking-[0.06em] text-[#0a0a0a]">
               {p.node.title}
             </p>
-            <p className="relative mt-0.5 text-[11px] text-[#555555]">
+            <p data-clarity-unmask="true" className="relative mt-0.5 text-[11px] text-[#555555]">
               {salePrice !== null ? (
                 <>
                   <span className="sr-only">{LIVE_PRICE_LABEL}</span>

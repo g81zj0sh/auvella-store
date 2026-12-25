@@ -47,6 +47,7 @@ function CallbackPage() {
           </p>
           <a
             href="/account"
+            rel="noreferrer" // v270: this address, with its sign-in code, stays here
             className="mt-6 inline-flex h-11 items-center rounded-control bg-[#0a0a0a] px-8 text-[11px] uppercase tracking-[0.18em] text-white"
           >
             Back to Account

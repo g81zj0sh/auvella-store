@@ -87,7 +87,7 @@ export function BestsellerCard({ product, badge }: Props) {
         <Link to="/product/$handle" params={{ handle: node.handle }}>
           <h3 className="font-sans text-[13px] text-ink leading-snug">{node.title}</h3>
         </Link>
-        <div className="mt-1 text-[12px] text-ink">
+        <div data-clarity-unmask="true" className="mt-1 text-[12px] text-ink">
           {display(price.amount, price.currencyCode)}
         </div>
         {colors.length > 0 && (

@@ -24,6 +24,7 @@ import {
   type CartLineAttributes,
 } from "@/lib/shopify";
 import { metaContentId, trackMetaEvent } from "@/lib/metaPixel";
+import { clarityEvent } from "@/lib/clarity";
 import { trackAddedToCart } from "@/lib/klaviyoOnsite";
 import { announceBagAdd } from "@/lib/glueOffer";
 import { perkKindOf, type PerkKind } from "@/lib/perks";
@@ -577,6 +578,7 @@ export const useCartStore = create<CartStore>()(
               { id: contentId, quantity: item.quantity, item_price: unitPrice },
             ],
           });
+          clarityEvent("add_to_cart"); // v270
           // Klaviyo Added to Cart (v186) - shopper adds only: perk lines,
           // quantity steps, swaps and checkout rebuilds don't come through here.
           trackAddedToCart(item, get().items, get().checkoutUrl);

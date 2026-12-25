@@ -12,6 +12,7 @@ import { reached } from "@/lib/stepCounter";
 import { fetchProductByHandle, shopifyImg, type ShopifyProduct } from "@/lib/shopify";
 import { buildColorImageMap } from "@/lib/colorImages";
 import { colourSwatchStyle } from "@/lib/swatch";
+import { clarityEvent } from "@/lib/clarity";
 import { SizeGuide } from "@/components/site/SizeGuide";
 import { resolveGuide } from "@/lib/sizeGuides";
 import { chartForHandle, isGuideHidden } from "@/lib/productSizeCharts";
@@ -248,7 +249,7 @@ function QuickAddBody({
             <p className="text-[10px] uppercase tracking-[0.2em] text-[#888888]">{category}</p>
           )}
           <h2 className="mt-1 font-serif text-lg leading-snug text-[#0a0a0a]">{node.title}</h2>
-          <p className="relative mt-1.5 text-[14px] text-[#0a0a0a]">
+          <p data-clarity-unmask="true" className="relative mt-1.5 text-[14px] text-[#0a0a0a]">
             {saleAmount !== null ? (
               <>
                 <span className="sr-only">{LIVE_PRICE_LABEL}</span>
@@ -346,7 +347,10 @@ function QuickAddBody({
               </p>
               {showGuide && (
                 <button
-                  onClick={() => setGuideOpen(true)}
+                  onClick={() => {
+                    setGuideOpen(true);
+                    clarityEvent("size_guide_open"); // v270
+                  }}
                   className="text-[12px] font-semibold text-[#0a0a0a] underline underline-offset-4 transition-opacity hover:opacity-60"
                 >
                   Size Guide
@@ -354,6 +358,7 @@ function QuickAddBody({
               )}
             </div>
             <div
+              data-clarity-unmask="true"
               className={`mt-2.5 grid gap-1.5 ${sizeOption.values.some((v) => sizeButtonLabel(node.handle, v, sizeSystem, guide.guideType)) ? (sizeSystem.named ? "grid-cols-2" : "grid-cols-3") : "grid-cols-5"}`}
             >
               {sizeOption.values.map((sz) => {
@@ -448,6 +453,7 @@ function QuickAddBody({
       {/* Sticky footer */}
       <div className="sticky bottom-0 border-t border-[#EBEBEB] bg-white px-6 pb-6 pt-4">
         <button
+          data-clarity-unmask="true"
           onClick={onAdd}
           disabled={!canAdd}
           className={`flex h-12 w-full items-center justify-center gap-2 rounded-control text-[11px] uppercase tracking-[0.18em] transition ${
