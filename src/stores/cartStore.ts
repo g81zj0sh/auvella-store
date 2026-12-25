@@ -27,6 +27,7 @@ import { metaContentId, trackMetaEvent } from "@/lib/metaPixel";
 import { trackAddedToCart } from "@/lib/klaviyoOnsite";
 import { announceBagAdd } from "@/lib/glueOffer";
 import { perkKindOf, type PerkKind } from "@/lib/perks";
+import { reached } from "@/lib/stepCounter";
 import { bagTotals } from "@/lib/bagTotals";
 import { freeShippingThreshold } from "@/lib/shipping";
 import {
@@ -563,6 +564,7 @@ export const useCartStore = create<CartStore>()(
         if (added) void applyCreatorRefToCart(get().cartId);
 
         if (added) {
+          reached("added", [item.product?.node?.handle ?? ""]);
           const unitPrice = Number(item.price.amount) || 0;
           const contentId = metaContentId(item.variantId);
           trackMetaEvent("AddToCart", {

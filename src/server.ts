@@ -11,6 +11,8 @@ import { withTopSlider } from "./lib/topSliderServer";
 import { productViews } from "./lib/productViewsApi";
 import { countryApi } from "./lib/countryApi";
 import { primeReviews, productPageHandle, reviewsApi } from "./lib/reviewsServer";
+import { countSteps } from "./lib/stepCounterApi";
+import { stepReport } from "./lib/stepReport";
 import { workerBindings, workerWaitUntil } from "./lib/workerEnv";
 import { serveMedia } from "./lib/videoRange";
 import {
@@ -162,6 +164,11 @@ export default {
       // v210: a product's reviews, parsed and cached (lib/reviewsServer).
       const reviews = await reviewsApi(request, new URL(request.url), env, ctx);
       if (reviews) return reviews;
+      // v269: the step counter, and the owner's private page with its totals.
+      const steps =
+        (await countSteps(request, new URL(request.url), env)) ??
+        (await stepReport(request, new URL(request.url), env));
+      if (steps) return steps;
 
       // Old Shopify-theme URLs the www host forwards here (v186) go on before
       // the router, which would 404 them. Static files are served before the

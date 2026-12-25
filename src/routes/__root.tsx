@@ -34,6 +34,7 @@ import { captureCreatorRef, onCreatorRef } from "@/lib/creatorRef";
 import { applyCreatorRefToCart } from "@/lib/shopify";
 import { SHOP_LINKS } from "@/lib/focusStore";
 import { BEFORE_WAKING_SCRIPT } from "@/lib/firstScroll";
+import { startStepCounter } from "@/lib/stepCounter";
 // Side-effect import: captures the session's entry path before any route renders.
 import "@/lib/landing";
 
@@ -223,6 +224,8 @@ function RootComponent() {
   }, []);
   // v192: no right-click / long-press "Save image" or dragging on photos and videos.
   useEffect(() => installImageProtection(), []);
+  // v269: how far visits get, as daily totals without cookies (lib/stepCounter).
+  useEffect(() => startStepCounter(router), [router]);
   /* v241: a creator's referral link (?ref=, lib/creatorRef) - read during the
      first browser render, before anything can tidy the URL, and after every
      page change; kept in memory only. A bag that already has a Shopify cart

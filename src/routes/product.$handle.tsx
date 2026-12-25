@@ -66,6 +66,7 @@ import {
 import { BundleCards, FreeGifts, type GiftState } from "@/components/site/BodysuitBundles";
 import { metaContentId, trackMetaEvent } from "@/lib/metaPixel";
 import { trackCheckoutTap } from "@/lib/metaCheckout";
+import { bagProducts, reached } from "@/lib/stepCounter";
 import { checkoutInSameTab, openCheckoutHere } from "@/lib/checkoutTab";
 import { trackViewedProduct } from "@/lib/klaviyoOnsite";
 import { useFavorites } from "@/stores/favoritesStore";
@@ -516,6 +517,7 @@ function ProductPage() {
   useEffect(() => {
     if (!node || metaViewedRef.current === node.id) return;
     metaViewedRef.current = node.id;
+    reached("product", [node.handle]);
     const price = node.priceRange.minVariantPrice;
     const amount = Number(price.amount) || 0;
     const contentId = metaContentId(node.variants.edges[0]?.node.id);
@@ -1107,6 +1109,7 @@ function ProductPage() {
   };
 
   const setOpt = (name: string, value: string) => {
+    if (name === sizeOption?.name) reached("size", [node.handle]);
     setSelected({ ...currentSelected, [name]: value });
     setPreviewColour(undefined);
   };
@@ -1462,6 +1465,10 @@ function ProductPage() {
   const handleBuyNow = async () => {
     if (buyingNow || !readyToAdd()) return;
     setBuyingNow(true);
+    reached("checkout", [
+      ...bagProducts(useCartStore.getState().items),
+      ...units.map(({ p }) => p.node.handle),
+    ]);
     // v218: phones and the in-app browsers stay in this tab (lib/checkoutTab).
     const sameTab = checkoutInSameTab();
     const win = sameTab ? null : window.open("", "_blank");
@@ -1547,6 +1554,7 @@ function ProductPage() {
                           setOpt(name, value);
                           return;
                         }
+                        if (name === sizeOption?.name) reached("size", [node.handle]);
                         setExtraSel((prev) => {
                           const next = [...prev];
                           next[i - 1] = { ...(prev[i - 1] ?? {}), [name]: value };
