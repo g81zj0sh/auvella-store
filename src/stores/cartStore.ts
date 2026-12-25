@@ -253,14 +253,17 @@ function inOrder<T>(fn: () => Promise<T>): Promise<T> {
    error) is counted; so is one for a piece that was gone by its turn. */
 let lastChange: Promise<unknown> = Promise.resolve();
 let failedChanges = 0;
+let answeredChanges = 0; // went through or not
 function change<T>(fn: () => Promise<T>): Promise<T> {
   const run = inOrder(fn);
   lastChange = cartQueue;
   run.then(
     (done) => {
+      answeredChanges++;
       if (done === false) failedChanges++;
     },
     () => {
+      answeredChanges++;
       failedChanges++;
     },
   );
@@ -272,6 +275,26 @@ function change<T>(fn: () => Promise<T>): Promise<T> {
  *  that checkout doesn't open on the bag as it was before it. false: still no
  *  answer, or a change didn't go through meanwhile. */
 export async function bagAnswered(): Promise<boolean> {
+  tapped = null;
+  const done = await answersIn();
+  if (done) tapped = bagNow();
+  return done;
+}
+
+/** v267: the bag as it was at her tap on Checkout, for the case that its cart turns
+ *  out to be gone while she is on her way (resolveCheckoutUrl). */
+type BagAtTap = Pick<
+  CartStore,
+  "cartId" | "items" | "isSyncing" | "discountCodes" | "perksDismissed"
+> & { answered: number };
+let tapped: BagAtTap | null = null;
+function bagNow(): BagAtTap {
+  catchUp();
+  const { cartId, items, isSyncing, discountCodes, perksDismissed } = useCartStore.getState();
+  return { cartId, items, isSyncing, discountCodes, perksDismissed, answered: answeredChanges };
+}
+
+async function answersIn(): Promise<boolean> {
   const failedBefore = failedChanges;
   const within = (ms: number, job: Promise<unknown>) =>
     Promise.race([
@@ -364,6 +387,9 @@ const itemsKey = (items: CartItem[]) =>
     items.map((i) => [i.variantId, i.quantity, i.lineIds ?? [i.lineId], i.price.amount, i.price.currencyCode, i.attributes ?? []]),
   );
 
+/** The cart a reading here found gone at Shopify, and emptied the bag for. */
+let readGone: string | null = null;
+
 /** Reads Shopify's cart and rebuilds the bag from it. false: unreachable. */
 async function reloadNow(): Promise<boolean> {
   const cartId = useCartStore.getState().cartId;
@@ -372,6 +398,7 @@ async function reloadNow(): Promise<boolean> {
   if (!res) return false;
   if (useCartStore.getState().cartId !== cartId) return true; // another tab moved the bag
   if (res.gone) {
+    readGone = cartId;
     useCartStore.getState().clearCart();
     return true;
   }
@@ -764,7 +791,10 @@ export const useCartStore = create<CartStore>()(
        * rebuild it from the lines still in the bag.
        */
       resolveCheckoutUrl: async () => {
-        const { cartId, checkoutUrl } = get();
+        const { checkoutUrl, cartId: cartNow } = get();
+        const atTap = tapped && (!cartNow || cartNow === tapped.cartId) ? tapped : bagNow();
+        tapped = null;
+        const { cartId, discountCodes, perksDismissed } = atTap;
         // v224: the bag's free-delivery code is put right (a Shopify call only
         // if it changes) alongside the link's own call, so the tap waits no
         // longer.
@@ -798,10 +828,16 @@ export const useCartStore = create<CartStore>()(
         // v266: a change of hers may just have emptied that cart: its answer first,
         // then the bag as it is now, so what she took out doesn't come back (unless
         // Shopify's answer to that got lost).
-        await bagAnswered();
+        const answered = await answersIn();
         const now = get();
-        if (now.cartId !== cartId) return now.cartId ? now.resolveCheckoutUrl() : null;
-        const { items } = now;
+        // v267: the cart is gone and only a reading that began meanwhile emptied the bag:
+        // her pieces as they were. Not after a change of hers, nor where a reading was
+        // already under way (she may just have ordered in another tab).
+        const lost =
+          !!cartId && readGone === cartId && !atTap.isSyncing && answered && !now.cartId &&
+          answeredChanges === atTap.answered;
+        if (now.cartId !== cartId && !lost) return now.cartId ? now.resolveCheckoutUrl() : null;
+        const items = lost ? atTap.items : now.items;
         if (!items.length) return null;
 
         // v248: the new cart's lines, as Shopify made them, become the bag.
@@ -809,7 +845,11 @@ export const useCartStore = create<CartStore>()(
           items.map((i) => ({ variantId: i.variantId, quantity: i.quantity, attributes: i.attributes })),
         );
         if (!rebuilt.ok) return checkoutUrl;
-        set({ deliveryCode: null, deliveryCodeApplies: false });
+        set({
+          deliveryCode: null,
+          deliveryCodeApplies: false,
+          ...(lost ? { discountCodes, perksDismissed } : {}),
+        });
         await get().applySnapshot(rebuilt.snap, { adopt: true });
         // v224: a new cart has no codes - its free-delivery code first.
         await delivery;
