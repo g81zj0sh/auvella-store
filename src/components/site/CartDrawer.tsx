@@ -41,7 +41,7 @@ import { FOCUS_COLLECTION } from "@/lib/focusStore";
 import { focusBodysuitsQuery } from "@/lib/focusProducts";
 import { LIVE_PRICE_LABEL, TODAY_PRICE_LABEL, useOneItemPrice } from "@/lib/livePrice";
 import { CartEditSheet } from "@/components/site/CartEditSheet";
-import { ensurePerks } from "@/components/site/PerkSync";
+import { checkoutLink } from "@/components/site/PerkSync";
 import {
   FREE_DELIVERY_CODE,
   offerTerms,
@@ -105,7 +105,7 @@ export function CartDrawer() {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<CartItem | null>(null);
   const {
-    items, isLoading, isSyncing, updateQuantity, removeItem, getCheckoutUrl, resolveCheckoutUrl, syncCart,
+    items, isLoading, isSyncing, updateQuantity, removeItem, syncCart,
     discountCodes, applyDiscountCode, removeDiscountCode,
     setPerkPrefs,
     offerStartedAt, deliveryCode, deliveryCodeApplies,
@@ -295,8 +295,7 @@ export function CartDrawer() {
       // v266: after that wait, so it counts the bag as Shopify has it.
       trackCheckoutTap();
       // Perks in step with the bag before Shopify sees it.
-      await ensurePerks();
-      const url = (await resolveCheckoutUrl()) ?? getCheckoutUrl();
+      const url = await checkoutLink();
       if (!url) { win?.close(); return; }
       if (sameTab) {
         await openCheckoutHere(url);
