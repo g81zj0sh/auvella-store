@@ -164,11 +164,43 @@ export function withoutVisitorConsent(checkoutUrl: string): string {
   }
 }
 
+/*
+ * v267 (owner, 23 Dec 2026): changes to a cart go to Shopify one at a time. Of two
+ * within some hundredths of a second it can say yes to both and lose one: with
+ * three bodysuits and Buy now, the free-delivery code and the free wash bag went
+ * out together, and about 1 in 10 of those carts lost the free delivery, 1 in 30
+ * the wash bag (measured 24 Dec 2026). A change without an answer holds the next
+ * one up for 2.5 seconds at most.
+ */
+const TURN_MS = 2500;
+let lastCartChange: Promise<unknown> = Promise.resolve();
+function inTurn<T>(ask: () => Promise<T>): Promise<T> {
+  const run = lastCartChange.then(ask);
+  const over = () => undefined;
+  lastCartChange = lastCartChange.then(() =>
+    Promise.race([run.then(over, over), new Promise((late) => setTimeout(late, TURN_MS))]),
+  );
+  return run;
+}
+
+/** v267: how long Shopify's last answer took to get here. */
+let lastAnswerMs = 0;
+export const shopifyAnswerMs = () => lastAnswerMs;
+
 export async function storefrontApiRequest(
   query: string,
   variables: any = {},
-  options: { visitorConsent?: boolean } = {},
+  /** now: a change to a cart that doesn't wait for its turn (v267). */
+  options: { visitorConsent?: boolean; now?: boolean } = {},
 ) {
+  const ask = () => askShopify(query, variables, options);
+  // Only in the browser: on the server the visits would wait for each other.
+  const change = !!variables.cartId && /^\s*mutation\b/.test(query);
+  return change && !options.now && typeof window !== "undefined" ? inTurn(ask) : ask();
+}
+
+async function askShopify(query: string, variables: unknown, options: { visitorConsent?: boolean }) {
+  const asked = Date.now();
   const response = await fetch(SHOPIFY_STOREFRONT_URL, {
     method: "POST",
     headers: {
@@ -190,6 +222,7 @@ export async function storefrontApiRequest(
 
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const data = await response.json();
+  lastAnswerMs = Date.now() - asked;
   if (data.errors) throw new Error(data.errors.map((e: any) => e.message).join(", "));
   return data;
 }
@@ -589,12 +622,13 @@ export function formatCheckoutUrl(checkoutUrl: string): string {
  * A dead or expired cart - but not one missing line. Shopify answers a stale
  * line id with "The merchandise line with id ... does not exist", and reading
  * that as a dead cart emptied the whole bag (v184 review: a second tab, or
- * PerkSync, removing a line the other had already removed).
+ * PerkSync, removing a line the other had already removed). v267: nor one missing
+ * piece, "The merchandise with id ... does not exist" (taken off sale since).
  */
 function isCartNotFoundError(userErrors: Array<{ field: string[] | null; message: string }>): boolean {
   return userErrors.some((e) => {
     const m = e.message.toLowerCase();
-    if (/\bline\b/.test(m)) return false;
+    if (/\b(line|merchandise)\b/.test(m)) return false;
     return m.includes("cart not found") || m.includes("does not exist");
   });
 }
@@ -673,6 +707,37 @@ export async function applyCreatorRefToCart(cartId: string | null | undefined): 
     markCreatorRefApplied(cartId, ref);
   } catch (e) {
     console.error("Creator referral not saved on the cart:", e);
+  }
+}
+
+/**
+ * v267: puts a mark for the shop on a cart, or takes it off (lib/perks WASH_BAG_MARK).
+ * It shows on the order in Shopify admin. `held`: what the cart has now, as Shopify
+ * replaces a cart's attributes as a set; a creator's name stays, from an earlier
+ * visit too. Not in turn: a change that gets no answer is why there is a mark.
+ */
+export async function markCart(
+  cartId: string,
+  held: CartLineAttributes,
+  mark: { key: string; value: string },
+  on: boolean,
+): Promise<boolean> {
+  const ref = creatorRef();
+  const own = [...(creatorRefAttributes() ?? []), ...(on ? [mark] : [])];
+  const rest = held.filter((a) => a.key !== mark.key && !own.some((o) => o.key === a.key));
+  try {
+    const data = await storefrontApiRequest(
+      CART_ATTRIBUTES_UPDATE_MUTATION,
+      { cartId, attributes: [...rest, ...own] },
+      { now: true },
+    );
+    const cart = data?.data?.cartAttributesUpdate?.cart;
+    if (!cart || data.data.cartAttributesUpdate.userErrors?.length) return false;
+    markCreatorRefApplied(cartId, ref);
+    return !!cart.attributes?.some((a: { key: string }) => a.key === mark.key) === on;
+  } catch (e) {
+    console.error("Cart mark not saved:", e);
+    return false;
   }
 }
 
@@ -936,10 +1001,13 @@ const CART_LINES_QUERY = `
   query cartLines($id: ID!) {
     cart(id: $id) {
       id
+      attributes { key value }
+      discountCodes { code applicable }
       lines(first: 100) {
         nodes {
           id
           quantity
+          cost { totalAmount { amount } }
           merchandise { ... on ProductVariant { id product { id handle productType } } }
         }
       }
@@ -952,6 +1020,16 @@ export type LiveCartLine = {
   quantity: number;
   variantId: string;
   product: { node: { id: string; handle: string; productType: string } };
+  /** v267: what Shopify charges for the line. */
+  cost: number;
+};
+
+/** v267: with the cart's attributes and the codes that apply (in capitals). */
+export type LiveCart = {
+  gone: false;
+  lines: LiveCartLine[];
+  attributes: CartLineAttributes;
+  codes: string[];
 };
 
 /*
@@ -961,9 +1039,7 @@ export type LiveCartLine = {
  * null when Shopify couldn't be reached (try again later); gone when the cart
  * no longer exists.
  */
-export async function fetchCartLines(
-  cartId: string,
-): Promise<{ gone: true } | { gone: false; lines: LiveCartLine[] } | null> {
+export async function fetchCartLines(cartId: string): Promise<{ gone: true } | LiveCart | null> {
   try {
     const data = await storefrontApiRequest(CART_LINES_QUERY, { id: cartId });
     if (!data?.data) return null;
@@ -971,18 +1047,24 @@ export async function fetchCartLines(
     if (!cart) return { gone: true };
     return {
       gone: false,
+      attributes: cart.attributes ?? [],
+      codes: (cart.discountCodes ?? [])
+        .filter((c: { applicable: boolean }) => c.applicable)
+        .map((c: { code: string }) => c.code.toUpperCase()),
       lines: (cart.lines?.nodes ?? [])
         .filter((l: { merchandise?: { id?: string } }) => !!l.merchandise?.id)
         .map(
           (l: {
             id: string;
             quantity: number;
+            cost?: { totalAmount?: { amount?: string } };
             merchandise: { id: string; product: { id: string; handle: string; productType: string } };
           }) => ({
             id: l.id,
             quantity: l.quantity,
             variantId: l.merchandise.id,
             product: { node: l.merchandise.product },
+            cost: parseFloat(l.cost?.totalAmount?.amount ?? "0"),
           }),
         ),
     };

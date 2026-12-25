@@ -82,6 +82,12 @@ export const WASH_BAG = {
     "https://cdn.shopify.com/s/files/1/0988/0738/2311/files/cd08fb40-fa8f-453e-a550-52ee4e2a8f77.jpg",
 };
 
+/** v267 (owner, 23 Dec 2026): on a cart whose free wash bag couldn't be put in before
+ *  checkout opened, so that the shop adds it by hand. It shows on the order in
+ *  Shopify admin, under Additional details. Not at checkout: a name with two
+ *  underscores in front is Shopify's private form (looked at 25 Dec 2026). */
+export const WASH_BAG_MARK = { key: "__Free wash bag", value: "Please add 1 by hand (Buy 3+)" };
+
 /** The products shoppers must never find or buy on their own. */
 const HIDDEN_IDS = [RETIRED_PRODUCT_ID, WASH_BAG.productId];
 export const HIDDEN_HANDLES = [WASH_BAG.handle];
