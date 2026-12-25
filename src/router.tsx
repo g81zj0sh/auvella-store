@@ -1,9 +1,12 @@
 import { QueryClient } from "@tanstack/react-query";
 import { createRouter, type AnyRouter } from "@tanstack/react-router";
 import { scrollUnlessMoved } from "./lib/firstScroll";
+import { withstandTranslation } from "./lib/translatedPage";
 import { routeTree } from "./routeTree.gen";
 
 export const getRouter = () => {
+  // v267: in the browser, before the page wakes up.
+  withstandTranslation();
   const queryClient = new QueryClient();
 
   const router = createRouter({
