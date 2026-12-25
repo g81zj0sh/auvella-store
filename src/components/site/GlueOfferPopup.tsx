@@ -16,7 +16,7 @@ import { useDisplayPrice } from "@/lib/preferences";
 import { fetchJudgemeData, useJudgemeReviews } from "@/lib/judgeme";
 import { fetchProductByHandle, shopifyImg } from "@/lib/shopify";
 import { unitOffAt } from "@/lib/duoDeal";
-import { ensurePerks } from "@/components/site/PerkSync";
+import { checkoutLink } from "@/components/site/PerkSync";
 import { trackCheckoutTap } from "@/lib/metaCheckout";
 import { bagProducts, reached } from "@/lib/stepCounter";
 import { checkoutInSameTab, openCheckoutHere } from "@/lib/checkoutTab";
@@ -142,8 +142,6 @@ function GlueOfferBody({ noun, onClose }: { noun: string; onClose: () => void })
   const { data: reviews } = useJudgemeReviews(GLUE_HANDLE);
   const addItem = useCartStore((s) => s.addItem);
   const applyDiscountCode = useCartStore((s) => s.applyDiscountCode);
-  const resolveCheckoutUrl = useCartStore((s) => s.resolveCheckoutUrl);
-  const getCheckoutUrl = useCartStore((s) => s.getCheckoutUrl);
   const display = useDisplayPrice();
 
   const variants = glue?.node.variants.edges.map((e) => e.node) ?? [];
@@ -237,8 +235,7 @@ function GlueOfferBody({ noun, onClose }: { noun: string; onClose: () => void })
     const sameTab = checkoutInSameTab();
     const win = sameTab ? null : window.open("", "_blank");
     try {
-      await ensurePerks();
-      const url = (await resolveCheckoutUrl()) ?? getCheckoutUrl();
+      const url = await checkoutLink();
       if (!url) {
         win?.close();
         return;
