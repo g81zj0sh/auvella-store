@@ -351,11 +351,11 @@ function translateNode(node: Text) {
   if (node.nodeValue !== next) setNodeValue(node, next);
 }
 
-function walkAndTranslate(root: Node) {
+function walkAndTranslate(root: Node, each = translateNode) {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   let n: Node | null = walker.nextNode();
   while (n) {
-    translateNode(n as Text);
+    each(n as Text);
     n = walker.nextNode();
   }
 }
@@ -383,6 +383,18 @@ function handleExternalMutation(node: Text) {
     ORIGINAL.delete(node);
   }
   translateNode(node);
+}
+
+/** v267: a text that comes into the page. One that was here before can say something
+ *  else by now: where Chrome translates the page, React changes texts that are out of
+ *  it (lib/translatedPage). Its old words, with the old price, came back otherwise. */
+function takeIn(node: Text) {
+  const known = ORIGINAL.get(node);
+  if (known === undefined) translateNode(node);
+  else if (node.nodeValue !== computeTarget(known, currentLang)) {
+    LAST_WRITTEN.delete(node);
+    handleExternalMutation(node);
+  }
 }
 
 /**
@@ -417,8 +429,8 @@ export function useDomTranslation() {
             handleExternalMutation(r.target as Text);
           } else if (r.type === "childList") {
             r.addedNodes.forEach((n) => {
-              if (n.nodeType === 3) translateNode(n as Text);
-              else if (n.nodeType === 1) walkAndTranslate(n);
+              if (n.nodeType === 3) takeIn(n as Text);
+              else if (n.nodeType === 1) walkAndTranslate(n, takeIn);
             });
           }
         }
