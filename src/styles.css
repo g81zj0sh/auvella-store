@@ -404,6 +404,16 @@
   @media (min-width: 1280px) { padding-left: 4rem; padding-right: 4rem; }
 }
 
+/*
+ * v271: a page Chrome has translated (it marks <html> with one of these classes).
+ * A text that has become longer than a phone is wide is cut at the edge. It used to
+ * make the page wider, and the bag, laid out by the page's width, put Checkout off
+ * the screen. Unlayered, like .ticklist. A page nobody translated never matches.
+ */
+html:is(.translated-ltr, .translated-rtl) body > .min-h-screen {
+  overflow-x: clip;
+}
+
 /* Scroll reveal — fades + lifts elements into view as you scroll */
 @media (prefers-reduced-motion: reduce) {
 }
