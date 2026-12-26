@@ -165,6 +165,26 @@ export function withoutVisitorConsent(checkoutUrl: string): string {
 }
 
 /*
+ * v272: the choice on a link that carries none: the bag's own copy, which opens when
+ * Shopify doesn't answer in time. Written as Shopify writes Accept and Decline, the same
+ * for every cart and country; its checkout goes by ours as by its own (26 Dec 2026, told
+ * by its _shopify_marketing cookie). Without a yes, its numbers for the visit (_s, _y)
+ * come off too, as on its own link after a Decline.
+ */
+export function withVisitorConsent(checkoutUrl: string): string {
+  try {
+    const url = new URL(checkoutUrl);
+    if (url.searchParams.has("_cs")) return checkoutUrl;
+    const accepted = hasMarketingConsent();
+    url.searchParams.set("_cs", accepted ? "3aMp.S" : "3amp.S");
+    if (!accepted) for (const name of ["_s", "_y"]) url.searchParams.delete(name);
+    return url.toString();
+  } catch {
+    return checkoutUrl;
+  }
+}
+
+/*
  * v267 (owner, 23 Dec 2026): changes to a cart go to Shopify one at a time. Of two
  * within some hundredths of a second it can say yes to both and lose one: with
  * three bodysuits and Buy now, the free-delivery code and the free wash bag went
