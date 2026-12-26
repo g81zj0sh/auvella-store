@@ -32,6 +32,12 @@ export const TRACKED_LINE = "Lost or damaged on the way? We replace or refund it
 export const REFUND_PROMISE =
   "Refunds go back to how you paid within 5 working days of your return reaching us, never store credit.";
 
+/** v271: an item of the delivery line stays in one piece as long as it fits in the box, as all of
+ *  ours do on a phone. A page the browser translates can have a longer one: it breaks, in the
+ *  box. Kept in one piece, it made the page wider than a phone, and Checkout in the bag was off
+ *  the screen. */
+const ONE_ITEM = "inline-block max-w-full";
+
 export function GuaranteeBox({
   handle,
   title,
@@ -74,8 +80,8 @@ export function GuaranteeBox({
         {/* One line where it fits; where it doesn't, it breaks between the
             three items, never inside one, into two even lines. */}
         <p className="text-[12px] leading-[17px] text-[#444444] [text-wrap:balance]">
-          <span className="whitespace-nowrap">{delivery} ·</span> <span className="whitespace-nowrap">Tracked delivery ·</span>{" "}
-          <span className="whitespace-nowrap">Secure checkout</span>
+          <span className={ONE_ITEM}>{delivery} ·</span> <span className={ONE_ITEM}>Tracked delivery ·</span>{" "}
+          <span className={ONE_ITEM}>Secure checkout</span>
         </p>
         <PaymentLogos className="mt-2" />
         {tracked && (
