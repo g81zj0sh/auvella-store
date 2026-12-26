@@ -23,6 +23,7 @@ import {
   type CartTotals,
   type CartLineAttributes,
 } from "@/lib/shopify";
+import { hasMarketingConsent } from "@/lib/consent";
 import { metaContentId, trackMetaEvent } from "@/lib/metaPixel";
 import { clarityEvent } from "@/lib/clarity";
 import { trackAddedToCart } from "@/lib/klaviyoOnsite";
@@ -826,13 +827,16 @@ export const useCartStore = create<CartStore>()(
         // v220: this tap's link carries the cookie choice (lib/shopify,
         // visitorConsent). The stored copy doesn't: it can outlive a change
         // of mind, and Klaviyo's bag emails use it.
-        const linkFor = async (id: string) => {
+        // v272: answered while Shopify was being asked (on phones the question is
+        // right under Buy now): asked once more, so that a yes is on the link.
+        const linkFor = async (id: string): Promise<string | null> => {
+          const accepted = hasMarketingConsent();
           const data = await storefrontApiRequest(CART_QUERY, { id }, { visitorConsent: true });
           const cart = data?.data?.cart;
           if (!cart?.checkoutUrl || !(cart.totalQuantity > 0)) return null;
           const fresh = formatCheckoutUrl(cart.checkoutUrl);
           set({ checkoutUrl: withoutVisitorConsent(fresh) });
-          return fresh;
+          return hasMarketingConsent() === accepted ? fresh : linkFor(id);
         };
 
         if (cartId) {
