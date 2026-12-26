@@ -32,6 +32,13 @@ export const TRACKED_LINE = "Lost or damaged on the way? We replace or refund it
 export const REFUND_PROMISE =
   "Refunds go back to how you paid within 5 working days of your return reaching us, never store credit.";
 
+/** v271: an item of the delivery line stays in one piece, but not on a page Chrome has
+ *  translated (it marks <html> with this class): there an item can be longer than a
+ *  phone is wide. It made the whole page wider, and Checkout in the bag was off the
+ *  screen. The box's overflow-x-clip is for translators that mark nothing. */
+const ONE_ITEM =
+  "whitespace-nowrap [.translated-ltr_&]:whitespace-normal [.translated-rtl_&]:whitespace-normal";
+
 export function GuaranteeBox({
   handle,
   title,
@@ -61,7 +68,7 @@ export function GuaranteeBox({
     <section
       aria-label="Our guarantee"
       data-guarantee-box=""
-      className={`rounded-[10px] border border-[#B99099] bg-[#FAF6F7] px-[14px] py-3 ${className}`}
+      className={`overflow-x-clip rounded-[10px] border border-[#B99099] bg-[#FAF6F7] px-[14px] py-3 ${className}`}
     >
       <div className="flex items-start gap-3">
         <CheckBadge color="#B99099" className="h-6 w-6 shrink-0" />
@@ -74,8 +81,8 @@ export function GuaranteeBox({
         {/* One line where it fits; where it doesn't, it breaks between the
             three items, never inside one, into two even lines. */}
         <p className="text-[12px] leading-[17px] text-[#444444] [text-wrap:balance]">
-          <span className="whitespace-nowrap">{delivery} ·</span> <span className="whitespace-nowrap">Tracked delivery ·</span>{" "}
-          <span className="whitespace-nowrap">Secure checkout</span>
+          <span className={ONE_ITEM}>{delivery} ·</span> <span className={ONE_ITEM}>Tracked delivery ·</span>{" "}
+          <span className={ONE_ITEM}>Secure checkout</span>
         </p>
         <PaymentLogos className="mt-2" />
         {tracked && (

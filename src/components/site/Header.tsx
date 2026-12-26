@@ -205,8 +205,12 @@ function AnnouncementBar() {
 
   return (
     <div className="flex h-8 items-center justify-center border-b border-[#EBEBEB] bg-white px-4">
+      {/* v271: one line wherever it fits, as every message of ours does. A page the
+          browser translates can have a longer one: it takes two lines. Kept on one,
+          it made the page wider than a phone, and Checkout in the bag was off the
+          screen. */}
       <p
-        className={`whitespace-nowrap text-center text-[10px] uppercase tracking-[0.16em] text-[#0a0a0a] transition-opacity duration-500 ease-out ${
+        className={`max-w-[calc(100vw-8px)] shrink-0 text-balance text-center text-[10px] uppercase tracking-[0.16em] text-[#0a0a0a] transition-opacity duration-500 ease-out ${
           shown ? "opacity-100" : "opacity-0"
         }`}
       >
