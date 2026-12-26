@@ -51,7 +51,7 @@ import {
   type ShopifyProduct,
 } from "@/lib/shopify";
 import { useCartStore } from "@/stores/cartStore";
-import { ensurePerks } from "@/components/site/PerkSync";
+import { checkoutLink } from "@/components/site/PerkSync";
 import { PerkUnlocks } from "@/components/site/PerkUnlocks";
 import { PERK_UNLOCK, perkKindOf, perkPlan } from "@/lib/perks";
 import {
@@ -495,8 +495,6 @@ function ProductPage() {
   // v235: today's UK date, for the delivery dates under Add to Bag.
   const ukDay = useUkDay();
   const adding = useCartStore((s) => s.isLoading);
-  const resolveCheckoutUrl = useCartStore((s) => s.resolveCheckoutUrl);
-  const getCheckoutUrl = useCartStore((s) => s.getCheckoutUrl);
   const [buyingNow, setBuyingNow] = useState(false);
   const bagItems = useCartStore((s) => s.items);
   /* What the main button last put in the bag (tier + variants), so the sticky
@@ -1497,9 +1495,8 @@ function ProductPage() {
       }
       // v214: Meta's checkout event (v220: CheckoutTap), with this add already in the bag.
       trackCheckoutTap();
-      // The Buy 2 / Buy 3 perks in the bag before checkout opens.
-      await ensurePerks();
-      const url = (await resolveCheckoutUrl()) ?? getCheckoutUrl();
+      // The Buy 3 wash bag and the free delivery in the bag before checkout opens.
+      const url = await checkoutLink();
       if (!url) {
         win?.close();
         toast.error(

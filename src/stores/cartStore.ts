@@ -127,6 +127,24 @@ interface CartStore {
    isn't left stale until the next change. */
 let deliveryQueue: Promise<void> = Promise.resolve();
 let deliveryRetries = 0;
+/* v267: a code she types or takes off waits in the same line. Each sends all of the
+   cart's codes, so one worked out before another's answer took that one off again. */
+function codesInOrder<T>(fn: () => Promise<T>): Promise<T> {
+  const run = deliveryQueue.then(fn);
+  // One without an answer (the phone changed network, say) holds the next up for 8 s.
+  deliveryQueue = deliveryQueue.then(() => upTo(8000, run));
+  return run;
+}
+/** Until that is done or has failed, but no longer than that. */
+const upTo = (ms: number, job: Promise<unknown>): Promise<void> => {
+  const over = () => undefined;
+  return Promise.race([job.then(over, over), new Promise<void>((done) => setTimeout(done, ms))]);
+};
+const noAnswer = (ms: number) =>
+  new Promise<never>((_, no) => setTimeout(() => no(new Error("No answer from Shopify")), ms));
+/** v267: the last try to put the free-delivery code on ended in an error. */
+let deliveryFailed = false;
+export const deliveryCodeFailed = () => deliveryFailed;
 /* The exact bag Shopify last refused the code for, so it isn't asked again
    until something changes. */
 let refusedKey: string | null = null;
@@ -271,7 +289,7 @@ function change<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 /** v266: for a tap on Checkout: waits for what the bag is asking Shopify now. A
- *  read of the cart gets 4 seconds, as in ensurePerks, and a change 30 more, so
+ *  read of the cart gets 4 seconds, as in checkoutLink, and a change 30 more, so
  *  that checkout doesn't open on the bag as it was before it. false: still no
  *  answer, or a change didn't go through meanwhile. */
 export async function bagAnswered(): Promise<boolean> {
@@ -474,6 +492,7 @@ export const useCartStore = create<CartStore>()(
         const run = async () => {
           let s = get();
           if (!s.cartId) {
+            deliveryFailed = false;
             if (s.deliveryCode || s.deliveryCodeApplies) set({ deliveryCode: null, deliveryCodeApplies: false });
             return;
           }
@@ -502,7 +521,10 @@ export const useCartStore = create<CartStore>()(
           if (!cartId) return;
           const kind = kindOf(s);
           const want = kind === "2plus" ? FREE_DELIVERY_CODE : kind === "offer" ? s.offerCode : null;
-          if (want === s.deliveryCode && (want === null || s.deliveryCodeApplies)) return;
+          if (want === s.deliveryCode && (want === null || s.deliveryCodeApplies)) {
+            deliveryFailed = false;
+            return;
+          }
           const key = [cartId, want, cartLineKey(s.items), country, s.discountCodes.join(",")].join("|");
           if (want && key === refusedKey) return;
           try {
@@ -511,6 +533,7 @@ export const useCartStore = create<CartStore>()(
             refusedKey = want && !applies ? key : null;
             const sameCodes = res.applied.join("|") === s.discountCodes.join("|");
             deliveryRetries = 0;
+            deliveryFailed = false;
             set({
               deliveryCode: applies ? want : null,
               deliveryCodeApplies: applies,
@@ -518,11 +541,11 @@ export const useCartStore = create<CartStore>()(
             });
           } catch (e) {
             console.warn("Free delivery code not updated:", e);
+            deliveryFailed = true;
             if (deliveryRetries++ < 3) setTimeout(() => void get().syncDeliveryCode(), 3000);
           }
         };
-        deliveryQueue = deliveryQueue.then(run, run);
-        return deliveryQueue;
+        return codesInOrder(run);
       },
 
       mirrorPerkLines: (perks) => {
@@ -620,7 +643,7 @@ export const useCartStore = create<CartStore>()(
           // toasts. Buy now (quiet) doesn't wait here: checkout's link waits
           // for it alongside its own call (resolveCheckoutUrl).
           if (opts?.quiet) void get().syncDeliveryCode();
-          else await get().syncDeliveryCode();
+          else await upTo(4000, get().syncDeliveryCode());
         }
         return added;
       }),
@@ -702,7 +725,7 @@ export const useCartStore = create<CartStore>()(
         });
       },
 
-      applyDiscountCode: async (code) => {
+      applyDiscountCode: (code) => codesInOrder(async () => {
         const { cartId, discountCodes, deliveryCode } = get();
         const clean = code.trim().toUpperCase();
         if (!cartId || !clean) throw new Error("Add something to your bag first.");
@@ -710,9 +733,9 @@ export const useCartStore = create<CartStore>()(
         // v224: the site's free-delivery code rides along (lib/shopify).
         const res = await setShopifyDiscountCodes(cartId, next, deliveryCode ? [deliveryCode] : []);
         set({ discountCodes: res.applied, ...deliveryAfter(res, deliveryCode) });
-      },
+      }),
 
-      removeDiscountCode: async (code) => {
+      removeDiscountCode: (code) => codesInOrder(async () => {
         const { cartId, discountCodes, deliveryCode } = get();
         if (!cartId) return;
         const res = await setShopifyDiscountCodes(
@@ -721,7 +744,7 @@ export const useCartStore = create<CartStore>()(
           deliveryCode ? [deliveryCode] : [],
         );
         set({ discountCodes: res.applied, ...deliveryAfter(res, deliveryCode) });
-      },
+      }),
 
       // v224: offerStartedAt stays - emptying the bag never restarts the offer
       // (v226: nor gets it a new code).
@@ -798,7 +821,7 @@ export const useCartStore = create<CartStore>()(
         // v224: the bag's free-delivery code is put right (a Shopify call only
         // if it changes) alongside the link's own call, so the tap waits no
         // longer.
-        const delivery = get().syncDeliveryCode().catch(() => {});
+        const delivery = upTo(1500, get().syncDeliveryCode());
 
         // v220: this tap's link carries the cookie choice (lib/shopify,
         // visitorConsent). The stored copy doesn't: it can outlive a change
@@ -815,7 +838,11 @@ export const useCartStore = create<CartStore>()(
         if (cartId) {
           try {
             // v241: this visit's creator referral on the cart before checkout opens.
-            const [fresh] = await Promise.all([linkFor(cartId), delivery, applyCreatorRefToCart(cartId)]);
+            // v267: 10 seconds without an answer, and the link the bag has must do.
+            const [fresh] = await Promise.race([
+              Promise.all([linkFor(cartId), delivery, applyCreatorRefToCart(cartId)]),
+              noAnswer(10_000),
+            ]);
             if (fresh) return fresh;
           } catch (e) {
             // Network failure is not proof the cart is dead — fall back to the
@@ -853,7 +880,7 @@ export const useCartStore = create<CartStore>()(
         await get().applySnapshot(rebuilt.snap, { adopt: true });
         // v224: a new cart has no codes - its free-delivery code first.
         await delivery;
-        await get().syncDeliveryCode().catch(() => {});
+        await upTo(4000, get().syncDeliveryCode());
         // v220: the rebuilt cart's link with the choice too.
         return (await linkFor(rebuilt.snap.cartId).catch(() => null)) ?? rebuilt.snap.checkoutUrl;
       },
