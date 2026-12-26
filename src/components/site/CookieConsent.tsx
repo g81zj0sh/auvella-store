@@ -16,6 +16,13 @@ import { setConsent, readConsent, onCookieSettingsOpen, type ConsentChoice } fro
  * v188: the footer's "Cookie settings" reopens it whatever was chosen before.
  * Taking back a yes is handled where the tags start (__root): it clears their
  * cookies and reloads once.
+ *
+ * v272 (owner, 26 Dec 2026): it lies above the page (z-40: header, buy bars) and
+ * below everything that opens over the page (z-50 and up: the bag, search, the
+ * menu, the size guide). It used to lie above them: it hid the open bag's
+ * Checkout, and couldn't be answered there, because an open panel switches the
+ * rest of the page off. Now the question waits underneath and is back as soon as
+ * the panel closes.
  */
 export function CookieConsent() {
   const [visible, setVisible] = useState(false);
@@ -107,7 +114,7 @@ export function CookieConsent() {
       role="dialog"
       aria-label="Cookies"
       aria-live="polite"
-      className={`fixed inset-x-0 bottom-0 z-[70] transition-all duration-300 ease-out focus:outline-none ${
+      className={`fixed inset-x-0 bottom-0 z-[45] transition-all duration-300 ease-out focus:outline-none ${
         closing ? "translate-y-full opacity-0" : "translate-y-0 opacity-100"
       }`}
     >

@@ -47,7 +47,7 @@ import {
  * - It opens only once the glue has loaded and has a type in stock, so it
  *   never shows a spinner or a dead button; Buy now adds are quiet (see
  *   cartStore.addItem) because those shoppers are already off to checkout.
- * - It sits above the cookie banner (z-[80] vs z-[70]); the banner's taps
+ * - It sits above the cookie banner (z-[80] vs z-[45]); the banner's taps
  *   would otherwise fall through onto the popup's buttons.
  * - v164, after the owner's Smooche reference: the photo fills a square
  *   (5:4 on phones) seamless panel, the text is a size up, and the button
