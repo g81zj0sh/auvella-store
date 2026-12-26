@@ -32,12 +32,11 @@ export const TRACKED_LINE = "Lost or damaged on the way? We replace or refund it
 export const REFUND_PROMISE =
   "Refunds go back to how you paid within 5 working days of your return reaching us, never store credit.";
 
-/** v271: an item of the delivery line stays in one piece, but not on a page Chrome has
- *  translated (it marks <html> with this class): there an item can be longer than a
- *  phone is wide. It made the whole page wider, and Checkout in the bag was off the
- *  screen. The box's overflow-x-clip is for translators that mark nothing. */
-const ONE_ITEM =
-  "whitespace-nowrap [.translated-ltr_&]:whitespace-normal [.translated-rtl_&]:whitespace-normal";
+/** v271: an item of the delivery line stays in one piece as long as it fits in the box, as all of
+ *  ours do on a phone. A page the browser translates can have a longer one: it breaks, in the
+ *  box. Kept in one piece, it made the page wider than a phone, and Checkout in the bag was off
+ *  the screen. */
+const ONE_ITEM = "inline-block max-w-full";
 
 export function GuaranteeBox({
   handle,
@@ -68,7 +67,7 @@ export function GuaranteeBox({
     <section
       aria-label="Our guarantee"
       data-guarantee-box=""
-      className={`overflow-x-clip rounded-[10px] border border-[#B99099] bg-[#FAF6F7] px-[14px] py-3 ${className}`}
+      className={`rounded-[10px] border border-[#B99099] bg-[#FAF6F7] px-[14px] py-3 ${className}`}
     >
       <div className="flex items-start gap-3">
         <CheckBadge color="#B99099" className="h-6 w-6 shrink-0" />
