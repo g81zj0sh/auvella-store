@@ -2561,7 +2561,7 @@ function ProductPage() {
                         ? "For hygiene reasons this is final sale: it can't be returned or exchanged unless it's faulty or not what you ordered."
                         : isHygieneItem(node.handle, node.title)
                           ? `${HYGIENE_TITLE}: ${HYGIENE_DETAIL.charAt(0).toLowerCase()}${HYGIENE_DETAIL.slice(1)}`
-                          : "Easy, tracked 30-day returns — items must be unworn with tags attached."}
+                          : "30-day returns — items must be unworn with tags attached."}
                     </p>
                 </div>
               </div>

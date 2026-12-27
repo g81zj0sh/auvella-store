@@ -163,8 +163,8 @@ export function ProductStory({ handle, title, descriptionHtml, colour, imageUrls
       a: finalSale
         ? "For hygiene reasons this is final sale — it can't be returned unless it's faulty or not what you ordered, in which case we'll replace or refund it at no cost to you."
         : hygiene
-          ? "Yes, within 30 days of delivery if it's unused and in its original packaging. It's a hygiene item, so once worn it can't be returned unless it's faulty. Email us to start a return. Return postage is paid by you unless the item is faulty."
-          : "Yes — within 30 days of delivery. Email us to start a return. Return postage is paid by you unless the item is faulty.",
+          ? "Yes, within 30 days of delivery if it's unused and in its original packaging. It's a hygiene item, so once worn it can't be returned unless it's faulty. Email us to start a return. Return postage is paid by you unless the item is faulty or wrong."
+          : "Yes — within 30 days of delivery. Email us to start a return. Return postage is paid by you unless the item is faulty or wrong.",
     },
     ...(blackFriday
       ? [{ q: "Is there a multi-buy?", a: `Black Friday, until ${BF_ENDS}: ${BF_TIERS[0].percent}% off one bodysuit, ${BF_TIERS[1].percent}% off two and ${BF_TIERS[2].percent}% off three or more. Any bodysuits count together, in any sizes or colours. The saving is applied automatically in your bag.` }]
