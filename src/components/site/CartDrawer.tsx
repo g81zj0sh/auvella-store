@@ -406,19 +406,19 @@ export function CartDrawer() {
                       ) : (
                         "Free delivery"
                       )}{" "}
-                      on 2+ items (excludes underwear), and easy 30-day returns either way.
+                      on 2+ items (excludes underwear), and 30-day returns either way.
                     </>
                   ) : delivery.amount ? (
                     <>
                       <span data-clarity-unmask="true">{delivery.amount}</span> delivery
                       {country?.name ? ` to ${country.the ? "the " : ""}${country.name}` : ""}, free from{" "}
-                      <span data-clarity-unmask="true">{display(threshold, baseCurrency)}</span>, and easy 30-day returns either way.
+                      <span data-clarity-unmask="true">{display(threshold, baseCurrency)}</span>, and 30-day returns either way.
                     </>
                   ) : (
                     <>
                       Free delivery from{" "}
                       <span data-clarity-unmask="true">{display(threshold, baseCurrency)}</span>
-                      {country?.name ? ` to ${country.the ? "the " : ""}${country.name}` : ""}, and easy 30-day returns either way.
+                      {country?.name ? ` to ${country.the ? "the " : ""}${country.name}` : ""}, and 30-day returns either way.
                     </>
                   )}
                 </p>

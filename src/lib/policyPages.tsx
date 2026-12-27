@@ -201,8 +201,8 @@ export const PAGES: Record<string, { title: string; description: string; body: R
           tight rather than endless — if it's on the site, it's because it does its job.
         </P>
         <P>
-          We ship worldwide from our fulfilment partners, offer a 30-day return window,
-          and answer every email at <Email />. You were never the problem — the fit was.
+          We send every order from China, tracked, offer a 30-day return window, and
+          answer every email at <Email />. You were never the problem — the fit was.
         </P>
       </>
     ),
@@ -216,8 +216,8 @@ export const PAGES: Record<string, { title: string; description: string; body: R
       <>
         <P>
           All prices on auvellawear.com are set in British pounds (GBP) and displayed in
-          your local currency at current exchange rates. Shipping is calculated at checkout
-          in the same way.
+          your local currency at current exchange rates. The delivery price is shown beside
+          the price and in your bag, in the same currency.
         </P>
         <H2>Processing time</H2>
         <P>
@@ -226,16 +226,17 @@ export const PAGES: Record<string, { title: string; description: string; body: R
           slightly; if your order will be delayed we'll email you.
         </P>
         <H2>Shipping rates</H2>
-        <P>
-          We offer a single shipping service to every country we ship to — no
-          slower option to choose between, and no surprise upgrades at checkout.
-        </P>
+        <P>We offer a single shipping service to every country we ship to.</P>
         <ul className="mt-2 list-disc pl-5">
           <LI>
-            <strong>United Kingdom, United States and international</strong> — £4.98 flat rate
+            <strong>United Kingdom</strong> — £4.98 flat rate
           </LI>
           <LI>
             <strong>Australia</strong> — A$15.00 flat rate
+          </LI>
+          <LI>
+            <strong>Other countries</strong> — a flat rate in your own currency, shown beside
+            the price
           </LI>
           <LI>
             <strong>Free shipping on all orders of £{FREE_SHIPPING_GBP} or more</strong>, everywhere
@@ -248,8 +249,8 @@ export const PAGES: Record<string, { title: string; description: string; body: R
             the offer ended 30 Nov 23:59 UK. */}
         <P>
           Free delivery on 2 or more items (or orders of £{FREE_SHIPPING_GBP}+). Underwear doesn't
-          count towards the 2; an order of underwear only ships free from 5 pairs. Free delivery
-          on 2 or more items isn't available for delivery to Australia.
+          count towards the 2; an order of underwear only ships free from 5 pairs. None of this
+          applies to Australia, where delivery is free from A$120.
         </P>
         <H2>Delivery times</H2>
         {/* v273 (owner, 27 Dec 2026). */}
@@ -379,8 +380,8 @@ export const PAGES: Record<string, { title: string; description: string; body: R
         <P>
           You can cancel any order free of charge <strong>before it has been
           dispatched</strong> — email us as soon as possible with your order number. Once
-          an order has shipped it can no longer be cancelled, but you can return it under
-          this policy after delivery.
+          an order has shipped we can't stop it, but you can return it under this policy
+          after delivery.
         </P>
         <H2>Your statutory rights</H2>
         <P>

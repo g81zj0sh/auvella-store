@@ -2546,10 +2546,10 @@ function ProductPage() {
                 >
                     <p>
                       {delivery.amount
-                        ? `Delivery to ${shipDest} is ${delivery.amount}, free on ${freeFromTwo ? "2+ items (excludes underwear), or on " : ""}orders over ${shipThreshold}.`
+                        ? `Delivery to ${shipDest} is ${delivery.amount}, free on ${freeFromTwo ? "2+ items (excludes underwear), or on " : ""}orders ${delivery.limit}.`
                         : freeFromTwo
-                          ? `Free delivery to ${shipDest} on 2+ items (excludes underwear), or on orders over ${shipThreshold}.`
-                          : `Free shipping to ${shipDest} on orders over ${shipThreshold}.`}
+                          ? `Free delivery to ${shipDest} on 2+ items (excludes underwear), or on orders ${delivery.limit}.`
+                          : `Free shipping to ${shipDest} on orders ${delivery.limit}.`}
                       {/* v236: the same dates as under Add to Bag, not the
                           "1 – 3 + 3 – 6 business days" sum - the rule in words
                           stays on the shipping page and in the FAQ (v235). */}

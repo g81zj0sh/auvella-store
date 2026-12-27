@@ -260,7 +260,8 @@ export function Footer() {
       {/* Legal bar */}
       <div className="border-t border-[#EBEBEB]">
         <div className="container-px flex flex-col items-center justify-between gap-5 py-6 text-[11px] uppercase tracking-[0.16em] text-[#888888] md:flex-row">
-          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 md:justify-start md:gap-x-2.5">
+          {/* v275: closer together on laptops, so that it stays on one line. */}
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 md:justify-start md:gap-x-2.5 xl:max-[1439px]:gap-x-[5px] xl:max-[1439px]:tracking-[0.08em]">
             {/* v264: the UK's year, as the stored page has it (lib/ukDay). */}
             <p>© {useUkDay().slice(0, 4)} AUVELLA</p>
             <span className="text-[#DDDDDD]">|</span>
@@ -276,7 +277,7 @@ export function Footer() {
             <Link to="/pages/$slug" params={{ slug: "shipping" }} className="transition-colors hover:text-[#0a0a0a]">Shipping</Link>
             <span className="text-[#DDDDDD]">|</span>
             {/* v188: reopens the cookie banner, so a choice can be changed later. */}
-            <button type="button" onClick={openCookieSettings} className="cursor-pointer uppercase tracking-[0.16em] transition-colors hover:text-[#0a0a0a]">Cookie settings</button>
+            <button type="button" onClick={openCookieSettings} className="cursor-pointer uppercase transition-colors hover:text-[#0a0a0a]">Cookie settings</button>
           </div>
           <img
             src={paymentMethodsAsset.url}
