@@ -6,8 +6,8 @@ import { useState, useEffect } from "react";
 import { CartDrawer } from "@/components/site/CartDrawer";
 import { isLoggedIn } from "@/lib/customerAuth";
 import { FavouritesButton } from "@/components/site/FavouritesButton";
-import { freeShippingThresholdFmt, useShippingCountry, COUNTRIES } from "@/lib/shipping";
-import { inFreeDeliveryCountry } from "@/lib/freeDelivery";
+import { useShippingCountry, COUNTRIES } from "@/lib/shipping";
+import { useDelivery } from "@/lib/deliveryPrice";
 import { BF_BAR_MESSAGES, useBlackFriday } from "@/lib/blackFriday";
 import { DEC_BAR_MESSAGE, useDecemberOffer } from "@/lib/decemberOffer";
 import { SearchDrawer } from "@/components/site/SearchDrawer";
@@ -166,11 +166,10 @@ function GlobePicker({ light }: { light: boolean }) {
 /* Rotating announcement bar — SKIMS-style: one message at a time,
    fading out/in on a 5-second cycle, country-aware. */
 function AnnouncementBar() {
-  const { country } = useShippingCountry();
-  const displayCurrency = usePreferences((s) => s.currency);
+  const delivery = useDelivery();
   // No duties line (v186): nothing in Shopify includes or collects duties or
   // taxes, so "Duties And Taxes Are Included" wasn't true. Owner: remove it.
-  // v224: free delivery on 2+ items where it applies (lib/freeDelivery).
+  // v273 (owner): what delivery costs, and from when it's free there (lib/deliveryPrice).
   // v235 (owner's brief, 13 Nov 2026): no delivery time up here - the
   // "arrives" dates sit under Add to Bag and in the bag (lib/deliveryEstimate).
   // v231: Black Friday leads while it runs (lib/blackFriday), by the clock.
@@ -180,9 +179,7 @@ function AnnouncementBar() {
   const messages = [
     ...(blackFriday ? BF_BAR_MESSAGES : []),
     ...(december ? [DEC_BAR_MESSAGE] : []),
-    ...(inFreeDeliveryCountry(country.code)
-      ? ["Free delivery on 2+ items (excl. underwear)"]
-      : [`Free Shipping On Orders Over ${freeShippingThresholdFmt(displayCurrency)}`]),
+    delivery.note(),
   ];
   const [idx, setIdx] = useState(0);
   const [shown, setShown] = useState(true);

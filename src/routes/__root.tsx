@@ -31,6 +31,7 @@ import { useCartStore } from "@/stores/cartStore";
 import { installImageProtection } from "@/lib/imageProtection";
 import { SALE_PHASE_ATTRIBUTE, useSalePhase } from "@/lib/blackFriday";
 import { UK_DAY_ATTRIBUTE, useUkDay } from "@/lib/ukDay";
+import { DELIVERY_ATTRIBUTE, drawnDelivery } from "@/lib/deliveryPrice";
 import { captureCreatorRef, onCreatorRef } from "@/lib/creatorRef";
 import { applyCreatorRefToCart } from "@/lib/shopify";
 import { SHOP_LINKS } from "@/lib/focusStore";
@@ -177,7 +178,15 @@ function RootShell({ children }: { children: ReactNode }) {
   // v235: the UK date it was rendered on, for the delivery dates (lib/ukDay).
   const ukDay = useUkDay();
   return (
-    <html lang="en" {...{ [SALE_PHASE_ATTRIBUTE]: salePhase, [UK_DAY_ATTRIBUTE]: ukDay }}>
+    <html
+      lang="en"
+      {...{
+        [SALE_PHASE_ATTRIBUTE]: salePhase,
+        [UK_DAY_ATTRIBUTE]: ukDay,
+        // v273: the UK's delivery price this page was drawn with (lib/deliveryPrice).
+        [DELIVERY_ATTRIBUTE]: drawnDelivery() || undefined,
+      }}
+    >
       <head>
         <HeadContent />
       </head>

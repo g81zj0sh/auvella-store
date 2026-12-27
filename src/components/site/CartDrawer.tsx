@@ -4,12 +4,12 @@ import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { ShoppingBag, Minus, Plus, Trash2, Loader2, ChevronDown, X } from "lucide-react";
-import { bagAnswered, useCartStore, type CartItem } from "@/stores/cartStore";
+import { bagAnswered, deliveryCodeRefused, useCartStore, type CartItem } from "@/stores/cartStore";
 import { useFavorites } from "@/stores/favoritesStore";
 import { useRecentlyViewed } from "@/stores/recentlyViewedStore";
 import { useQuickAdd } from "@/stores/quickAddStore";
 import { useDisplayPrice, usePreferences, useT } from "@/lib/preferences";
-import { bagFreeShipping, useShippingCountry } from "@/lib/shipping";
+import { bagFreeShipping, maybeSentFree, useShippingCountry } from "@/lib/shipping";
 import { cartLineImage } from "@/lib/cartImage";
 import { useCatalogTables } from "@/lib/catalogTables";
 import {
@@ -25,6 +25,7 @@ import { trackCheckoutTap } from "@/lib/metaCheckout";
 import { bagProducts, reached } from "@/lib/stepCounter";
 import { checkoutInSameTab, openCheckoutHere } from "@/lib/checkoutTab";
 import { deliveryLines } from "@/lib/deliveryEstimate";
+import { deliveryOfBag, useDelivery } from "@/lib/deliveryPrice";
 import { useUkDay } from "@/lib/ukDay";
 import {
   fetchProductRecommendations,
@@ -32,6 +33,7 @@ import {
   fetchVariantStock,
   shopifyImg,
   CODE_NOT_VALID,
+  cartLineKey,
   type ShopifyProduct,
 } from "@/lib/shopify";
 import { BF_CODE_NOTE, bfBagLine, bfLabel, isBlackFridayTitle, useBlackFriday } from "@/lib/blackFriday";
@@ -97,6 +99,8 @@ import {
  */
 
 const LOW_STOCK_BELOW = 40;
+/** What the delivery price waits for (below) is there within a second or two, or not at all. */
+const DELIVERY_WAIT_MS = 6000;
 
 export function CartDrawer() {
   /* v205: lines from other products than this page's need the full catalogue
@@ -206,12 +210,54 @@ export function CartDrawer() {
   // v226: the offer's code is never "free" past its minutes - Shopify ends it
   // then, even in a checkout opened in time. v227: nor the 2+ code once the
   // bag no longer earns it - not even while Shopify's answer is on its way.
-  const deliveryFree =
-    (deliveryCodeApplies && deliveryCode === FREE_DELIVERY_CODE && freeByRule) || (!pending && qualified);
+  const freeByOurs =
+    (inFreeDelivery && deliveryCodeApplies && deliveryCode === FREE_DELIVERY_CODE && freeByRule) ||
+    (!pending && qualified);
+  /* v273: so near the free limit that only Shopify can say (maybeSentFree): it's
+     asked what it charges to send exactly this bag. */
+  const delivery = useDelivery();
+  const unsure = !freeByOurs && !pending && !!delivery.price && maybeSentFree(payable, baseCurrency);
+  const { data: ownPrice } = useQuery({
+    queryKey: ["bag-delivery", country?.code, cartLineKey(items), discountCodes],
+    queryFn: () => deliveryOfBag(country?.code ?? "", items, discountCodes),
+    enabled: open && unsure,
+    staleTime: 60_000,
+  });
+  const deliveryFree = freeByOurs || (unsure && !!ownPrice?.currency && ownPrice.amount === 0);
   // A shopper's code that won't combine with free delivery (WELCOME10 and
   // AUVELLA10 combine with nothing): no "add 1 more" promise, and the £60
   // line once Shopify has refused the free-delivery code.
   const codeBlocksDelivery = discountCodes.length > 0 && !deliveryCodeApplies;
+
+  /* v273 (owner, 27 Dec 2026): above Checkout, what delivery costs on this bag
+     and the total with it - Shopify's price for the country (lib/deliveryPrice),
+     "Free" by the line above. `cost` is undefined while it's on its way: the
+     price itself, the bag's move to the country's currency, or Shopify's answer
+     to the 2+ code. After DELIVERY_WAIT_MS that code isn't coming (delivery is
+     charged), nor is that currency. null: there's no price to name, and the foot
+     of the bag is as it was before v273. */
+  const said = !unsure ? delivery.price : ownPrice && !ownPrice.currency ? null : ownPrice;
+  const sentFree = deliveryFree || (offerLive && counted >= 1) || said?.amount === 0;
+  const inOneCurrency = said?.currency === baseCurrency;
+  const codeOnItsWay = inFreeDelivery && freeByRule && !deliveryCodeRefused(useCartStore.getState());
+  const waits = !sentFree && said !== null && (!inOneCurrency || codeOnItsWay);
+  const [waitedLong, setWaitedLong] = useState(false);
+  useEffect(() => {
+    setWaitedLong(false);
+    if (!open || !waits) return;
+    const id = setTimeout(() => setWaitedLong(true), DELIVERY_WAIT_MS);
+    return () => clearTimeout(id);
+  }, [open, waits]);
+  const cost = sentFree
+    ? 0
+    : waits && !waitedLong
+      ? undefined
+      : !said || !inOneCurrency
+        ? null
+        : delivery.inShown(said.amount, baseCurrency);
+  /** What Checkout will ask for, as shown; null while it can't be said. */
+  const toPay =
+    shopPayable === null || cost === undefined ? null : delivery.inShown(shopPayable, baseCurrency) + (cost ?? 0);
 
   /* v238 (brief): the two add-ons as quick adds while the bag holds a
      bodysuit and no add-on (components/site/AddOns). With one bodysuit and
@@ -330,7 +376,7 @@ export function CartDrawer() {
           </Button>
         </SheetTrigger>
 
-        <SheetContent className="w-full sm:max-w-[440px] bg-cream p-0 flex flex-col">
+        <SheetContent className="w-full sm:max-w-[440px] bg-cream p-0 flex flex-col low:overflow-y-auto">
           {/* Compact header (v157): less space above and under the title so
               the bag's contents sit higher. */}
           <SheetHeader className="px-6 pt-5 pb-0 text-left">
@@ -352,7 +398,22 @@ export function CartDrawer() {
                 <p className="font-serif text-[22px] font-light leading-tight text-ink">Nothing in here yet.</p>
                 <p className="mx-auto mt-3 max-w-[280px] text-[13px] leading-relaxed text-cocoa">
                   {inFreeDelivery ? (
-                    <>Free delivery on 2+ items (excludes underwear), and easy 30-day returns either way.</>
+                    <>
+                      {delivery.amount ? (
+                        <>
+                          <span data-clarity-unmask="true">{delivery.amount}</span> delivery, free
+                        </>
+                      ) : (
+                        "Free delivery"
+                      )}{" "}
+                      on 2+ items (excludes underwear), and easy 30-day returns either way.
+                    </>
+                  ) : delivery.amount ? (
+                    <>
+                      <span data-clarity-unmask="true">{delivery.amount}</span> delivery
+                      {country?.name ? ` to ${country.the ? "the " : ""}${country.name}` : ""}, free from{" "}
+                      <span data-clarity-unmask="true">{display(threshold, baseCurrency)}</span>, and easy 30-day returns either way.
+                    </>
                   ) : (
                     <>
                       Free delivery from{" "}
@@ -622,9 +683,9 @@ export function CartDrawer() {
               </div>
 
               {/* ── Sticky footer ───────────────────────────────────── */}
-              <div className="flex-shrink-0 border-t border-border bg-cream px-6 pt-4 pb-5 space-y-3">
+              <div className="flex-shrink-0 border-t border-border bg-cream px-6 pt-4 pb-5 space-y-3 low:space-y-1.5 low:pt-2.5 low:pb-3">
                 {arrival && (
-                  <div className="text-[12px] leading-relaxed text-cocoa">
+                  <div className="text-[length:clamp(11px,3.08vw,12px)] leading-relaxed text-cocoa">
                     <p>{arrival.arrives}</p>
                     {arrival.christmas && <p>{arrival.christmas}</p>}
                   </div>
@@ -646,17 +707,28 @@ export function CartDrawer() {
                 {duoSaving === 0 && duoOneShort > 0 ? (
                   <p className="mb-2 text-[12px] text-cocoa">Add a second of the same product to save {DUO_DEAL.percent}% on both.</p>
                 ) : null}
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] uppercase tracking-[0.2em] text-cocoa">{t("Subtotal")}</span>
-                  {/* v248: Shopify's figure, or a wait - never the bag's own. */}
-                  <span data-bag-subtotal="" data-clarity-unmask="true" className="font-serif text-[20px] text-ink">
-                    {shopPayable !== null ? (
-                      display(shopPayable, baseCurrency)
-                    ) : (
-                      <Loader2 className="h-4 w-4 animate-spin text-cocoa" aria-label="Updating" />
-                    )}
-                  </span>
-                </div>
+                {/* v248: Shopify's figures, or a wait - never the bag's own. v273
+                    (owner): then delivery and the total with it, which is what
+                    the button says and checkout asks for. On a phone held
+                    sideways (low:) they stand side by side and closer together,
+                    so that they don't push Checkout off the screen. */}
+                {cost === null ? (
+                  <BagSum label={t("Subtotal")} name="subtotal" big>
+                    {shopPayable !== null ? display(shopPayable, baseCurrency) : null}
+                  </BagSum>
+                ) : (
+                  <div className="space-y-1.5 low:flex low:flex-wrap low:items-center low:justify-between low:gap-x-3 low:space-y-0">
+                    <BagSum label={t("Subtotal")} name="subtotal">
+                      {shopPayable !== null ? display(shopPayable, baseCurrency) : null}
+                    </BagSum>
+                    <BagSum label="Delivery" name="delivery">
+                      {cost === undefined ? null : cost === 0 ? "Free" : delivery.say(cost)}
+                    </BagSum>
+                    <BagSum label="Total with delivery" name="total" big>
+                      {toPay !== null ? delivery.say(toPay) : null}
+                    </BagSum>
+                  </div>
+                )}
                 {/* v266: while the bag is read from Shopify it looks as before
                     (faded, turning), but a tap counts (handleCheckout) - so
                     screen readers hear its name then too. */}
@@ -669,8 +741,8 @@ export function CartDrawer() {
                 >
                   {isLoading || isSyncing || isCheckingOut ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : shopPayable !== null ? (
-                    <>{t("Checkout securely")} — {display(shopPayable, baseCurrency)}</>
+                  ) : toPay !== null ? (
+                    <>{t("Checkout securely")} — {delivery.say(toPay)}</>
                   ) : (
                     t("Checkout securely")
                   )}
@@ -683,6 +755,34 @@ export function CartDrawer() {
 
       <CartEditSheet item={editing} open={!!editing} onOpenChange={(o) => { if (!o) setEditing(null); }} />
     </>
+  );
+}
+
+/* ── One sum at the foot of the bag (v273) ─────────────────────────────── */
+
+/** Its label, and its amount or (null) a wait. `big`: the one she pays. */
+function BagSum({
+  label,
+  name,
+  big = false,
+  children,
+}: {
+  label: string;
+  name: "subtotal" | "delivery" | "total";
+  big?: boolean;
+  children: string | null;
+}) {
+  return (
+    <div className={`flex items-center justify-between gap-3 low:min-h-0 low:gap-1.5 ${big ? "min-h-[30px]" : "min-h-[20px]"}`}>
+      <span className="text-[11px] uppercase tracking-[0.2em] text-cocoa low:text-[10px] low:tracking-normal">{label}</span>
+      <span
+        {...{ [`data-bag-${name}`]: "" }}
+        data-clarity-unmask="true"
+        className={`shrink-0 whitespace-nowrap text-ink ${big ? "font-serif text-[20px] low:text-[17px]" : "text-[13px]"}`}
+      >
+        {children ?? <Loader2 className="h-4 w-4 animate-spin text-cocoa" aria-label="Updating" />}
+      </span>
+    </div>
   );
 }
 

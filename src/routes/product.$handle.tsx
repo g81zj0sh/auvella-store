@@ -64,6 +64,7 @@ import {
   type BundleOffer,
 } from "@/lib/bodysuitBundles";
 import { BundleCards, FreeGifts, type GiftState } from "@/components/site/BodysuitBundles";
+import { BarPrice, PriceWithDelivery } from "@/components/site/WithDelivery";
 import { metaContentId, trackMetaEvent } from "@/lib/metaPixel";
 import { trackCheckoutTap } from "@/lib/metaCheckout";
 import { bagProducts, reached } from "@/lib/stepCounter";
@@ -91,11 +92,11 @@ import {
 } from "@/lib/bundleDeal";
 import {
   freeShippingThreshold,
-  freeShippingThresholdFmt,
   useShippingCountry,
 } from "@/lib/shipping";
 import { addedToBagText, deliveryCount, inFreeDeliveryCountry, isUnderwear } from "@/lib/freeDelivery";
 import { deliveryLines } from "@/lib/deliveryEstimate";
+import { useDelivery } from "@/lib/deliveryPrice";
 import { useUkDay } from "@/lib/ukDay";
 import { BF_ENDS, BF_TIERS, bfTotal, inBlackFriday, useBlackFriday } from "@/lib/blackFriday";
 import { isBodysuit, useDecemberOffer } from "@/lib/decemberOffer";
@@ -881,11 +882,12 @@ function ProductPage() {
   }, [barVisible]);
 
   const display = useDisplayPrice();
+  const delivery = useDelivery();
   const t = useT();
   void t;
   const { country: shipCountry } = useShippingCountry();
   const activeCurrency = usePreferences((s) => s.currency);
-  const shipThreshold = freeShippingThresholdFmt(activeCurrency);
+  const shipThreshold = delivery.threshold;
   const shipDest = `${shipCountry.the ? "the " : ""}${shipCountry.name}`;
 
   /*
@@ -1252,6 +1254,14 @@ function ProductPage() {
     };
   };
   const giftsNow = giftsAt(count);
+  /** v273: `q` of this product by themselves are sent free: 2 that count, 5
+      pairs of underwear, or a total from the country's own free rate up. */
+  const sentFree = (q: number, total: number) =>
+    (inFreeDeliveryCountry(shipCountry.code) && deliveryCount([{ ...pendingLine, quantity: q }]).freeByRule) ||
+    total >= freeShippingThreshold(currency);
+  /** v273 (owner): one of them, under the name: "£34.99 · £39.97 with delivery". */
+  const onePrice = bfOne ?? unitPrice;
+  const one = { price: onePrice, currency, two: freeFromTwo, free: sentFree(1, onePrice) };
   /* v245: a locked tile picks the smallest bundle that unlocks it. */
   const unlockBy: GiftState["unlockBy"] = {};
   if (bundleOffer) {
@@ -1285,6 +1295,19 @@ function ProductPage() {
     addedKey === unitsKey &&
     units.length === count &&
     units.every(({ v }) => !!v && bagItems.some((i) => i.variantId === v.id));
+
+  /** v273: the chosen selection with delivery, in both sticky bars. Their button leads
+      to the bag or straight to checkout, so what the bag holds counts for the 2 as well. */
+  const chosen = {
+    price: payLabel === null ? null : payTotal,
+    currency,
+    free:
+      sentFree(count, payTotal) ||
+      (inFreeDeliveryCountry(shipCountry.code) &&
+        deliveryCount(inBag ? realBag : [...realBag, pendingLine]).freeByRule),
+  };
+  /** Next to these signs ("AED 192.00 with delivery") narrow phones have no room for its photo. */
+  const longSign = /^(CAD|NZD|CHF|SEK|NOK|DKK|AED|SAR)$/.test(activeCurrency);
 
   const choosePack = (q: number) => {
     setPack(q);
@@ -1651,14 +1674,14 @@ function ProductPage() {
           <h1 className={TITLE_CLASS}>{node.title}</h1>
           {bfOne !== null ? (
             <>
-              <p data-clarity-unmask="true" className="mt-1.5 text-[22px] font-semibold leading-tight text-[#0a0a0a]">
+              <PriceWithDelivery {...one} className="mt-1.5">
                 <span className="sr-only">Black Friday price </span>
                 {cur(bfOne)}
                 <span className="ml-2 text-[14px] font-normal text-[#6b6b6b] line-through">
                   <span className="sr-only">Today's price </span>
                   {cur(unitPrice)}
                 </span>
-              </p>
+              </PriceWithDelivery>
               <div className="mt-2.5">
                 <span data-offer-pill="" className={`${OFFER_PILL} px-2.5 py-[3px] font-semibold`}>
                   Black Friday · {BF_TIERS[0].percent}% off
@@ -1666,9 +1689,9 @@ function ProductPage() {
               </div>
             </>
           ) : (
-          <p data-clarity-unmask="true" className="mt-1.5 text-[22px] font-semibold leading-tight text-[#0a0a0a]">
+          <PriceWithDelivery {...one} className="mt-1.5">
             {cur(unitPrice)}
-          </p>
+          </PriceWithDelivery>
           )}
           {bundleDeal && (
             <div className="mt-2.5">
@@ -1969,14 +1992,14 @@ function ProductPage() {
 
             {bfOne !== null ? (
               <>
-                <p data-clarity-unmask="true" className="mt-2 text-[22px] font-semibold leading-tight text-[#0a0a0a]">
+                <PriceWithDelivery {...one} className="mt-2">
                   <span className="sr-only">Black Friday price </span>
                   {cur(bfOne)}
                   <span className="ml-2.5 text-[15px] font-normal text-[#6b6b6b] line-through">
                     <span className="sr-only">Today's price </span>
                     {cur(unitPrice)}
                   </span>
-                </p>
+                </PriceWithDelivery>
                 <div className="mt-3">
                   <span data-offer-pill="" className={`${OFFER_PILL} px-3 py-1 font-semibold`}>
                     Black Friday · {BF_TIERS[0].percent}% off
@@ -1984,9 +2007,9 @@ function ProductPage() {
                 </div>
               </>
             ) : (
-            <p data-clarity-unmask="true" className="mt-2 text-[22px] font-semibold leading-tight text-[#0a0a0a]">
+            <PriceWithDelivery {...one} className="mt-2">
               {cur(unitPrice)}
-            </p>
+            </PriceWithDelivery>
             )}
 
             {bundleDeal && (
@@ -2242,6 +2265,7 @@ function ProductPage() {
                       saving: saving > 0 ? cur(saving) : null,
                       // By the page's own day, so the server's cards and the first ones here match.
                       free: giftsAt(t.quantity, [], Date.parse(ukDay)),
+                      paysDelivery: sentFree(t.quantity, total) ? null : { price: total, currency },
                     };
                   })}
                   value={tier.quantity}
@@ -2293,9 +2317,10 @@ function ProductPage() {
               )}
             </button>
             {/* v235 (owner's brief): when it arrives, as dates - the same
-                line as the bag's (lib/deliveryEstimate), from today's UK date. */}
+                line as the bag's (lib/deliveryEstimate), from today's UK date.
+                v273: a little smaller under 390px, so it's one line whatever the dates. */}
             {arrival && (
-              <div className="mt-3 space-y-0.5 text-center text-[12px] leading-relaxed text-[#555555]">
+              <div className="mt-3 space-y-0.5 text-center text-[length:clamp(11px,3.08vw,12px)] leading-relaxed text-[#555555]">
                 <p>{arrival.arrives}</p>
                 {arrival.christmas && <p>{arrival.christmas}</p>}
               </div>
@@ -2320,7 +2345,7 @@ function ProductPage() {
               <GuaranteeBox
                 handle={node.handle}
                 title={node.title}
-                delivery={freeFromTwo ? "Free delivery on 2+ items (excl. underwear)" : `Free shipping on orders ${shipThreshold}+`}
+                delivery={delivery.note(freeFromTwo)}
                 tracked={bodysuitPage}
                 refunds={bodysuitPage}
                 className="mt-3"
@@ -2378,6 +2403,11 @@ function ProductPage() {
                     totalAt(tierUnitPrices(t), t.percent) >= freeShippingThreshold(currency)
                   }
                   freeDeliveryFromTwo={freeFromTwo}
+                  deliveryAmount={delivery.amount}
+                  paysDelivery={(t) => {
+                    const total = totalAt(tierUnitPrices(t), t.percent);
+                    return sentFree(t.quantity, total) ? null : { price: total, currency };
+                  }}
                   perks={duoPerks}
                   blackFridayEnds={blackFriday ? BF_ENDS : undefined}
                 />
@@ -2511,9 +2541,11 @@ function ProductPage() {
                   className={`col-start-1 row-start-1 min-w-0 space-y-3 ${tab === "shipping" ? "" : "invisible"}`}
                 >
                     <p>
-                      {freeFromTwo
-                        ? `Free delivery to ${shipDest} on 2+ items (excludes underwear), or on orders over ${shipThreshold}.`
-                        : `Free shipping to ${shipDest} on orders over ${shipThreshold}.`}
+                      {delivery.amount
+                        ? `Delivery to ${shipDest} is ${delivery.amount}, free on ${freeFromTwo ? "2+ items (excludes underwear), or on " : ""}orders over ${shipThreshold}.`
+                        : freeFromTwo
+                          ? `Free delivery to ${shipDest} on 2+ items (excludes underwear), or on orders over ${shipThreshold}.`
+                          : `Free shipping to ${shipDest} on orders over ${shipThreshold}.`}
                       {/* v236: the same dates as under Add to Bag, not the
                           "1 – 3 + 3 – 6 business days" sum - the rule in words
                           stays on the shipping page and in the FAQ (v235). */}
@@ -2618,7 +2650,10 @@ function ProductPage() {
           barVisible ? "translate-y-0" : "translate-y-full"
         }`}
       >
-        <div className="flex items-center gap-3 px-4 py-2.5">
+        {/* v273 (owner): "£39.97 with delivery" in place of the price, on one line. So
+            narrow phones get a little more room for it: smaller gaps, a narrower
+            button, and under 360px (390px with a long currency sign) no photo. */}
+        <div className="flex min-h-[72px] items-center gap-3 px-4 py-2.5 max-[409px]:gap-2">
           {barPhoto && (
             <img
               data-bar-photo=""
@@ -2628,14 +2663,16 @@ function ProductPage() {
               height={52}
               loading="lazy"
               decoding="async"
-              className="h-[52px] w-10 shrink-0 rounded-md object-cover object-[center_top]"
+              className={`h-[52px] w-10 shrink-0 rounded-md object-cover object-[center_top] ${
+                longSign ? "max-[389px]:hidden" : "max-[359px]:hidden"
+              }`}
             />
           )}
-          <div className="min-w-0 flex-1">
+          <div className="@container min-w-0 flex-1">
             <p className="truncate text-[12px] font-medium uppercase tracking-[0.06em] text-[#0a0a0a]">
               {node.title}
             </p>
-            <p data-clarity-unmask="true" className="text-[15px] font-semibold leading-tight text-[#0a0a0a]">
+            <BarPrice {...chosen}>
               {payLabel ?? `${count} pairs`}
               {payLabel && count > 1 && (
                 <span className="text-[12px] font-normal text-[#555555]">
@@ -2643,7 +2680,7 @@ function ProductPage() {
                   · {count} {bundle ? "pairs" : "items"}
                 </span>
               )}
-            </p>
+            </BarPrice>
           </div>
           <button
             onClick={handleBuyNow}
@@ -2655,7 +2692,7 @@ function ProductPage() {
                   ? "Go to checkout"
                   : `Buy now: add ${count === 1 ? "this item" : `${count} ${bundle ? "pairs" : "items"}`} to your bag and go to checkout`
             }
-            className={`flex h-12 min-w-[120px] shrink-0 items-center justify-center rounded-control px-5 text-[12px] font-semibold uppercase tracking-[0.14em] text-white transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a0a0a] disabled:opacity-60 ${
+            className={`flex h-12 min-w-[120px] shrink-0 items-center justify-center rounded-control px-5 max-[409px]:px-3.5 text-[12px] font-semibold uppercase tracking-[0.14em] text-white transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a0a0a] disabled:opacity-60 ${
               pairsLeft ? "bg-[#6b6b6b] hover:bg-[#555555]" : "bg-cta hover:bg-cta-hover"
             }`}
           >
@@ -2685,7 +2722,7 @@ function ProductPage() {
             <p className="truncate text-[12px] font-medium uppercase tracking-[0.06em] text-[#0a0a0a]">
               {node.title}
             </p>
-            <p data-clarity-unmask="true" className="text-[15px] font-semibold leading-tight text-[#0a0a0a]">
+            <BarPrice {...chosen}>
               {payLabel ?? `${count} pairs`}
               {payLabel && count > 1 && (
                 <span className="text-[12px] font-normal text-[#555555]">
@@ -2693,7 +2730,7 @@ function ProductPage() {
                   · {count} {bundle ? "pairs" : "items"}
                 </span>
               )}
-            </p>
+            </BarPrice>
           </div>
           <button
             onClick={handleAdd}

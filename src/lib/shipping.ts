@@ -223,6 +223,16 @@ export function freeShippingThreshold(currency: string): number {
   return Math.ceil(raw / step) * step;
 }
 
+/** v273: Shopify converts the £60 at the day's rate, and the figures above are rounded
+ *  up from it (27 Dec 2026: free from about $77, €72 and C$111). So a bag a little
+ *  below one of them may be sent free already, and only Shopify can say. In pounds
+ *  and Australian dollars the figures are Shopify's own. */
+export function maybeSentFree(payable: number, currency: string): boolean {
+  if (["GBP", "AUD"].includes(currency.toUpperCase())) return false;
+  const threshold = freeShippingThreshold(currency);
+  return payable < threshold && payable >= threshold * 0.85;
+}
+
 /*
  * The bag's free-shipping standing: ONE rule for the bag drawer and the
  * product page's progress box, so the two can never disagree. `payable` is
