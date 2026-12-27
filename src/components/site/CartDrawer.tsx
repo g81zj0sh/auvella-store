@@ -685,7 +685,7 @@ export function CartDrawer() {
               {/* ── Sticky footer ───────────────────────────────────── */}
               <div className="flex-shrink-0 border-t border-border bg-cream px-6 pt-4 pb-5 space-y-3 low:space-y-1.5 low:pt-2.5 low:pb-3">
                 {arrival && (
-                  <div className="text-[12px] leading-relaxed text-cocoa">
+                  <div className="text-[length:clamp(11px,3.08vw,12px)] leading-relaxed text-cocoa">
                     <p>{arrival.arrives}</p>
                     {arrival.christmas && <p>{arrival.christmas}</p>}
                   </div>
