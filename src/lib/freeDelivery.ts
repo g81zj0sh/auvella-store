@@ -5,8 +5,9 @@ import type { Country } from "@/lib/shipping";
  * v224: free delivery on 2+ items, and the 10-minute free-delivery offer
  * (owner's brief from the ads chat, 31 Oct 2026).
  *
- * Delivery is priced only at checkout - Shopify's rate, £4.98, free from £60
- * (lib/shipping). On top of that:
+ * Delivery costs what Shopify charges, free from £60 (lib/shipping). v273
+ * (owner, 27 Dec 2026): that price stands beside the product's own
+ * (lib/deliveryPrice); until then it was only named at checkout. On top of that:
  * - 2 or more items that count, or 5+ pairs of underwear: free, always
  *   (FREE_DELIVERY_CODE).
  * - Until OFFER_ENDS, a bag that would otherwise pay gets free delivery if
