@@ -10,6 +10,7 @@ import { adLandingTarget, canSwapAddress, withAddressSwap } from "./lib/adLandin
 import { withTopSlider } from "./lib/topSliderServer";
 import { productViews } from "./lib/productViewsApi";
 import { countryApi } from "./lib/countryApi";
+import { deliveryApi, primeHomeDelivery } from "./lib/deliveryPriceServer";
 import { primeReviews, productPageHandle, reviewsApi } from "./lib/reviewsServer";
 import { countSteps } from "./lib/stepCounterApi";
 import { stepReport } from "./lib/stepReport";
@@ -110,7 +111,8 @@ async function renderPage(request: Request, env: unknown, ctx: unknown, source: 
   // visitors then cost no render at all, which is what kept tipping the
   // Worker over its resource limits (Cloudflare 1102) under load.
   const url = new URL(request.url);
-  const cache = isCacheableRequest(request, url) ? edgeCache() : null;
+  const isPage = isCacheableRequest(request, url);
+  const cache = isPage ? edgeCache() : null;
   // v231: one copy per Black Friday phase (lib/blackFriday). v235: and per
   // UK day, so no page shows yesterday's delivery dates (lib/ukDay).
   const now = Date.now();
@@ -124,11 +126,14 @@ async function renderPage(request: Request, env: unknown, ctx: unknown, source: 
     }
   }
 
-  // v210: a product page renders with its reviews (lib/reviewsServer).
+  // v210: a product page renders with its reviews (lib/reviewsServer). v273: and
+  // every page with the UK's delivery price (lib/deliveryPriceServer).
   const reviewHandle = productPageHandle(url);
-  if (reviewHandle) {
-    await primeReviews(reviewHandle, workerBindings(source, env), workerWaitUntil(source, ctx));
-  }
+  const waitUntil = workerWaitUntil(source, ctx);
+  const [delivery] = await Promise.all([
+    isPage ? primeHomeDelivery(url, waitUntil) : null,
+    reviewHandle ? primeReviews(reviewHandle, workerBindings(source, env), waitUntil) : null,
+  ]);
 
   const handler = await getServerEntry();
   const response = await normalizeCatastrophicSsrResponse(
@@ -137,7 +142,7 @@ async function renderPage(request: Request, env: unknown, ctx: unknown, source: 
 
   if (!cache || !key || !isCacheableResponse(response)) return unmarked(response);
   // v263: only a page with all its products and prices is kept for everyone.
-  const whole = isWhole(response);
+  const whole = isWhole(response) && delivery !== null;
   if (!whole) {
     if (whole === false)
       console.warn("page not stored: some of its data didn't load", url.pathname);
@@ -158,6 +163,9 @@ export default {
       // place of the browser asking ipapi.co.
       const country = countryApi(request, new URL(request.url));
       if (country) return country;
+      // v273: what Shopify charges to send one bodysuit to a country.
+      const delivery = await deliveryApi(request, new URL(request.url), ctx);
+      if (delivery) return delivery;
       // v208: "people viewed this in the last 24 hours" counts (D1).
       const views = await productViews(request, new URL(request.url), env);
       if (views) return views;
