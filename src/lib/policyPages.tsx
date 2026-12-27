@@ -252,6 +252,8 @@ export const PAGES: Record<string, { title: string; description: string; body: R
           on 2 or more items isn't available for delivery to Australia.
         </P>
         <H2>Delivery times</H2>
+        {/* v273 (owner, 27 Dec 2026). */}
+        <P>Orders are sent from China.</P>
         <P>
           Delivery times below are courier transit, counted in business days from dispatch
           — add the {PROCESSING_LABEL} day processing window above for the time from ordering.
