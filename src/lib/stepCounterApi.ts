@@ -23,9 +23,11 @@ export const STEPS = ["page", "product", "size", "added", "bag", "checkout"] as 
     page's path, or "checkout" for a visit that went on to Shopify's checkout. */
 export const LEFT = "left";
 export const DEPTHS = [0, 25, 50, 75, 100] as const;
-/** v273 (owner, 27 Dec 2026): a visit through an ad's own link (?ref=ad-...), counted
-    as soon as the page is there, scrolled or not. No other visit has it. */
+/** v273 (owner, 27 Dec 2026): two steps of visits through an ad's own link
+    (?ref=ad-...), and of no other: counted as soon as the page is there, and at the
+    first scroll, tap or key press. */
 export const OPENED = "opened";
+export const WENT_ON = "on";
 const AD = /^ref:ad-/;
 
 const LIVE_HOST = "auvellawear.com";
@@ -121,8 +123,8 @@ export function readMessage(text: string, now: number): Message | null {
   for (const entry of steps as unknown[]) {
     const [step, product] = Array.isArray(entry) ? (entry as unknown[]) : [];
     if (typeof product !== "string" || !HANDLE.test(product)) return null;
-    if (step === OPENED ? product || !AD.test(from) : !(STEPS as readonly unknown[]).includes(step))
-      return null;
+    const ofAds = step === OPENED || step === WENT_ON;
+    if (ofAds ? product || !AD.test(from) : !(STEPS as readonly unknown[]).includes(step)) return null;
     rows.set(`${step} ${product}`, [step as string, product, 0, 1]);
   }
   const left = leftRow(raw.left, 1);

@@ -11,7 +11,7 @@
  * leave it out. To change the key: make a new one and put its SHA-256 here.
  */
 
-import { DEPTHS, LEFT, OPENED, STEPS } from "@/lib/stepCounterApi";
+import { DEPTHS, LEFT, OPENED, STEPS, WENT_ON } from "@/lib/stepCounterApi";
 import { ukDayOf } from "@/lib/ukDay";
 import { within, workerBindings, type D1Database } from "@/lib/workerEnv";
 
@@ -85,7 +85,7 @@ function pageName(place: string): string {
 }
 function sourceName(source: string): string {
   return source.startsWith("ref:")
-    ? `Creator link: ${source.slice(4)}`
+    ? `${source.startsWith("ref:ad-") ? "Ad" : "Creator"} link: ${source.slice(4)}`
     : (SOURCE_LABELS[source] ?? source);
 }
 function countryName(code: string): string {
@@ -152,7 +152,7 @@ function load(db: D1Database, since: string, f: Filters): Promise<[Total[], Choi
     read<AdVisits>(
       db,
       `SELECT day, source, step, SUM(visits) AS visits FROM visit_totals
-       WHERE day >= ?${chosen} AND source LIKE 'ref:ad-%' AND place = '' AND step IN ('page', '${OPENED}')
+       WHERE day >= ?${chosen} AND source LIKE 'ref:ad-%' AND step IN ('${OPENED}', '${WENT_ON}')
        GROUP BY day, source, step`,
       values,
     ),
@@ -174,7 +174,7 @@ const heads = (labels: [string, string][]) =>
 function stepRows(totals: Total[]): string {
   const rows = new Map<string, Map<string, number>>([["", new Map()]]);
   for (const t of totals) {
-    if (t.step === LEFT || t.step === OPENED) continue;
+    if ([LEFT, OPENED, WENT_ON].includes(t.step)) continue;
     const row = rows.get(t.place) ?? new Map<string, number>();
     rows.set(t.place, row.set(t.step, (row.get(t.step) ?? 0) + t.visits));
   }
@@ -196,8 +196,8 @@ function stepRows(totals: Total[]): string {
     .join("");
 }
 
-/** v273: each ad's own link: how many opened it, how many of those went on ("page":
-    they scrolled, tapped or typed), and how many didn't. */
+/** v273: each ad's own link: how many opened it, how many of those went on (they
+    scrolled, tapped or typed), and how many didn't. */
 function adRows(visits: AdVisits[]): string {
   const links = new Map<string, { opened: number; on: number }>();
   for (const v of visits) {
@@ -206,7 +206,6 @@ function adRows(visits: AdVisits[]): string {
     if (v.step === OPENED) link.opened += v.visits;
     else link.on += v.visits;
   }
-  // None opened: from the days before this was counted.
   const rows = [...links].filter(([, { opened }]) => opened > 0).sort(([, a], [, b]) => b.opened - a.opened);
   const line = (name: string, opened: number, on: number, all = false) => {
     const left = Math.max(0, opened - on);
@@ -337,7 +336,7 @@ function report(today: string, f: Filters, totals: Total[], choices: Choice[], a
     .filter(([, rows]) => rows);
   const ads = !adTotal
     ? ""
-    : `<h2>Ad links</h2><p>Visits through a link with ?ref=ad-… in it, in these ${f.days} days. Opened: the page was there. Went on: they then scrolled, tapped or typed. Left straight away: they didn't.</p>${adTable(
+    : `<h2>Ad links</h2><p>Visits through a link with ?ref=ad-… in it, in these ${f.days} days. Opened: the page was there. Went on: they then scrolled, tapped or typed. Left straight away: they didn't, or they were gone before the page was ready.</p>${adTable(
         `<tbody>${adTotal}</tbody>`,
       )}<details><summary>Day by day</summary>${adTable(adDays.map(([d, rows]) => group(dayTitle(d), rows, 4)).join(""))}</details><h2>Every step</h2>`;
   const steps = `<table>${head}${group(`Last ${f.days} days together`, stepRows(totals))}${days

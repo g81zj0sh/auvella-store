@@ -21,8 +21,8 @@ import { perkKindOf } from "@/lib/perks";
  * better one visit too few than one counted twice.
  *
  * v273 (owner, 27 Dec 2026): a visit through an ad's own link (?ref=ad-...) also
- * counts "opened", without waiting for a touch (OPENED_SCRIPT). Taken together
- * with "page" it says how many of them leave straight away.
+ * counts "opened", without waiting for a touch (OPENED_SCRIPT), and "on" at the
+ * first touch. The two together say how many of them leave straight away.
  */
 
 declare global {
@@ -47,7 +47,7 @@ function seen(){if(d.visibilityState==="visible"){d.removeEventListener("visibil
 d.addEventListener("visibilitychange",seen);seen()
 }catch(e){}})(window,document)`;
 
-export type Step = "page" | "product" | "size" | "added" | "bag" | "checkout";
+export type Step = "page" | "product" | "size" | "added" | "bag" | "checkout" | "on";
 /** The page they were on, and how much of it they saw: 0, 25, 50, 75 or 100. */
 type Left = [page: string, depth: number];
 
@@ -79,6 +79,8 @@ const landing = (() => {
 /** They scrolled, tapped or typed. Until then nothing leaves this page. */
 let person = false;
 let began = 0;
+/** Back on a page left open for half an hour: a new visit, once they touch it. */
+let returned = false;
 const reachedSoFar = new Set<string>();
 let unsent: [Step, string][] = [];
 /** Where the server has them leaving so far. Going on after that moves it. */
@@ -207,6 +209,19 @@ function arrive(): void {
   reached("page");
 }
 
+/** The first touch. Through an ad's link, that's someone who went on; and one who is
+    back on a page left open has opened it now, not when they only looked at it. */
+function met(): void {
+  person = true;
+  began = Date.now();
+  if (window.__countOpened) {
+    if (returned) window.__countOpened();
+    reached("on");
+  }
+  returned = false;
+  soon();
+}
+
 function startAgain(): void {
   clearTimeout(sending);
   sending = undefined;
@@ -216,7 +231,7 @@ function startAgain(): void {
   sentLeft = undefined;
   checkoutAt = 0;
   lowest = 0;
-  window.__countOpened?.();
+  returned = true;
   arrive();
   const product = /^\/product\/([^/]+)$/.exec(page)?.[1];
   if (product) reached("product", [product]);
@@ -242,11 +257,8 @@ export const startStepCounter = quietly((router: AnyRouter): void => {
 
   const touched = quietly((event: Event) => {
     if (!event.isTrusted) return;
-    if (!person) {
-      person = true;
-      began = Date.now();
-      soon();
-    } else if (checkoutAt && Date.now() - checkoutAt > CHECKOUT_MS) {
+    if (!person) met();
+    else if (checkoutAt && Date.now() - checkoutAt > CHECKOUT_MS) {
       // Back in the shop, or checkout never opened.
       checkoutAt = 0;
       soon();
@@ -257,11 +269,7 @@ export const startStepCounter = quietly((router: AnyRouter): void => {
     window.addEventListener(kind, touched, { capture: true, passive: true });
   }
   // They scrolled before the main script was there (lib/firstScroll).
-  if (window.__beforeWaking?.moved) {
-    person = true;
-    began = Date.now();
-    soon();
-  }
+  if (window.__beforeWaking?.moved) met();
 
   const scrolled = () => {
     looking ??= setTimeout(
