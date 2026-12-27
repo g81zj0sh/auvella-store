@@ -13,7 +13,8 @@ const POLICY_MAP: Record<string, string> = {
   "shipping-policy": "shipping",
   "contact-information": "contact",
   "subscription-policy": "terms",
-  "legal-notice": "terms",
+  // v273: its own page (routes/pages.legal-notice). Until then the terms.
+  "legal-notice": "legal-notice",
 };
 
 export const Route = createFileRoute("/policies/$slug")({

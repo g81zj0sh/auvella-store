@@ -283,6 +283,7 @@ const DICT: Record<string, string[]> = {
   "Rated by Auvella customers": ["Évalué par les clientes Auvella", "Calificado por clientes de Auvella", "Bewertet von Auvella-Kundinnen", "Valutato dalle clienti Auvella", "Beoordeeld door Auvella-klanten", "Avaliado pelos clientes Auvella", "تقييم من عميلات أوفيلا", "由Auvella顾客评分", "Auvellaのお客様による評価"],
   Privacy: ["Confidentialité", "Privacidad", "Datenschutz", "Privacy", "Privacy", "Privacidade", "الخصوصية", "隐私", "プライバシー"],
   Terms: ["Conditions", "Términos", "Bedingungen", "Termini", "Voorwaarden", "Termos", "الشروط", "条款", "利用規約"],
+  "Legal notice": ["Mentions légales", "Aviso legal", "Impressum", "Note legali", "Juridische kennisgeving", "Informação legal", "إشعار قانوني", "法律声明", "法的表示"],
   Accessibility: ["Accessibilité", "Accesibilidad", "Barrierefreiheit", "Accessibilità", "Toegankelijkheid", "Acessibilidade", "إمكانية الوصول", "无障碍", "アクセシビリティ"],
 
   // Featured article titles

@@ -38,6 +38,17 @@ function Email() {
   );
 }
 
+/** v273 (owner): who runs the shop (routes/pages.legal-notice). */
+function LegalNoticeLink() {
+  return (
+    <P>
+      <Link to="/pages/legal-notice" className="underline underline-offset-2">
+        Legal notice
+      </Link>
+    </P>
+  );
+}
+
 /* description (v188): the page's meta description, a summary of what the
    page itself says - no claim that isn't in its body. */
 export const PAGES: Record<string, { title: string; description: string; body: React.ReactNode }> = {
@@ -158,6 +169,7 @@ export const PAGES: Record<string, { title: string; description: string; body: R
           our whole support team and keeps a written record of everything we agree — which
           means faster, more reliable resolutions for you.
         </P>
+        <LegalNoticeLink />
       </>
     ),
   },
@@ -580,6 +592,7 @@ export const PAGES: Record<string, { title: string; description: string; body: R
         <P>
           Auvella — <Email />
         </P>
+        <LegalNoticeLink />
       </>
     ),
   },
