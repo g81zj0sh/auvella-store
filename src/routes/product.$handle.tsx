@@ -2413,6 +2413,7 @@ function ProductPage() {
                     totalAt(tierUnitPrices(t), t.percent) >= freeShippingThreshold(currency)
                   }
                   freeDeliveryFromTwo={freeFromTwo}
+                  deliveryAmount={delivery.amount}
                   paysDelivery={(t) => {
                     const total = totalAt(tierUnitPrices(t), t.percent);
                     return sentFree(t.quantity, total) ? null : { price: total, currency, two: freeFromTwo };
