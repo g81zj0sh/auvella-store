@@ -268,6 +268,9 @@ export function Footer() {
             <span className="text-[#DDDDDD]">|</span>
             <Link to="/pages/$slug" params={{ slug: "terms" }} className="transition-colors hover:text-[#0a0a0a]">Terms</Link>
             <span className="text-[#DDDDDD]">|</span>
+            {/* v273 (owner): who runs the shop, read live from Shopify. */}
+            <Link to="/pages/legal-notice" className="transition-colors hover:text-[#0a0a0a]">Legal notice</Link>
+            <span className="text-[#DDDDDD]">|</span>
             <Link to="/pages/$slug" params={{ slug: "returns" }} className="transition-colors hover:text-[#0a0a0a]">Returns</Link>
             <span className="text-[#DDDDDD]">|</span>
             <Link to="/pages/$slug" params={{ slug: "shipping" }} className="transition-colors hover:text-[#0a0a0a]">Shipping</Link>
