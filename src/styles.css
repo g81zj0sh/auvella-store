@@ -4,6 +4,8 @@
 @import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
+/* v273: a screen this low is a phone held sideways. */
+@custom-variant low (@media (max-height: 480px));
 
 /*
  * v205: Cormorant Garamond and DM Sans, self-hosted. These are the exact
