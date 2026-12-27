@@ -63,7 +63,7 @@ interface Props {
   /** v273: what delivery costs otherwise, e.g. "£4.98"; null when there is no price to name. */
   deliveryAmount?: string | null;
   /** v273: for a tier that isn't sent free by itself, its price with delivery. */
-  paysDelivery?: (tier: MultiBuyTier) => { price: number; currency: string; two: boolean } | null;
+  paysDelivery?: (tier: MultiBuyTier) => { price: number; currency: string } | null;
   /** v231: false where the free gifts don't apply (lib/perks: the Buy 2
       products only) - two bodysuits get the Black Friday cards without them. */
   perks?: boolean;
@@ -197,7 +197,7 @@ export function MultiBuySelector({
                 </span>
               </span>
               {pays && (
-                <WithDelivery {...pays} className="mt-2 text-[16px] font-semibold leading-snug text-[#0a0a0a]" />
+                <WithDelivery {...pays} className="mt-1.5 pl-8 text-[16px] font-semibold leading-snug text-[#0a0a0a]" />
               )}
               {band && (
                 /* Gift band, full width across the card's foot (inner radius:
