@@ -235,11 +235,11 @@ export const PAGES: Record<string, { title: string; description: string; body: R
             <strong>United Kingdom, United States and international</strong> — £4.98 flat rate
           </LI>
           <LI>
-            <strong>Australia</strong> — £7.38 flat rate
+            <strong>Australia</strong> — A$15.00 flat rate
           </LI>
           <LI>
-            <strong>Free shipping on all orders of £{FREE_SHIPPING_GBP} or more</strong>{" "}
-            — this applies everywhere we ship, including Australia. If you pay in another
+            <strong>Free shipping on all orders of £{FREE_SHIPPING_GBP} or more</strong>, everywhere
+            we ship except Australia, where it's free from A$120. If you pay in another
             currency, the £{FREE_SHIPPING_GBP} is converted automatically at checkout.
           </LI>
         </ul>
