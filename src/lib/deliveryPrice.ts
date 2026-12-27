@@ -125,7 +125,8 @@ export function useDelivery() {
   /** undefined: on its way. null: there is no price. An amount of 0: free for everybody. */
   const price = said && !said.currency ? null : said;
   const named = price && price.amount > 0 ? price : null;
-  const threshold = freeShippingThresholdFmt(shown);
+  /* Australia's free rate is its own, in its own money, whatever currency she reads in. */
+  const threshold = freeShippingThresholdFmt(code === "AU" ? "AUD" : shown);
   /** An amount as the page shows it, so that what stands on the page adds up. */
   const inShown = (amount: number, currency: string) =>
     Number(convertPrice(amount, currency, shown).toFixed(shown === "JPY" ? 0 : 2));
@@ -135,6 +136,8 @@ export function useDelivery() {
     price,
     inShown,
     say,
+    /** "£60": sent free from there, by the country's own rate. */
+    threshold,
     /** "£4.98", or null while there is none to name. */
     amount: named && say(inShown(named.amount, named.currency)),
     /** The free rule after a price: `two` for pages where 2 items are sent free. */
