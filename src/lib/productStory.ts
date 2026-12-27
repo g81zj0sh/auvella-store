@@ -49,16 +49,18 @@ const SPECIFIC: Array<{ test: RegExp; point: string }> = [
   { test: /adjustable straps|straps adjust|detachable/i, point: "Straps that adjust or come off" },
   { test: /padded cups/i, point: "Soft padded cups for shape" },
   { test: /quick-dry|quick dry|dries fast|dries quickly/i, point: "Dries fast" },
-  { test: /long sleeves|long-sleeve|long sleeve/i, point: "Long sleeves for cover and warmth" },
+  // v273 (owner, 27 Dec 2026): "for cover" only, no promise of warmth.
+  { test: /long sleeves|long-sleeve|long sleeve/i, point: "Long sleeves for cover" },
 ];
 
 // True of every product, store-wide - except returns, which final-sale
 // products (underwear, the eye mask; see returnsPolicy.ts) don't have.
 const RETURNS_POINT = "Tracked delivery and 30-day returns";
 const BRAND: WhyPoint[] = [
+  // v273 (owner, 27 Dec 2026): no "The price you see is the price you pay" any
+  // more, here and in the table below: delivery comes on top of one item's price.
   "Honest details on every page — including what it won't do",
   RETURNS_POINT,
-  "The price you see is the price you pay, in your currency",
 ];
 
 export function whyPoints(
@@ -223,7 +225,6 @@ export function comparisonRows(
   if (fabrics(descriptionHtml).some((f) => f.tag === "Stretch")) rows.push({ label: "Stretch that springs back", others: "yes" });
   rows.push({ label: "An honest fit note on the page", others: "not-always" });
   if (opts.sized !== false) rows.push({ label: "Sizes mapped to real measurements", others: "not-always" });
-  rows.push({ label: "The price you see is the price you pay", others: "not-always" });
   rows.push({
     label: opts.finalSale
       ? "Tracked delivery"
@@ -306,7 +307,6 @@ export function actionHeadline(descriptionHtml: string | null | undefined, title
     "Ties you set yourself, for your own fit": ["A fit that's", "yours to set"],
     "Soft padded cups for shape": ["Shape that", "stays soft"],
     "Dries fast": ["Made to", "dry fast"],
-    "Long sleeves for cover and warmth": ["Made for", "cooler days"],
     "No boning": ["Made to", "move with you"],
     "Fleece-lined": ["Made to", "keep you warm"],
     "Straps that adjust or come off": ["Straps that", "work for you"],
