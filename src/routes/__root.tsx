@@ -36,7 +36,7 @@ import { captureCreatorRef, onCreatorRef } from "@/lib/creatorRef";
 import { applyCreatorRefToCart } from "@/lib/shopify";
 import { SHOP_LINKS } from "@/lib/focusStore";
 import { BEFORE_WAKING_SCRIPT } from "@/lib/firstScroll";
-import { startStepCounter } from "@/lib/stepCounter";
+import { OPENED_SCRIPT, startStepCounter } from "@/lib/stepCounter";
 // Side-effect import: captures the session's entry path before any route renders.
 import "@/lib/landing";
 
@@ -194,6 +194,8 @@ function RootShell({ children }: { children: ReactNode }) {
         {children}
         {/* v263: notes a scroll before the main script is there. */}
         <ScriptOnce>{BEFORE_WAKING_SCRIPT}</ScriptOnce>
+        {/* v273: counts a visit through an ad's own link as opened. */}
+        <ScriptOnce>{OPENED_SCRIPT}</ScriptOnce>
         <Scripts />
       </body>
     </html>

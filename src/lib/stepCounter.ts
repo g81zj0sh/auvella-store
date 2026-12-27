@@ -19,9 +19,35 @@ import { perkKindOf } from "@/lib/perks";
  * The shop never waits for it: messages go out by sendBeacon, and anything that
  * goes wrong in here stays in here. A message that gets lost isn't sent again:
  * better one visit too few than one counted twice.
+ *
+ * v273 (owner, 27 Dec 2026): a visit through an ad's own link (?ref=ad-...) also
+ * counts "opened", without waiting for a touch (OPENED_SCRIPT), and "on" at the
+ * first touch. The two together say how many of them leave straight away.
  */
 
-export type Step = "page" | "product" | "size" | "added" | "bag" | "checkout";
+declare global {
+  interface Window {
+    /** Counts this visit through an ad's link as opened; there for no other visit. */
+    __countOpened?: () => void;
+  }
+}
+
+/** At the end of every page's HTML (routes/__root), so that it counts whoever is
+    gone again before the main script is there. Only once the page can be seen: not
+    while a browser prepares it, or in a tab nobody has looked at yet. */
+export const OPENED_SCRIPT = `(function(w,d){try{
+var q=new URLSearchParams(location.search),ref=(q.get("ref")||"").trim().toLowerCase();
+if(!/^ad-[a-z0-9_-]{1,27}$/.test(ref)||q.get("test")==="1"||navigator.webdriver)return;
+w.__countOpened=function(){try{
+var m=JSON.stringify({age:0,device:matchMedia("(pointer: coarse)").matches?"phone":"computer",from:"ref:"+ref,steps:[["opened",""]]});
+if(location.hostname!=="auvellawear.com")console.debug("[step counter] not the live site. Would send: "+m);
+else if(!(navigator.sendBeacon&&navigator.sendBeacon("/api/steps",m)))fetch("/api/steps",{method:"POST",body:m,keepalive:true}).catch(function(){})
+}catch(e){}};
+function seen(){if(d.visibilityState==="visible"){d.removeEventListener("visibilitychange",seen);w.__countOpened()}}
+d.addEventListener("visibilitychange",seen);seen()
+}catch(e){}})(window,document)`;
+
+export type Step = "page" | "product" | "size" | "added" | "bag" | "checkout" | "on";
 /** The page they were on, and how much of it they saw: 0, 25, 50, 75 or 100. */
 type Left = [page: string, depth: number];
 
@@ -53,6 +79,8 @@ const landing = (() => {
 /** They scrolled, tapped or typed. Until then nothing leaves this page. */
 let person = false;
 let began = 0;
+/** Back on a page left open for half an hour: a new visit, once they touch it. */
+let returned = false;
 const reachedSoFar = new Set<string>();
 let unsent: [Step, string][] = [];
 /** Where the server has them leaving so far. Going on after that moves it. */
@@ -181,6 +209,19 @@ function arrive(): void {
   reached("page");
 }
 
+/** The first touch. Through an ad's link, that's someone who went on; and one who is
+    back on a page left open has opened it now, not when they only looked at it. */
+function met(): void {
+  person = true;
+  began = Date.now();
+  if (window.__countOpened) {
+    if (returned) window.__countOpened();
+    reached("on");
+  }
+  returned = false;
+  soon();
+}
+
 function startAgain(): void {
   clearTimeout(sending);
   sending = undefined;
@@ -190,6 +231,7 @@ function startAgain(): void {
   sentLeft = undefined;
   checkoutAt = 0;
   lowest = 0;
+  returned = true;
   arrive();
   const product = /^\/product\/([^/]+)$/.exec(page)?.[1];
   if (product) reached("product", [product]);
@@ -215,11 +257,8 @@ export const startStepCounter = quietly((router: AnyRouter): void => {
 
   const touched = quietly((event: Event) => {
     if (!event.isTrusted) return;
-    if (!person) {
-      person = true;
-      began = Date.now();
-      soon();
-    } else if (checkoutAt && Date.now() - checkoutAt > CHECKOUT_MS) {
+    if (!person) met();
+    else if (checkoutAt && Date.now() - checkoutAt > CHECKOUT_MS) {
       // Back in the shop, or checkout never opened.
       checkoutAt = 0;
       soon();
@@ -230,11 +269,7 @@ export const startStepCounter = quietly((router: AnyRouter): void => {
     window.addEventListener(kind, touched, { capture: true, passive: true });
   }
   // They scrolled before the main script was there (lib/firstScroll).
-  if (window.__beforeWaking?.moved) {
-    person = true;
-    began = Date.now();
-    soon();
-  }
+  if (window.__beforeWaking?.moved) met();
 
   const scrolled = () => {
     looking ??= setTimeout(
