@@ -8,6 +8,8 @@
  * send it. Nobody ever sees that cart, and nothing is ordered.
  *
  *   GET /api/delivery?country=US   { amount: 7, currency: "USD", at: <when> }
+ *   GET /api/delivery?country=US&bag=<variant>:2,<variant>:1&code=WELCOME10
+ *                                  the same for exactly that bag, asked each time
  *
  * The UK's price is in every page as it leaves the server (server.ts), the
  * others are asked for by the browser. A price is asked for again after
@@ -48,7 +50,10 @@ const PIECES = `query DeliverySample($handle: String!, $country: CountryCode!) @
 }`;
 const PRICE = `mutation DeliveryPrice($cart: CartInput!, $country: CountryCode!) @inContext(country: $country) {
   cartCreate(input: $cart) {
-    cart { deliveryGroups(first: 1) { nodes { deliveryOptions { estimatedCost { amount currencyCode } } } } }
+    cart {
+      deliveryGroups(first: 1) { nodes { deliveryOptions { estimatedCost { amount currencyCode } } } }
+      discountAllocations { targetType discountedAmount { amount } }
+    }
   }
 }`;
 
@@ -60,9 +65,32 @@ type Pieces = {
 };
 type Priced = {
   cartCreate: {
-    cart: { deliveryGroups: { nodes: { deliveryOptions: { estimatedCost: Money }[] }[] } } | null;
+    cart: {
+      deliveryGroups: { nodes: { deliveryOptions: { estimatedCost: Money }[] }[] };
+      discountAllocations: { targetType: string; discountedAmount: { amount: string } }[];
+    } | null;
   } | null;
 };
+type Line = { merchandiseId: string; quantity: number };
+
+/** Each question for a whole bag is a cart at Shopify: only from the shop's own pages,
+ *  and so many a minute per server. Then the bag names no delivery price. */
+const MAX_BAGS_A_MINUTE = 60;
+let minute = 0;
+let bags = 0;
+function roomForBag(request: Request): boolean {
+  const from = request.headers.get("sec-fetch-site");
+  if (from && from !== "same-origin") return false;
+  const now = Math.floor(Date.now() / MINUTE);
+  if (now !== minute) {
+    minute = now;
+    bags = 0;
+  }
+  return ++bags <= MAX_BAGS_A_MINUTE;
+}
+
+/** A bag in the address: up to 30 lines. */
+const BAG = /^\d{6,20}:\d{1,3}(,\d{6,20}:\d{1,3}){0,29}$/;
 
 const held = new Map<string, DeliveryPrice>();
 const askedAt = new Map<string, number>();
@@ -91,11 +119,16 @@ async function priceFromShopify(country: string): Promise<DeliveryPrice> {
     .flatMap((p) => p.variants.nodes)
     .filter((v) => v.availableForSale)
     .sort((a, b) => Number(a.price.amount) - Number(b.price.amount))[0];
-  if (!piece) throw new Error("no bodysuit to ask with");
+  return piece ? sending(country, [{ merchandiseId: piece.id, quantity: 1 }]) : noPrice();
+}
+
+/** What Shopify charges to send these there, with these discount codes on the cart. */
+async function sending(country: string, lines: Line[], codes: string[] = []): Promise<DeliveryPrice> {
   const { cartCreate } = await askShopify<Priced>(PRICE, {
     country,
     cart: {
-      lines: [{ merchandiseId: piece.id, quantity: 1 }],
+      lines,
+      discountCodes: codes,
       buyerIdentity: { countryCode: country },
       delivery: {
         addresses: [
@@ -111,11 +144,17 @@ async function priceFromShopify(country: string): Promise<DeliveryPrice> {
   const cheapest = (cartCreate?.cart?.deliveryGroups.nodes ?? [])
     .flatMap((group) => group.deliveryOptions.map((option) => option.estimatedCost))
     .sort((a, b) => Number(a.amount) - Number(b.amount))[0];
-  const amount = Number(cheapest?.amount);
-  // Free for everybody is no price to name: the pages then say what they said before v273.
-  if (!(amount > 0)) throw new Error("no delivery price in Shopify's answer");
+  if (!cheapest) return noPrice();
+  const off = (cartCreate?.cart?.discountAllocations ?? [])
+    .filter((d) => d.targetType === "SHIPPING_LINE")
+    .reduce((sum, d) => sum + Number(d.discountedAmount.amount), 0);
+  const amount = Math.max(0, Math.round((Number(cheapest.amount) - off) * 100) / 100);
   return { amount, currency: cheapest.currencyCode, at: Date.now() };
 }
+
+/** Shopify's answer, too: it names no price (all bodysuits sold out, say). The pages
+    then say what they said before v273, and may be kept like any other. */
+const noPrice = (): DeliveryPrice => ({ amount: 0, currency: "", at: Date.now() });
 
 /** Cloudflare's store in this place, shared by its servers; none outside Workers. */
 function store(): Cache | null {
@@ -210,6 +249,23 @@ export async function deliveryApi(request: Request, url: URL, ctx?: unknown): Pr
     return answer({ error: "method" }, 405, "no-store", { allow: "GET, HEAD" });
   const country = url.searchParams.get("country") ?? "";
   if (!COUNTRIES.some((c) => c.code === country)) return answer({ error: "country" }, 404);
+  const bag = url.searchParams.get("bag");
+  if (bag !== null) {
+    const codes = url.searchParams.getAll("code");
+    if (!BAG.test(bag) || codes.length > 5 || codes.some((c) => c.length > 64))
+      return answer({ error: "bag" }, 400);
+    if (!roomForBag(request)) return answer({ error: "busy" }, 503);
+    const lines = bag.split(",").map((line): Line => {
+      const [variant, quantity] = line.split(":");
+      return { merchandiseId: `gid://shopify/ProductVariant/${variant}`, quantity: Number(quantity) };
+    });
+    try {
+      return answer(await sending(country, lines, codes), 200);
+    } catch (error) {
+      console.error("delivery price of a bag not known", country, error);
+      return answer({ error: "unavailable" }, 503);
+    }
+  }
   const price = await prime(url.origin, country, workerWaitUntil(request, ctx), API_OLDEST_MS, API_WAIT_MS);
   return price ? answer(price, 200, "public, max-age=300") : answer({ error: "unavailable" }, 503);
 }
