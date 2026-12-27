@@ -1642,8 +1642,11 @@ function ProductPage() {
         <div className="px-5 pb-4 pt-6 lg:hidden">
           {/* Breadcrumb and rating share one fixed-height line directly
               above the title, so the badge arriving after the reviews load
-              doesn't push the page down. */}
-          <div className="flex min-h-[34px] items-center justify-between gap-3">
+              doesn't push the page down. v273 (owner): where the two don't
+              fit side by side, the rating goes under the breadcrumb. Held in
+              one line, it made the page wider than a phone, and Checkout in
+              the bag slipped off the screen. */}
+          <div className="flex min-h-[34px] flex-wrap items-center justify-between gap-x-3 gap-y-1">
             <Crumbs bodysuit={crumbBodysuit} linkClass="" />
             <RatingBadge average={reviewAvg} count={badgeCount} large />
           </div>
@@ -1951,8 +1954,9 @@ function ProductPage() {
           <div className="mx-auto flex w-full max-w-[480px] flex-col lg:mx-0 lg:block">
             <div className="hidden lg:block">
             {/* Breadcrumb and rating on one fixed-height line directly above
-                the title (no jump when the reviews load). */}
-            <div className="flex min-h-[34px] items-center justify-between gap-4">
+                the title (no jump when the reviews load); under each other
+                where the column is too narrow (v273). */}
+            <div className="flex min-h-[34px] flex-wrap items-center justify-between gap-x-4 gap-y-1">
               <Crumbs
                 bodysuit={crumbBodysuit}
                 linkClass="underline-offset-4 transition-colors hover:text-[#0a0a0a] hover:underline"
