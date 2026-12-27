@@ -96,11 +96,15 @@ export const PAGES: Record<string, { title: string; description: string; body: R
           <li><strong>Loungewear</strong> &mdash; cut relaxed, so most people stay with their usual size.</li>
         </ul>
 
+        {/* v273 (owner, 27 Dec 2026): exchanges and the return post as on the Returns page
+            (it said they were free). */}
         <p>
           Between two sizes, or the chart doesn't cover what you need?{" "}
           <Link to="/pages/$slug" params={{ slug: "contact" }} className="underline underline-offset-2">Contact us</Link>{" "}
-          with your measurements and we'll recommend a size. Exchanges are free within 30
-          days &mdash; see{" "}
+          with your measurements and we'll recommend a size. Need a different size after all?
+          Email us within 30 days of delivery &mdash; if the item is in stock we'll set up an
+          exchange; otherwise we'll refund you so you can reorder. You pay the return post,
+          unless it's faulty or wrong &mdash; see{" "}
           <Link to="/pages/$slug" params={{ slug: "returns" }} className="underline underline-offset-2">Returns &amp; Exchanges</Link>.
         </p>
       </>
@@ -340,8 +344,10 @@ export const PAGES: Record<string, { title: string; description: string; body: R
           We refund your original payment method within 5 working days of your return
           reaching us, and we email you when it's done. Never store credit or vouchers.
           Original shipping charges are non-refundable except for faulty or incorrect
-          items. Banks can take a few days to show a refund. If it hasn't appeared 5
-          working days after our refund email, contact us and we'll chase it.
+          items. If you're in the UK or EU and cancel within 14 days of getting your order,
+          we refund the standard delivery too. Banks can take a few days to show a refund.
+          If it hasn't appeared 5 working days after our refund email, contact us and we'll
+          chase it.
         </P>
         <H2>Exchanges</H2>
         <P>
