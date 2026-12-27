@@ -64,7 +64,7 @@ import {
   type BundleOffer,
 } from "@/lib/bodysuitBundles";
 import { BundleCards, FreeGifts, type GiftState } from "@/components/site/BodysuitBundles";
-import { WithDelivery } from "@/components/site/WithDelivery";
+import { BarPrice, PriceWithDelivery } from "@/components/site/WithDelivery";
 import { metaContentId, trackMetaEvent } from "@/lib/metaPixel";
 import { trackCheckoutTap } from "@/lib/metaCheckout";
 import { bagProducts, reached } from "@/lib/stepCounter";
@@ -875,11 +875,7 @@ function ProductPage() {
     };
     apply();
     window.addEventListener("resize", apply);
-    // v273: the delivery price can come, or take another line, while a bar is up.
-    const grown = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(apply);
-    for (const el of [mobileBarRef.current, desktopBarRef.current]) if (el) grown?.observe(el);
     return () => {
-      grown?.disconnect();
       window.removeEventListener("resize", apply);
       root.style.removeProperty("--buy-bar-h");
       root.style.removeProperty("scroll-padding-bottom");
@@ -1264,24 +1260,11 @@ function ProductPage() {
   const sentFree = (q: number, total: number) =>
     (inFreeDeliveryCountry(shipCountry.code) && deliveryCount([{ ...pendingLine, quantity: q }]).freeByRule) ||
     total >= freeShippingThreshold(currency);
-  /** v273 (owner): one of them with delivery, under the price in the price's own style. */
+  /** v273 (owner): one of them, under the name: "£34.99 · £39.97 with delivery". */
   const onePrice = bfOne ?? unitPrice;
-  const oneWithDelivery = (
-    <WithDelivery
-      price={onePrice}
-      currency={currency}
-      two={freeFromTwo}
-      free={sentFree(1, onePrice)}
-      className="mt-1 text-[22px] font-semibold leading-tight text-[#0a0a0a]"
-    />
-  );
+  const one = { price: onePrice, currency, two: freeFromTwo, free: sentFree(1, onePrice) };
   /** v273: the chosen selection with delivery, in both sticky bars. */
-  const barDelivery = {
-    price: payLabel === null ? null : payTotal,
-    currency,
-    two: freeFromTwo,
-    free: sentFree(count, payTotal),
-  };
+  const chosen = { price: payLabel === null ? null : payTotal, currency, free: sentFree(count, payTotal) };
   /* v245: a locked tile picks the smallest bundle that unlocks it. */
   const unlockBy: GiftState["unlockBy"] = {};
   if (bundleOffer) {
@@ -1681,14 +1664,14 @@ function ProductPage() {
           <h1 className={TITLE_CLASS}>{node.title}</h1>
           {bfOne !== null ? (
             <>
-              <p data-clarity-unmask="true" className="mt-1.5 text-[22px] font-semibold leading-tight text-[#0a0a0a]">
+              <PriceWithDelivery {...one} className="mt-1.5">
                 <span className="sr-only">Black Friday price </span>
                 {cur(bfOne)}
                 <span className="ml-2 text-[14px] font-normal text-[#6b6b6b] line-through">
                   <span className="sr-only">Today's price </span>
                   {cur(unitPrice)}
                 </span>
-              </p>
+              </PriceWithDelivery>
               <div className="mt-2.5">
                 <span data-offer-pill="" className={`${OFFER_PILL} px-2.5 py-[3px] font-semibold`}>
                   Black Friday · {BF_TIERS[0].percent}% off
@@ -1696,11 +1679,10 @@ function ProductPage() {
               </div>
             </>
           ) : (
-          <p data-clarity-unmask="true" className="mt-1.5 text-[22px] font-semibold leading-tight text-[#0a0a0a]">
+          <PriceWithDelivery {...one} className="mt-1.5">
             {cur(unitPrice)}
-          </p>
+          </PriceWithDelivery>
           )}
-          {oneWithDelivery}
           {bundleDeal && (
             <div className="mt-2.5">
               <span data-offer-pill="" className={`${OFFER_PILL} px-2.5 py-[3px] font-medium`}>
@@ -2000,14 +1982,14 @@ function ProductPage() {
 
             {bfOne !== null ? (
               <>
-                <p data-clarity-unmask="true" className="mt-2 text-[22px] font-semibold leading-tight text-[#0a0a0a]">
+                <PriceWithDelivery {...one} className="mt-2">
                   <span className="sr-only">Black Friday price </span>
                   {cur(bfOne)}
                   <span className="ml-2.5 text-[15px] font-normal text-[#6b6b6b] line-through">
                     <span className="sr-only">Today's price </span>
                     {cur(unitPrice)}
                   </span>
-                </p>
+                </PriceWithDelivery>
                 <div className="mt-3">
                   <span data-offer-pill="" className={`${OFFER_PILL} px-3 py-1 font-semibold`}>
                     Black Friday · {BF_TIERS[0].percent}% off
@@ -2015,11 +1997,10 @@ function ProductPage() {
                 </div>
               </>
             ) : (
-            <p data-clarity-unmask="true" className="mt-2 text-[22px] font-semibold leading-tight text-[#0a0a0a]">
+            <PriceWithDelivery {...one} className="mt-2">
               {cur(unitPrice)}
-            </p>
+            </PriceWithDelivery>
             )}
-            {oneWithDelivery}
 
             {bundleDeal && (
               <div className="mt-3">
@@ -2274,9 +2255,7 @@ function ProductPage() {
                       saving: saving > 0 ? cur(saving) : null,
                       // By the page's own day, so the server's cards and the first ones here match.
                       free: giftsAt(t.quantity, [], Date.parse(ukDay)),
-                      paysDelivery: sentFree(t.quantity, total)
-                        ? null
-                        : { price: total, currency, two: freeFromTwo },
+                      paysDelivery: sentFree(t.quantity, total) ? null : { price: total, currency },
                     };
                   })}
                   value={tier.quantity}
@@ -2416,7 +2395,7 @@ function ProductPage() {
                   deliveryAmount={delivery.amount}
                   paysDelivery={(t) => {
                     const total = totalAt(tierUnitPrices(t), t.percent);
-                    return sentFree(t.quantity, total) ? null : { price: total, currency, two: freeFromTwo };
+                    return sentFree(t.quantity, total) ? null : { price: total, currency };
                   }}
                   perks={duoPerks}
                   blackFridayEnds={blackFriday ? BF_ENDS : undefined}
@@ -2660,7 +2639,10 @@ function ProductPage() {
           barVisible ? "translate-y-0" : "translate-y-full"
         }`}
       >
-        <div className="flex items-center gap-3 px-4 py-2.5">
+        {/* v273 (owner): "£39.97 with delivery" in place of the price, on one line. So
+            narrow phones get a little more room for it: smaller gaps, a narrower
+            button, and under 360px no photo. */}
+        <div className="flex items-center gap-3 px-4 py-2.5 max-[409px]:gap-2">
           {barPhoto && (
             <img
               data-bar-photo=""
@@ -2670,14 +2652,14 @@ function ProductPage() {
               height={52}
               loading="lazy"
               decoding="async"
-              className="h-[52px] w-10 shrink-0 rounded-md object-cover object-[center_top]"
+              className="h-[52px] w-10 shrink-0 rounded-md object-cover object-[center_top] max-[359px]:hidden"
             />
           )}
-          <div className="min-w-0 flex-1">
+          <div className="@container min-w-0 flex-1">
             <p className="truncate text-[12px] font-medium uppercase tracking-[0.06em] text-[#0a0a0a]">
               {node.title}
             </p>
-            <p data-clarity-unmask="true" className="text-[15px] font-semibold leading-tight text-[#0a0a0a]">
+            <BarPrice {...chosen}>
               {payLabel ?? `${count} pairs`}
               {payLabel && count > 1 && (
                 <span className="text-[12px] font-normal text-[#555555]">
@@ -2685,7 +2667,7 @@ function ProductPage() {
                   · {count} {bundle ? "pairs" : "items"}
                 </span>
               )}
-            </p>
+            </BarPrice>
           </div>
           <button
             onClick={handleBuyNow}
@@ -2697,7 +2679,7 @@ function ProductPage() {
                   ? "Go to checkout"
                   : `Buy now: add ${count === 1 ? "this item" : `${count} ${bundle ? "pairs" : "items"}`} to your bag and go to checkout`
             }
-            className={`flex h-12 min-w-[120px] shrink-0 items-center justify-center rounded-control px-5 text-[12px] font-semibold uppercase tracking-[0.14em] text-white transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a0a0a] disabled:opacity-60 ${
+            className={`flex h-12 min-w-[120px] shrink-0 items-center justify-center rounded-control px-5 max-[409px]:px-3.5 text-[12px] font-semibold uppercase tracking-[0.14em] text-white transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a0a0a] disabled:opacity-60 ${
               pairsLeft ? "bg-[#6b6b6b] hover:bg-[#555555]" : "bg-cta hover:bg-cta-hover"
             }`}
           >
@@ -2712,8 +2694,6 @@ function ProductPage() {
             )}
           </button>
         </div>
-        {/* v273 (owner): the delivery price in here too, across the bar. */}
-        <WithDelivery {...barDelivery} className="px-4 pb-2.5 text-[15px] font-semibold leading-tight text-[#0a0a0a]" />
       </div>
 
       {/* Sticky purchase bar, tablet and desktop */}
@@ -2729,7 +2709,7 @@ function ProductPage() {
             <p className="truncate text-[12px] font-medium uppercase tracking-[0.06em] text-[#0a0a0a]">
               {node.title}
             </p>
-            <p data-clarity-unmask="true" className="text-[15px] font-semibold leading-tight text-[#0a0a0a]">
+            <BarPrice {...chosen}>
               {payLabel ?? `${count} pairs`}
               {payLabel && count > 1 && (
                 <span className="text-[12px] font-normal text-[#555555]">
@@ -2737,8 +2717,7 @@ function ProductPage() {
                   · {count} {bundle ? "pairs" : "items"}
                 </span>
               )}
-            </p>
-            <WithDelivery {...barDelivery} className="mt-0.5 text-[15px] font-semibold leading-tight text-[#0a0a0a]" />
+            </BarPrice>
           </div>
           <button
             onClick={handleAdd}
