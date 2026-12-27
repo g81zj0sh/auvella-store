@@ -57,7 +57,7 @@ export function RatingBadge({
     <a
       href="#reviews"
       onClick={scrollToReviews}
-      className={`flex w-fit items-center rounded-pill bg-zone transition-colors hover:bg-zone-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a0a0a] ${
+      className={`flex w-fit max-w-full items-center rounded-pill bg-zone transition-colors hover:bg-zone-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a0a0a] ${
         large ? "gap-2.5 px-3.5 py-1.5" : "gap-2 px-3 py-1"
       } ${className}`}
     >

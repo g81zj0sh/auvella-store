@@ -24,6 +24,9 @@ export function guaranteeText(hygiene: boolean): string {
   } within 30 days of delivery for a refund or exchange.`;
 }
 
+/** v273 (owner, 27 Dec 2026): right after it, wherever something can be sent back. */
+export const RETURN_POST = "You pay the return post, unless it's faulty or wrong.";
+
 /** v244 (ads chat): on bodysuit pages the Tracked delivery promise is the box's last line.
  *  v254 (owner, 6 Dec 2026): reworded, the same line the bag shows. */
 export const TRACKED_LINE = "Lost or damaged on the way? We replace or refund it, free.";
@@ -48,7 +51,7 @@ export function GuaranteeBox({
 }: {
   handle: string;
   title: string;
-  /** The page's free-delivery line, e.g. "Free delivery on 2+ items (excl. underwear)". */
+  /** The page's delivery line, e.g. "£4.98 delivery, free on 2+ items (excl. underwear)" (lib/deliveryPrice). */
   delivery: string;
   /** v244: end with the Tracked delivery line (bodysuit pages, in place of its badge). */
   tracked?: boolean;
@@ -61,8 +64,8 @@ export function GuaranteeBox({
   const text = finalSale
     ? FINAL_SALE_TEXT
     : refunds
-      ? `${guaranteeText(hygiene)} ${REFUND_PROMISE}`
-      : guaranteeText(hygiene);
+      ? `${guaranteeText(hygiene)} ${RETURN_POST} ${REFUND_PROMISE}`
+      : `${guaranteeText(hygiene)} ${RETURN_POST}`;
   return (
     <section
       aria-label="Our guarantee"
