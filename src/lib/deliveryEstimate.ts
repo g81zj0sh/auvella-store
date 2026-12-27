@@ -140,6 +140,10 @@ function rangeLabel(from: Date, to: Date): string {
     : `${fmt(from)} – ${fmt(to)}`;
 }
 
+/** Never split over two lines: no-break spaces, and a word joiner (it can't be
+ *  seen) after the dash, where a browser would still break. */
+const unbroken = (label: string) => label.replace(/ /g, "\u00a0").replace("–", "–\u2060");
+
 /** `now` is a moment, or a UK calendar date "YYYY-MM-DD" (lib/ukDay). */
 export function estimateDelivery(
   country: Country | null | undefined,
@@ -216,11 +220,12 @@ export function christmasCutoff(country: Country | null | undefined): string | n
 
 /**
  * The delivery lines under Add to Bag and in the bag (v235), for an order
- * placed on `today` (UK date): "Sent from China, tracked to your door: arrives
- * Fri 20 – Thu 26 Nov" (v273, owner: the same words for every country; it was
- * "Tracked UK delivery: …"), and from CHRISTMAS_LINE_FROM to the country's own
+ * placed on `today` (UK date): "Sent from China, tracked: arrives Fri 20 – Thu
+ * 26 Nov" (v273, owner: the same words for every country; it was "Tracked UK
+ * delivery: …"), and from CHRISTMAS_LINE_FROM to the country's own
  * christmasCutoff (v250; the UK's alone before), "Order by Thu 10 Dec for
- * delivery before Christmas". No price in these lines.
+ * delivery before Christmas". No price in these lines. It fits one line on a
+ * phone; where it doesn't (two months, a narrow one) the dates stay together.
  */
 export function deliveryLines(
   country: Country | null | undefined,
@@ -230,7 +235,7 @@ export function deliveryLines(
   if (!w) return null;
   const cutoff = christmasCutoff(country);
   return {
-    arrives: `Sent from China, tracked to your door: arrives ${w.label}`,
+    arrives: `Sent from China, tracked: arrives ${unbroken(w.label)}`,
     christmas:
       cutoff && today >= CHRISTMAS_LINE_FROM && today <= cutoff
         ? `Order by ${fmt(fromIso(cutoff))} for delivery before Christmas`
