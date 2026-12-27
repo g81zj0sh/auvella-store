@@ -2,6 +2,7 @@ import { create, type StateCreator, type StoreMutatorIdentifier } from "zustand"
 import { persist, createJSONStorage, type StateStorage } from "zustand/middleware";
 import {
   CART_QUERY,
+  CODE_NOT_VALID,
   ShopifyProduct,
   storefrontApiRequest,
   formatCheckoutUrl,
@@ -38,6 +39,7 @@ import {
   OFFER_MINUTES,
   deliveryCount,
   inFreeDeliveryCountry,
+  isSiteDeliveryCode,
   offerEndsAt,
   wantedDelivery,
 } from "@/lib/freeDelivery";
@@ -149,6 +151,12 @@ export const deliveryCodeFailed = () => deliveryFailed;
 /* The exact bag Shopify last refused the code for, so it isn't asked again
    until something changes. */
 let refusedKey: string | null = null;
+const codeKey = (bag: CartStore, want: string | null) =>
+  [bag.cartId, want, cartLineKey(bag.items), storefrontCountry(), bag.discountCodes.join(",")].join("|");
+/** v273: Shopify has said that the 2+ code won't go on this very bag. Until it has,
+ *  nobody can say what this bag's delivery costs. */
+export const deliveryCodeRefused = (bag: CartStore) =>
+  refusedKey !== null && refusedKey === codeKey(bag, FREE_DELIVERY_CODE);
 
 /* v226: the bag's own offer code, asked for once per offer (by its start
    time, so a code always ends with the timer it was made for) - an add that
@@ -526,10 +534,10 @@ export const useCartStore = create<CartStore>()(
             deliveryFailed = false;
             return;
           }
-          const key = [cartId, want, cartLineKey(s.items), country, s.discountCodes.join(",")].join("|");
+          const key = codeKey(s, want);
           if (want && key === refusedKey) return;
           try {
-            const res = await setShopifyDiscountCodes(cartId, s.discountCodes, want ? [want] : []);
+            const res = await setShopifyDiscountCodes(cartId, s.discountCodes, want ? [want] : [], true);
             const applies = !!want && res.kept.some((k) => k.code.toUpperCase() === want && k.applicable);
             refusedKey = want && !applies ? key : null;
             const sameCodes = res.applied.join("|") === s.discountCodes.join("|");
@@ -730,10 +738,15 @@ export const useCartStore = create<CartStore>()(
         const { cartId, discountCodes, deliveryCode } = get();
         const clean = code.trim().toUpperCase();
         if (!cartId || !clean) throw new Error("Add something to your bag first.");
+        // v273: the site puts its own on by itself, when the bag earns it.
+        if (isSiteDeliveryCode(clean)) throw new Error(CODE_NOT_VALID);
         const next = [...new Set([...discountCodes, clean])];
         // v224: the site's free-delivery code rides along (lib/shopify).
-        const res = await setShopifyDiscountCodes(cartId, next, deliveryCode ? [deliveryCode] : []);
+        // v273: the new code can push an older one off. The bag takes over what
+        // Shopify has now, and only then says so if it isn't the one just typed.
+        const res = await setShopifyDiscountCodes(cartId, next, deliveryCode ? [deliveryCode] : [], true);
         set({ discountCodes: res.applied, ...deliveryAfter(res, deliveryCode) });
+        if (!res.applied.some((c) => c.toUpperCase() === clean)) throw new Error(CODE_NOT_VALID);
       }),
 
       removeDiscountCode: (code) => codesInOrder(async () => {
@@ -743,6 +756,7 @@ export const useCartStore = create<CartStore>()(
           cartId,
           discountCodes.filter((c) => c !== code),
           deliveryCode ? [deliveryCode] : [],
+          true,
         );
         set({ discountCodes: res.applied, ...deliveryAfter(res, deliveryCode) });
       }),
@@ -972,6 +986,17 @@ useCartStore.subscribe((state, prev) => {
    through the end catches up when it is shown again. */
 let deliveryTimer: ReturnType<typeof setTimeout> | undefined;
 let offerEndTimer: ReturnType<typeof setTimeout> | undefined;
+/** v273: not in the middle of a change of hers. While Edit swaps a piece, old and new are
+ *  both in the cart, and a code that fits only one piece would come off. After 10 s
+ *  without an end to it, it goes ahead all the same. */
+function syncDeliverySoon(waited = 0): void {
+  clearTimeout(deliveryTimer);
+  deliveryTimer = setTimeout(() => {
+    const bag = useCartStore.getState();
+    if (bag.isLoading && waited < 10_000) syncDeliverySoon(waited + 400);
+    else void bag.syncDeliveryCode();
+  }, 400);
+}
 useCartStore.subscribe((state, prev) => {
   if (typeof window === "undefined") return;
   if (state.offerStartedAt !== prev.offerStartedAt) {
@@ -989,8 +1014,7 @@ useCartStore.subscribe((state, prev) => {
     state.offerStartedAt === prev.offerStartedAt
   )
     return;
-  clearTimeout(deliveryTimer);
-  deliveryTimer = setTimeout(() => void useCartStore.getState().syncDeliveryCode(), 400);
+  syncDeliverySoon();
 });
 /* v225: a tab on screen takes another tab's save at once, one in the
    background when it is shown again (its own reads and saves catch up
