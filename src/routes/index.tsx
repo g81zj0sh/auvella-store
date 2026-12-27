@@ -14,7 +14,7 @@ import { ProductCard } from "@/components/site/ProductCard";
 import { getCreatorVideos, useCreatorVideos, type CreatorVideo } from "@/lib/creatorVideos";
 import { CreatorBand } from "@/components/site/CreatorVideos";
 import { TopSlider } from "@/components/site/TopSlider";
-import { CircleDot, DoorOpen, LockKeyhole, PackageCheck, RotateCcw, Truck, Waves } from "lucide-react";
+import { DoorOpen, LockKeyhole, PackageCheck, RotateCcw, Shirt, Truck, Waves } from "lucide-react";
 import { FOCUS_COLLECTION } from "@/lib/focusStore";
 import { deliveryLines, estimateDelivery } from "@/lib/deliveryEstimate";
 import { useUkDay } from "@/lib/ukDay";
@@ -150,7 +150,8 @@ const ESSENTIALS = [
   {
     handle: "seamless-shaping-long-sleeve-bodysuit",
     label: "Best for easy dressing",
-    line: "Front buttons. No makeup on the collar.",
+    // v273 (owner, 27 Dec 2026): the real one has no front buttons.
+    line: "One piece. No hem to untuck.",
   },
   {
     handle: "seamless-sculpting-bodysuit",
@@ -387,9 +388,9 @@ const DETAILS = [
     text: "The Tummy Control Sculpting one-piece has an open gusset, so you never undress in a cubicle.",
   },
   {
-    icon: CircleDot,
-    title: "Front buttons",
-    text: "The Seamless Long Sleeve does up at the front: no makeup on the collar.",
+    icon: Shirt,
+    title: "No hem to untuck",
+    text: "The Seamless Long Sleeve is one piece, so there's no top to tuck back in.",
   },
 ];
 
