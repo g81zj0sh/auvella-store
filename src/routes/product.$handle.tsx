@@ -92,7 +92,6 @@ import {
 } from "@/lib/bundleDeal";
 import {
   freeShippingThreshold,
-  freeShippingThresholdFmt,
   useShippingCountry,
 } from "@/lib/shipping";
 import { addedToBagText, deliveryCount, inFreeDeliveryCountry, isUnderwear } from "@/lib/freeDelivery";
@@ -888,7 +887,7 @@ function ProductPage() {
   void t;
   const { country: shipCountry } = useShippingCountry();
   const activeCurrency = usePreferences((s) => s.currency);
-  const shipThreshold = freeShippingThresholdFmt(activeCurrency);
+  const shipThreshold = delivery.threshold;
   const shipDest = `${shipCountry.the ? "the " : ""}${shipCountry.name}`;
 
   /*
@@ -1263,8 +1262,6 @@ function ProductPage() {
   /** v273 (owner): one of them, under the name: "£34.99 · £39.97 with delivery". */
   const onePrice = bfOne ?? unitPrice;
   const one = { price: onePrice, currency, two: freeFromTwo, free: sentFree(1, onePrice) };
-  /** v273: the chosen selection with delivery, in both sticky bars. */
-  const chosen = { price: payLabel === null ? null : payTotal, currency, free: sentFree(count, payTotal) };
   /* v245: a locked tile picks the smallest bundle that unlocks it. */
   const unlockBy: GiftState["unlockBy"] = {};
   if (bundleOffer) {
@@ -1298,6 +1295,19 @@ function ProductPage() {
     addedKey === unitsKey &&
     units.length === count &&
     units.every(({ v }) => !!v && bagItems.some((i) => i.variantId === v.id));
+
+  /** v273: the chosen selection with delivery, in both sticky bars. Their button leads
+      to the bag or straight to checkout, so what the bag holds counts for the 2 as well. */
+  const chosen = {
+    price: payLabel === null ? null : payTotal,
+    currency,
+    free:
+      sentFree(count, payTotal) ||
+      (inFreeDeliveryCountry(shipCountry.code) &&
+        deliveryCount(inBag ? realBag : [...realBag, pendingLine]).freeByRule),
+  };
+  /** Next to these signs ("AED 192.00 with delivery") narrow phones have no room for its photo. */
+  const longSign = /^(CAD|NZD|CHF|SEK|NOK|DKK|AED|SAR)$/.test(activeCurrency);
 
   const choosePack = (q: number) => {
     setPack(q);
@@ -2311,9 +2321,10 @@ function ProductPage() {
               )}
             </button>
             {/* v235 (owner's brief): when it arrives, as dates - the same
-                line as the bag's (lib/deliveryEstimate), from today's UK date. */}
+                line as the bag's (lib/deliveryEstimate), from today's UK date.
+                v273: a little smaller under 390px, so it's one line whatever the dates. */}
             {arrival && (
-              <div className="mt-3 space-y-0.5 text-center text-[12px] leading-relaxed text-[#555555]">
+              <div className="mt-3 space-y-0.5 text-center text-[length:clamp(11px,3.08vw,12px)] leading-relaxed text-[#555555]">
                 <p>{arrival.arrives}</p>
                 {arrival.christmas && <p>{arrival.christmas}</p>}
               </div>
@@ -2645,8 +2656,8 @@ function ProductPage() {
       >
         {/* v273 (owner): "£39.97 with delivery" in place of the price, on one line. So
             narrow phones get a little more room for it: smaller gaps, a narrower
-            button, and under 360px no photo. */}
-        <div className="flex items-center gap-3 px-4 py-2.5 max-[409px]:gap-2">
+            button, and under 360px (390px with a long currency sign) no photo. */}
+        <div className="flex min-h-[72px] items-center gap-3 px-4 py-2.5 max-[409px]:gap-2">
           {barPhoto && (
             <img
               data-bar-photo=""
@@ -2656,7 +2667,9 @@ function ProductPage() {
               height={52}
               loading="lazy"
               decoding="async"
-              className="h-[52px] w-10 shrink-0 rounded-md object-cover object-[center_top] max-[359px]:hidden"
+              className={`h-[52px] w-10 shrink-0 rounded-md object-cover object-[center_top] ${
+                longSign ? "max-[389px]:hidden" : "max-[359px]:hidden"
+              }`}
             />
           )}
           <div className="@container min-w-0 flex-1">
