@@ -2,19 +2,19 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, useRef, useEffect } from "react";
 import { Header } from "@/components/site/Header";
 import { Footer } from "@/components/site/Footer";
-import { freeShippingThresholdFmt, useShippingCountry } from "@/lib/shipping";
+import { useShippingCountry } from "@/lib/shipping";
 import { inFreeDeliveryCountry } from "@/lib/freeDelivery";
+import { useDelivery } from "@/lib/deliveryPrice";
 import { DUO_DEAL } from "@/lib/duoDeal";
 import { BF_ENDS, BF_TIERS, useBlackFriday } from "@/lib/blackFriday";
 import { DEC_FAQ_HOW, DEC_FAQ_MIX, DEC_HERO_LINES, DEC_HERO_NOTE, useDecemberOffer } from "@/lib/decemberOffer";
-import { usePreferences } from "@/lib/preferences";
 import { useQuery } from "@tanstack/react-query";
 import { fetchProductsByHandles, shopifyImg, type ShopifyProduct } from "@/lib/shopify";
 import { ProductCard } from "@/components/site/ProductCard";
 import { getCreatorVideos, useCreatorVideos, type CreatorVideo } from "@/lib/creatorVideos";
 import { CreatorBand } from "@/components/site/CreatorVideos";
 import { TopSlider } from "@/components/site/TopSlider";
-import { CircleDot, DoorOpen, LockKeyhole, PackageCheck, RotateCcw, Truck, Waves } from "lucide-react";
+import { DoorOpen, LockKeyhole, PackageCheck, RotateCcw, Shirt, Truck, Waves } from "lucide-react";
 import { FOCUS_COLLECTION } from "@/lib/focusStore";
 import { deliveryLines, estimateDelivery } from "@/lib/deliveryEstimate";
 import { useUkDay } from "@/lib/ukDay";
@@ -150,7 +150,8 @@ const ESSENTIALS = [
   {
     handle: "seamless-shaping-long-sleeve-bodysuit",
     label: "Best for easy dressing",
-    line: "Front buttons. No makeup on the collar.",
+    // v273 (owner, 27 Dec 2026): the real one has no front buttons.
+    line: "One piece. No hem to untuck.",
   },
   {
     handle: "seamless-sculpting-bodysuit",
@@ -387,9 +388,9 @@ const DETAILS = [
     text: "The Tummy Control Sculpting one-piece has an open gusset, so you never undress in a cubicle.",
   },
   {
-    icon: CircleDot,
-    title: "Front buttons",
-    text: "The Seamless Long Sleeve does up at the front: no makeup on the collar.",
+    icon: Shirt,
+    title: "No hem to untuck",
+    text: "The Seamless Long Sleeve is one piece, so there's no top to tuck back in.",
   },
 ];
 
@@ -432,7 +433,8 @@ function FaqSection() {
   const { country } = useShippingCountry();
   const ukDay = useUkDay();
   const lines = deliveryLines(country, ukDay);
-  const where = country.code === "GB" ? "Tracked UK delivery." : `Tracked delivery to ${estimateDelivery(country, ukDay)?.countryName}.`;
+  // v273 (owner): "Tracked delivery" for the UK too: the parcels come from China.
+  const where = country.code === "GB" ? "Tracked delivery." : `Tracked delivery to ${estimateDelivery(country, ukDay)?.countryName}.`;
   const items: { id: string; q: string; a: string; link?: { label: string; slug: string } }[] = [
     ...(december
       ? [
@@ -554,6 +556,7 @@ function Index() {
   const pauseHeroRef = useRef<(paused: boolean) => void>(() => {});
   const { country } = useShippingCountry();
   const freeFromTwo = inFreeDeliveryCountry(country.code);
+  const delivery = useDelivery();
   const blackFriday = useBlackFriday();
 
   /* v228/v229 (owner): the hero takes three turns - the bedroom film, the
@@ -1071,11 +1074,11 @@ function Index() {
                   : "Mix sizes and colours of one style. Selected styles."}
               {freeFromTwo &&
                 (december ? (
-                  " Free delivery on 2+ items (excl. underwear)."
+                  ` ${delivery.note()}.`
                 ) : (
                   <>
                     <br />
-                    Free delivery on 2+ items (excl. underwear).
+                    {delivery.note()}.
                   </>
                 ))}
             </p>
@@ -1155,20 +1158,15 @@ function Index() {
 /*
  * Ads chat, 30 Nov 2026 ("trust look polish"): full width, 56px tall, blush
  * #FAF6F7, four items with small dusty rose #B99099 icons, 13px #151515; 2x2
- * on phones. The free-delivery item says "(excl. underwear)" like everywhere
- * else (owner, 30 Nov 2026), and where that offer doesn't apply it names the
- * country's own free-shipping threshold, as the marquee does.
+ * on phones. The delivery item says "(excl. underwear)" like everywhere else
+ * (owner, 30 Nov 2026), and where that offer doesn't apply it names the
+ * country's own free-shipping threshold, as the marquee does. v273 (owner): it
+ * starts with the delivery price (lib/deliveryPrice).
  */
 function TrustBar() {
-  const { country } = useShippingCountry();
-  const displayCurrency = usePreferences((s) => s.currency);
+  const delivery = useDelivery();
   const items = [
-    {
-      icon: Truck,
-      text: inFreeDeliveryCountry(country.code)
-        ? "Free delivery on 2+ items (excl. underwear)"
-        : `Free shipping on orders over ${freeShippingThresholdFmt(displayCurrency)}`,
-    },
+    { icon: Truck, text: delivery.note() },
     { icon: RotateCcw, text: "30-day returns" },
     { icon: PackageCheck, text: "Tracked delivery" },
     { icon: LockKeyhole, text: "Secure checkout" },
@@ -1193,21 +1191,17 @@ function TrustBar() {
 
 function MarqueeStrip() {
   const marqueeRef = useMarqueeInView();
-  // Country-aware: threshold and delivery window come from the same shared
-  // state as the announcement bar and shipping popup.
-  // v224: free delivery on 2+ items where it applies, one delivery time.
+  // Country-aware, from the same shared state as the announcement bar. v273
+  // (owner): the delivery price first, then when it's free (lib/deliveryPrice).
   const { country } = useShippingCountry();
-  const displayCurrency = usePreferences((s) => s.currency);
-  const free = inFreeDeliveryCountry(country.code)
-    ? "FREE DELIVERY ON 2+ ITEMS (EXCL. UNDERWEAR)"
-    : `FREE SHIPPING ON ORDERS OVER ${freeShippingThresholdFmt(displayCurrency)}`;
+  const free = useDelivery().note().toUpperCase();
   // v231: Black Friday first while it runs (lib/blackFriday, by the clock).
   const blackFriday = useBlackFriday();
   const sale = blackFriday
     ? `BLACK FRIDAY: ${BF_TIERS.map((t) => `${t.percent}% OFF ${t.quantity}${t.orMore ? "+" : ""}`).join(" · ")} BODYSUITS · ENDS ${BF_ENDS.toUpperCase()} · `
     : "";
-  // v235 (owner): "Tracked UK delivery" in place of the delivery time.
-  const tracked = country.code === "GB" ? "TRACKED UK DELIVERY" : "TRACKED DELIVERY";
+  // v273 (owner): the same words for every country (was "Tracked UK delivery" for the UK).
+  const tracked = "TRACKED DELIVERY";
   // v246 (ads chat, 1 Dec 2026): no "NEW DROPS WEEKLY" - it isn't true.
   const text = `${sale}${free} · ${tracked} · 30-DAY RETURNS · AUVELLA · `;
   const loop = Array(4).fill(text);

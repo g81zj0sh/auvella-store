@@ -64,6 +64,7 @@ import {
   type BundleOffer,
 } from "@/lib/bodysuitBundles";
 import { BundleCards, FreeGifts, type GiftState } from "@/components/site/BodysuitBundles";
+import { WithDelivery } from "@/components/site/WithDelivery";
 import { metaContentId, trackMetaEvent } from "@/lib/metaPixel";
 import { trackCheckoutTap } from "@/lib/metaCheckout";
 import { bagProducts, reached } from "@/lib/stepCounter";
@@ -96,6 +97,7 @@ import {
 } from "@/lib/shipping";
 import { addedToBagText, deliveryCount, inFreeDeliveryCountry, isUnderwear } from "@/lib/freeDelivery";
 import { deliveryLines } from "@/lib/deliveryEstimate";
+import { useDelivery } from "@/lib/deliveryPrice";
 import { useUkDay } from "@/lib/ukDay";
 import { BF_ENDS, BF_TIERS, bfTotal, inBlackFriday, useBlackFriday } from "@/lib/blackFriday";
 import { isBodysuit, useDecemberOffer } from "@/lib/decemberOffer";
@@ -873,7 +875,11 @@ function ProductPage() {
     };
     apply();
     window.addEventListener("resize", apply);
+    // v273: the delivery price can come, or take another line, while a bar is up.
+    const grown = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(apply);
+    for (const el of [mobileBarRef.current, desktopBarRef.current]) if (el) grown?.observe(el);
     return () => {
+      grown?.disconnect();
       window.removeEventListener("resize", apply);
       root.style.removeProperty("--buy-bar-h");
       root.style.removeProperty("scroll-padding-bottom");
@@ -881,6 +887,7 @@ function ProductPage() {
   }, [barVisible]);
 
   const display = useDisplayPrice();
+  const delivery = useDelivery();
   const t = useT();
   void t;
   const { country: shipCountry } = useShippingCountry();
@@ -1252,6 +1259,29 @@ function ProductPage() {
     };
   };
   const giftsNow = giftsAt(count);
+  /** v273: `q` of this product by themselves are sent free: 2 that count, 5
+      pairs of underwear, or a total from the country's own free rate up. */
+  const sentFree = (q: number, total: number) =>
+    (inFreeDeliveryCountry(shipCountry.code) && deliveryCount([{ ...pendingLine, quantity: q }]).freeByRule) ||
+    total >= freeShippingThreshold(currency);
+  /** v273 (owner): one of them with delivery, under the price in the price's own style. */
+  const onePrice = bfOne ?? unitPrice;
+  const oneWithDelivery = (
+    <WithDelivery
+      price={onePrice}
+      currency={currency}
+      two={freeFromTwo}
+      free={sentFree(1, onePrice)}
+      className="mt-1 text-[22px] font-semibold leading-tight text-[#0a0a0a]"
+    />
+  );
+  /** v273: the chosen selection with delivery, in both sticky bars. */
+  const barDelivery = {
+    price: payLabel === null ? null : payTotal,
+    currency,
+    two: freeFromTwo,
+    free: sentFree(count, payTotal),
+  };
   /* v245: a locked tile picks the smallest bundle that unlocks it. */
   const unlockBy: GiftState["unlockBy"] = {};
   if (bundleOffer) {
@@ -1642,8 +1672,11 @@ function ProductPage() {
         <div className="px-5 pb-4 pt-6 lg:hidden">
           {/* Breadcrumb and rating share one fixed-height line directly
               above the title, so the badge arriving after the reviews load
-              doesn't push the page down. */}
-          <div className="flex min-h-[34px] items-center justify-between gap-3">
+              doesn't push the page down. v273 (owner): where the two don't
+              fit side by side, the rating goes under the breadcrumb. Held in
+              one line, it made the page wider than a phone, and Checkout in
+              the bag slipped off the screen. */}
+          <div className="flex min-h-[34px] flex-wrap items-center justify-between gap-x-3 gap-y-1">
             <Crumbs bodysuit={crumbBodysuit} linkClass="" />
             <RatingBadge average={reviewAvg} count={badgeCount} large />
           </div>
@@ -1670,6 +1703,7 @@ function ProductPage() {
             {cur(unitPrice)}
           </p>
           )}
+          {oneWithDelivery}
           {bundleDeal && (
             <div className="mt-2.5">
               <span data-offer-pill="" className={`${OFFER_PILL} px-2.5 py-[3px] font-medium`}>
@@ -1951,8 +1985,9 @@ function ProductPage() {
           <div className="mx-auto flex w-full max-w-[480px] flex-col lg:mx-0 lg:block">
             <div className="hidden lg:block">
             {/* Breadcrumb and rating on one fixed-height line directly above
-                the title (no jump when the reviews load). */}
-            <div className="flex min-h-[34px] items-center justify-between gap-4">
+                the title (no jump when the reviews load); under each other
+                where the column is too narrow (v273). */}
+            <div className="flex min-h-[34px] flex-wrap items-center justify-between gap-x-4 gap-y-1">
               <Crumbs
                 bodysuit={crumbBodysuit}
                 linkClass="underline-offset-4 transition-colors hover:text-[#0a0a0a] hover:underline"
@@ -1988,6 +2023,7 @@ function ProductPage() {
               {cur(unitPrice)}
             </p>
             )}
+            {oneWithDelivery}
 
             {bundleDeal && (
               <div className="mt-3">
@@ -2242,6 +2278,9 @@ function ProductPage() {
                       saving: saving > 0 ? cur(saving) : null,
                       // By the page's own day, so the server's cards and the first ones here match.
                       free: giftsAt(t.quantity, [], Date.parse(ukDay)),
+                      paysDelivery: sentFree(t.quantity, total)
+                        ? null
+                        : { price: total, currency, two: freeFromTwo },
                     };
                   })}
                   value={tier.quantity}
@@ -2320,7 +2359,7 @@ function ProductPage() {
               <GuaranteeBox
                 handle={node.handle}
                 title={node.title}
-                delivery={freeFromTwo ? "Free delivery on 2+ items (excl. underwear)" : `Free shipping on orders ${shipThreshold}+`}
+                delivery={delivery.note(freeFromTwo)}
                 tracked={bodysuitPage}
                 refunds={bodysuitPage}
                 className="mt-3"
@@ -2378,6 +2417,11 @@ function ProductPage() {
                     totalAt(tierUnitPrices(t), t.percent) >= freeShippingThreshold(currency)
                   }
                   freeDeliveryFromTwo={freeFromTwo}
+                  deliveryAmount={delivery.amount}
+                  paysDelivery={(t) => {
+                    const total = totalAt(tierUnitPrices(t), t.percent);
+                    return sentFree(t.quantity, total) ? null : { price: total, currency, two: freeFromTwo };
+                  }}
                   perks={duoPerks}
                   blackFridayEnds={blackFriday ? BF_ENDS : undefined}
                 />
@@ -2511,9 +2555,11 @@ function ProductPage() {
                   className={`col-start-1 row-start-1 min-w-0 space-y-3 ${tab === "shipping" ? "" : "invisible"}`}
                 >
                     <p>
-                      {freeFromTwo
-                        ? `Free delivery to ${shipDest} on 2+ items (excludes underwear), or on orders over ${shipThreshold}.`
-                        : `Free shipping to ${shipDest} on orders over ${shipThreshold}.`}
+                      {delivery.amount
+                        ? `Delivery to ${shipDest} is ${delivery.amount}, free on ${freeFromTwo ? "2+ items (excludes underwear), or on " : ""}orders over ${shipThreshold}.`
+                        : freeFromTwo
+                          ? `Free delivery to ${shipDest} on 2+ items (excludes underwear), or on orders over ${shipThreshold}.`
+                          : `Free shipping to ${shipDest} on orders over ${shipThreshold}.`}
                       {/* v236: the same dates as under Add to Bag, not the
                           "1 – 3 + 3 – 6 business days" sum - the rule in words
                           stays on the shipping page and in the FAQ (v235). */}
@@ -2670,6 +2716,8 @@ function ProductPage() {
             )}
           </button>
         </div>
+        {/* v273 (owner): the delivery price in here too, across the bar. */}
+        <WithDelivery {...barDelivery} className="px-4 pb-2.5 text-[15px] font-semibold leading-tight text-[#0a0a0a]" />
       </div>
 
       {/* Sticky purchase bar, tablet and desktop */}
@@ -2694,6 +2742,7 @@ function ProductPage() {
                 </span>
               )}
             </p>
+            <WithDelivery {...barDelivery} className="mt-0.5 text-[15px] font-semibold leading-tight text-[#0a0a0a]" />
           </div>
           <button
             onClick={handleAdd}
