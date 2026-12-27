@@ -1,7 +1,7 @@
 import { isHiddenProduct, withoutHidden } from "@/lib/perks";
 import { GALLERY_VIDEO_HANDLES } from "@/lib/galleryVideo";
 import { creatorRef, creatorRefAttributes, creatorRefNeeded, markCreatorRefApplied } from "@/lib/creatorRef";
-import { readConsent } from "@/lib/consent";
+import { hasMarketingConsent } from "@/lib/consent";
 import { isSiteDeliveryCode } from "@/lib/freeDelivery";
 import { safeStorage } from "@/lib/safeStorage";
 import { toast } from "sonner";
@@ -143,14 +143,14 @@ function withMarketContext(query: string, extra = ""): string {
  * checkout applies it - even over a choice it kept from an earlier visit in
  * its own cookies on www, which lib/shopifyConsent's cookie can't change.
  * Accept is marketing only, what the banner asks about; Decline is all three
- * false; no answer yet adds nothing. The site asks for API 2025-07, which
- * Shopify now answers as 2026-01 (X-Shopify-API-Version), where
- * visitorConsent exists.
+ * false. v272 (owner, 26 Dec 2026): no answer yet counts as not accepted, so it
+ * goes as a Decline. It used to add nothing: checkout then went by an Accept from
+ * an earlier visit, or by the rules of the visitor's country. The site asks for
+ * API 2025-07, which Shopify now answers as 2026-01 (X-Shopify-API-Version),
+ * where visitorConsent exists.
  */
 function visitorConsentContext(): string {
-  const choice = readConsent();
-  if (!choice) return "";
-  return `, visitorConsent: {marketing: ${choice === "accepted"}, analytics: false, preferences: false}`;
+  return `, visitorConsent: {marketing: ${hasMarketingConsent()}, analytics: false, preferences: false}`;
 }
 
 /** v220: a checkout link without the choice it carried (_cs), for keeping. */
@@ -158,6 +158,26 @@ export function withoutVisitorConsent(checkoutUrl: string): string {
   try {
     const url = new URL(checkoutUrl);
     url.searchParams.delete("_cs");
+    return url.toString();
+  } catch {
+    return checkoutUrl;
+  }
+}
+
+/*
+ * v272: the choice on a link that carries none: the bag's own copy, which opens when
+ * Shopify doesn't answer in time. Written as Shopify writes Accept and Decline, the same
+ * for every cart and country; its checkout goes by ours as by its own (26 Dec 2026, told
+ * by its _shopify_marketing cookie). Without a yes, its numbers for the visit (_s, _y)
+ * come off too, as on its own link after a Decline.
+ */
+export function withVisitorConsent(checkoutUrl: string): string {
+  try {
+    const url = new URL(checkoutUrl);
+    if (url.searchParams.has("_cs")) return checkoutUrl;
+    const accepted = hasMarketingConsent();
+    url.searchParams.set("_cs", accepted ? "3aMp.S" : "3amp.S");
+    if (!accepted) for (const name of ["_s", "_y"]) url.searchParams.delete(name);
     return url.toString();
   } catch {
     return checkoutUrl;

@@ -8,6 +8,7 @@ import {
   removeLineFromShopifyCart,
   shopifyAnswerMs,
   updateShopifyCartLine,
+  withVisitorConsent,
   type LiveCart,
 } from "@/lib/shopify";
 import { PERK_ATTRIBUTE, WASH_BAG, WASH_BAG_MARK, perkKindOf, perkPlan } from "@/lib/perks";
@@ -241,7 +242,9 @@ export async function checkoutLink(): Promise<string | null> {
         await wait(Math.min(100 * 2 ** (tries - 1), 1000));
         continue;
       }
-      const link = url ?? bag().getCheckoutUrl();
+      // v272: the bag's own copy carries no cookie choice: it is put on here.
+      const kept = url ?? bag().getCheckoutUrl();
+      const link = kept && withVisitorConsent(kept);
       if (!link || !look) return link;
       const same = bag().cartId === cartId;
       if (!same) {
