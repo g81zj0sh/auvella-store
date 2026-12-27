@@ -4,12 +4,12 @@ import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { ShoppingBag, Minus, Plus, Trash2, Loader2, ChevronDown, X } from "lucide-react";
-import { bagAnswered, useCartStore, type CartItem } from "@/stores/cartStore";
+import { bagAnswered, deliveryCodeRefused, useCartStore, type CartItem } from "@/stores/cartStore";
 import { useFavorites } from "@/stores/favoritesStore";
 import { useRecentlyViewed } from "@/stores/recentlyViewedStore";
 import { useQuickAdd } from "@/stores/quickAddStore";
 import { useDisplayPrice, usePreferences, useT } from "@/lib/preferences";
-import { bagFreeShipping, useShippingCountry } from "@/lib/shipping";
+import { bagFreeShipping, maybeSentFree, useShippingCountry } from "@/lib/shipping";
 import { cartLineImage } from "@/lib/cartImage";
 import { useCatalogTables } from "@/lib/catalogTables";
 import {
@@ -25,7 +25,7 @@ import { trackCheckoutTap } from "@/lib/metaCheckout";
 import { bagProducts, reached } from "@/lib/stepCounter";
 import { checkoutInSameTab, openCheckoutHere } from "@/lib/checkoutTab";
 import { deliveryLines } from "@/lib/deliveryEstimate";
-import { useDelivery } from "@/lib/deliveryPrice";
+import { deliveryOfBag, useDelivery } from "@/lib/deliveryPrice";
 import { useUkDay } from "@/lib/ukDay";
 import {
   fetchProductRecommendations,
@@ -33,6 +33,7 @@ import {
   fetchVariantStock,
   shopifyImg,
   CODE_NOT_VALID,
+  cartLineKey,
   type ShopifyProduct,
 } from "@/lib/shopify";
 import { BF_CODE_NOTE, bfBagLine, bfLabel, isBlackFridayTitle, useBlackFriday } from "@/lib/blackFriday";
@@ -98,8 +99,8 @@ import {
  */
 
 const LOW_STOCK_BELOW = 40;
-/** The site's free-delivery code is on the bag about a second after the piece that earns it. */
-const CODE_WAIT_MS = 6000;
+/** What the delivery price waits for (below) is there within a second or two, or not at all. */
+const DELIVERY_WAIT_MS = 6000;
 
 export function CartDrawer() {
   /* v205: lines from other products than this page's need the full catalogue
@@ -209,8 +210,20 @@ export function CartDrawer() {
   // v226: the offer's code is never "free" past its minutes - Shopify ends it
   // then, even in a checkout opened in time. v227: nor the 2+ code once the
   // bag no longer earns it - not even while Shopify's answer is on its way.
-  const deliveryFree =
-    (deliveryCodeApplies && deliveryCode === FREE_DELIVERY_CODE && freeByRule) || (!pending && qualified);
+  const freeByOurs =
+    (inFreeDelivery && deliveryCodeApplies && deliveryCode === FREE_DELIVERY_CODE && freeByRule) ||
+    (!pending && qualified);
+  /* v273: so near the free limit that only Shopify can say (maybeSentFree): it's
+     asked what it charges to send exactly this bag. */
+  const delivery = useDelivery();
+  const unsure = !freeByOurs && !pending && !!delivery.price && maybeSentFree(payable, baseCurrency);
+  const { data: ownPrice } = useQuery({
+    queryKey: ["bag-delivery", country?.code, cartLineKey(items), discountCodes],
+    queryFn: () => deliveryOfBag(country?.code ?? "", items, discountCodes),
+    enabled: open && unsure,
+    staleTime: 60_000,
+  });
+  const deliveryFree = freeByOurs || (unsure && !!ownPrice?.currency && ownPrice.amount === 0);
   // A shopper's code that won't combine with free delivery (WELCOME10 and
   // AUVELLA10 combine with nothing): no "add 1 more" promise, and the £60
   // line once Shopify has refused the free-delivery code.
@@ -219,26 +232,29 @@ export function CartDrawer() {
   /* v273 (owner, 27 Dec 2026): above Checkout, what delivery costs on this bag
      and the total with it - Shopify's price for the country (lib/deliveryPrice),
      "Free" by the line above. `cost` is undefined while it's on its way: the
-     price itself, or a 2+ code Shopify hasn't answered yet (after CODE_WAIT_MS
-     it won't: delivery is charged then). null: there's no price to name, and the
-     foot of the bag is as it was before v273. */
-  const delivery = useDelivery();
-  const sentFree = deliveryFree || (offerLive && counted >= 1);
-  const codeOnItsWay = inFreeDelivery && freeByRule && !sentFree && !codeBlocksDelivery;
-  const [codeLate, setCodeLate] = useState(false);
+     price itself, the bag's move to the country's currency, or Shopify's answer
+     to the 2+ code. After DELIVERY_WAIT_MS that code isn't coming (delivery is
+     charged), nor is that currency. null: there's no price to name, and the foot
+     of the bag is as it was before v273. */
+  const said = !unsure ? delivery.price : ownPrice && !ownPrice.currency ? null : ownPrice;
+  const sentFree = deliveryFree || (offerLive && counted >= 1) || said?.amount === 0;
+  const inOneCurrency = said?.currency === baseCurrency;
+  const codeOnItsWay = inFreeDelivery && freeByRule && !deliveryCodeRefused(useCartStore.getState());
+  const waits = !sentFree && said !== null && (!inOneCurrency || codeOnItsWay);
+  const [waitedLong, setWaitedLong] = useState(false);
   useEffect(() => {
-    setCodeLate(false);
-    if (!open || !codeOnItsWay) return;
-    const id = setTimeout(() => setCodeLate(true), CODE_WAIT_MS);
+    setWaitedLong(false);
+    if (!open || !waits) return;
+    const id = setTimeout(() => setWaitedLong(true), DELIVERY_WAIT_MS);
     return () => clearTimeout(id);
-  }, [open, codeOnItsWay]);
+  }, [open, waits]);
   const cost = sentFree
     ? 0
-    : delivery.price === null
-      ? null
-      : !delivery.price || delivery.price.currency !== baseCurrency || (codeOnItsWay && !codeLate)
-        ? undefined
-        : delivery.inShown(delivery.price.amount, baseCurrency);
+    : waits && !waitedLong
+      ? undefined
+      : !said || !inOneCurrency
+        ? null
+        : delivery.inShown(said.amount, baseCurrency);
   /** What Checkout will ask for, as shown; null while it can't be said. */
   const toPay =
     shopPayable === null || cost === undefined ? null : delivery.inShown(shopPayable, baseCurrency) + (cost ?? 0);

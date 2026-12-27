@@ -60,6 +60,8 @@ interface Props {
   freeShipping?: (tier: MultiBuyTier) => boolean;
   /** v224: delivery is free on 2+ items here, so Buy 2 and up ship free. */
   freeDeliveryFromTwo?: boolean;
+  /** v273: what delivery costs otherwise, e.g. "£4.98"; null when there is no price to name. */
+  deliveryAmount?: string | null;
   /** v273: for a tier that isn't sent free by itself, its price with delivery. */
   paysDelivery?: (tier: MultiBuyTier) => { price: number; currency: string; two: boolean } | null;
   /** v231: false where the free gifts don't apply (lib/perks: the Buy 2
@@ -89,6 +91,7 @@ export function MultiBuySelector({
   name,
   freeShipping,
   freeDeliveryFromTwo,
+  deliveryAmount,
   paysDelivery,
   perks = true,
   blackFridayEnds,
@@ -102,7 +105,9 @@ export function MultiBuySelector({
         <p className="mt-1 text-[12px] text-[#555555]">Ends {blackFridayEnds}</p>
       )}
       {freeDeliveryFromTwo && (
-        <p className="mt-1 text-[12px] text-[#555555]">Buy 2 or more: free delivery</p>
+        <p data-clarity-unmask="true" className="mt-1 text-[12px] text-[#555555]">
+          {deliveryAmount ? `${deliveryAmount} delivery, free on 2 or more` : "Buy 2 or more: free delivery"}
+        </p>
       )}
       {/* gap-4 leaves room for the badges, which sit across each card's top
           edge, so they never touch the card above. */}

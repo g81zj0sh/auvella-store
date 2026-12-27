@@ -25,7 +25,7 @@ export function WithDelivery({
 }) {
   const delivery = useDelivery();
   const sending = delivery.price;
-  if (price === null || sending === null) return null;
+  if (price === null || sending === null || sending?.amount === 0) return null;
   /* The country's delivery price is on its way, or the page still has the
      prices of the country before: the line keeps its place, unseen. */
   const waits = !free && sending?.currency !== currency;
