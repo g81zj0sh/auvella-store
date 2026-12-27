@@ -201,6 +201,8 @@ const DICT: Record<string, string[]> = {
   "Your Bag": ["Votre panier", "Tu bolsa", "Dein Warenkorb", "La tua borsa", "Je tas", "A sua sacola", "حقيبتك", "您的购物袋", "カート"],
   "Your bag is empty": ["Votre panier est vide", "Tu bolsa está vacía", "Dein Warenkorb ist leer", "La tua borsa è vuota", "Je tas is leeg", "A sua sacola está vazia", "حقيبتك فارغة", "您的购物袋是空的", "カートは空です"],
   Subtotal: ["Sous-total", "Subtotal", "Zwischensumme", "Subtotale", "Subtotaal", "Subtotal", "المجموع الفرعي", "小计", "小計"],
+  Delivery: ["Livraison", "Envío", "Versand", "Spedizione", "Verzending", "Envio", "التوصيل", "配送", "配送料"],
+  "Total with delivery": ["Total avec livraison", "Total con envío", "Gesamt mit Versand", "Totale con spedizione", "Totaal met verzending", "Total com envio", "الإجمالي مع التوصيل", "含配送总计", "配送料込み合計"],
   Checkout: ["Paiement", "Pagar", "Zur Kasse", "Pagamento", "Afrekenen", "Finalizar compra", "إتمام الشراء", "结账", "ご購入手続きへ"],
   "Checkout securely": ["Paiement sécurisé", "Pagar de forma segura", "Sicher zur Kasse", "Pagamento sicuro", "Veilig afrekenen", "Finalizar compra com segurança", "إتمام الشراء بأمان", "安全结账", "安全にご購入手続きへ"],
 
@@ -281,6 +283,7 @@ const DICT: Record<string, string[]> = {
   "Rated by Auvella customers": ["Évalué par les clientes Auvella", "Calificado por clientes de Auvella", "Bewertet von Auvella-Kundinnen", "Valutato dalle clienti Auvella", "Beoordeeld door Auvella-klanten", "Avaliado pelos clientes Auvella", "تقييم من عميلات أوفيلا", "由Auvella顾客评分", "Auvellaのお客様による評価"],
   Privacy: ["Confidentialité", "Privacidad", "Datenschutz", "Privacy", "Privacy", "Privacidade", "الخصوصية", "隐私", "プライバシー"],
   Terms: ["Conditions", "Términos", "Bedingungen", "Termini", "Voorwaarden", "Termos", "الشروط", "条款", "利用規約"],
+  "Legal notice": ["Mentions légales", "Aviso legal", "Impressum", "Note legali", "Juridische kennisgeving", "Informação legal", "إشعار قانوني", "法律声明", "法的表示"],
   Accessibility: ["Accessibilité", "Accesibilidad", "Barrierefreiheit", "Accessibilità", "Toegankelijkheid", "Acessibilidade", "إمكانية الوصول", "无障碍", "アクセシビリティ"],
 
   // Featured article titles

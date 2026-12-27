@@ -27,7 +27,8 @@ export const PROCESSING_DAYS: [number, number] = [1, 3];
 type CountrySeed = Omit<Country, "days"> & { days?: string };
 
 const COUNTRY_SEED = [] = [
-  { code: "GB", name: "United Kingdom", the: true, transit: [3, 6], currency: "GBP" },
+  // v273 (owner, 27 Dec 2026): 4 to 6 to the UK (was 3 to 6), so 5 to 9 from ordering.
+  { code: "GB", name: "United Kingdom", the: true, transit: [4, 6], currency: "GBP" },
   // US and CH confirmed by Joshua, 27 Sept 2026.
   { code: "US", name: "United States", the: true, transit: [5, 8], currency: "USD" },
   { code: "DE", name: "Germany", transit: [6, 9], currency: "EUR" },
@@ -221,6 +222,16 @@ export function freeShippingThreshold(currency: string): number {
   const raw = convertPrice(FREE_SHIPPING_GBP, "GBP", currency) * 1.1;
   const step = raw >= 500 ? 25 : 5;
   return Math.ceil(raw / step) * step;
+}
+
+/** v273: Shopify converts the £60 at the day's rate, and the figures above are rounded
+ *  up from it (27 Dec 2026: free from about $77, €72 and C$111). So a bag a little
+ *  below one of them may be sent free already, and only Shopify can say. In pounds
+ *  and Australian dollars the figures are Shopify's own. */
+export function maybeSentFree(payable: number, currency: string): boolean {
+  if (["GBP", "AUD"].includes(currency.toUpperCase())) return false;
+  const threshold = freeShippingThreshold(currency);
+  return payable < threshold && payable >= threshold * 0.85;
 }
 
 /*

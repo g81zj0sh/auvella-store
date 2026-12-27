@@ -1,7 +1,8 @@
 /*
  * The owner's private page with the step counter's totals (v269, 24 Dec 2026):
  * one row per day and product, with how many visits reached each step, and
- * below it where people left. The totals come from lib/stepCounterApi.
+ * below it where people left. The totals come from lib/stepCounterApi. v273: and
+ * first, for each ad's own link, how many opened it and how many left at once.
  *
  * GET /visits/<key>. The key is long and random, and only the owner has it:
  * this code, which anyone can read, holds its SHA-256, which can't be turned
@@ -10,7 +11,7 @@
  * leave it out. To change the key: make a new one and put its SHA-256 here.
  */
 
-import { DEPTHS, LEFT, STEPS } from "@/lib/stepCounterApi";
+import { DEPTHS, LEFT, OPENED, STEPS, WENT_ON } from "@/lib/stepCounterApi";
 import { ukDayOf } from "@/lib/ukDay";
 import { within, workerBindings, type D1Database } from "@/lib/workerEnv";
 
@@ -65,6 +66,7 @@ const PAGE_NAMES: Record<string, string> = {
 
 type Total = { day: string; step: string; place: string; depth: number; visits: number };
 type Choice = { country: string; source: string };
+type AdVisits = { day: string; source: string; step: string; visits: number };
 type Filters = { days: number; device: string; country: string; source: string };
 
 const text = (value: unknown) => String(value).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -83,7 +85,7 @@ function pageName(place: string): string {
 }
 function sourceName(source: string): string {
   return source.startsWith("ref:")
-    ? `Creator link: ${source.slice(4)}`
+    ? `${source.startsWith("ref:ad-") ? "Ad" : "Creator"} link: ${source.slice(4)}`
     : (SOURCE_LABELS[source] ?? source);
 }
 function countryName(code: string): string {
@@ -126,24 +128,33 @@ async function read<T>(db: D1Database, sql: string, values: unknown[]): Promise<
   }
 }
 
-function load(db: D1Database, since: string, f: Filters): Promise<[Total[], Choice[]]> {
+function load(db: D1Database, since: string, f: Filters): Promise<[Total[], Choice[], AdVisits[]]> {
   const only = [
     ["device", f.device],
     ["country", f.country],
     ["source", f.source],
   ].filter(([, value]) => value !== "all");
+  const chosen = only.map(([column]) => ` AND ${column} = ?`).join("");
+  const values = [since, ...only.map(([, value]) => value)];
   return Promise.all([
     read<Total>(
       db,
       `SELECT day, step, place, depth, SUM(visits) AS visits FROM visit_totals
-       WHERE day >= ?${only.map(([column]) => ` AND ${column} = ?`).join("")}
+       WHERE day >= ?${chosen}
        GROUP BY day, step, place, depth HAVING SUM(visits) <> 0`,
-      [since, ...only.map(([, value]) => value)],
+      values,
     ),
     read<Choice>(
       db,
-      "SELECT DISTINCT country, source FROM visit_totals WHERE day >= ? AND step = 'page'",
+      `SELECT DISTINCT country, source FROM visit_totals WHERE day >= ? AND step IN ('page', '${OPENED}')`,
       [since],
+    ),
+    read<AdVisits>(
+      db,
+      `SELECT day, source, step, SUM(visits) AS visits FROM visit_totals
+       WHERE day >= ?${chosen} AND source LIKE 'ref:ad-%' AND step IN ('${OPENED}', '${WENT_ON}')
+       GROUP BY day, source, step`,
+      values,
     ),
   ]);
 }
@@ -163,7 +174,7 @@ const heads = (labels: [string, string][]) =>
 function stepRows(totals: Total[]): string {
   const rows = new Map<string, Map<string, number>>([["", new Map()]]);
   for (const t of totals) {
-    if (t.step === LEFT) continue;
+    if ([LEFT, OPENED, WENT_ON].includes(t.step)) continue;
     const row = rows.get(t.place) ?? new Map<string, number>();
     rows.set(t.place, row.set(t.step, (row.get(t.step) ?? 0) + t.visits));
   }
@@ -183,6 +194,28 @@ function stepRows(totals: Total[]): string {
       return `<tr${product ? "" : ' class="all"'}><th scope="row">${text(product ? productName(product) : "All visits")}</th>${cells}</tr>`;
     })
     .join("");
+}
+
+/** v273: each ad's own link: how many opened it, how many of those went on (they
+    scrolled, tapped or typed), and how many didn't. */
+function adRows(visits: AdVisits[]): string {
+  const links = new Map<string, { opened: number; on: number }>();
+  for (const v of visits) {
+    const link = links.get(v.source) ?? { opened: 0, on: 0 };
+    links.set(v.source, link);
+    if (v.step === OPENED) link.opened += v.visits;
+    else link.on += v.visits;
+  }
+  const rows = [...links].filter(([, { opened }]) => opened > 0).sort(([, a], [, b]) => b.opened - a.opened);
+  const line = (name: string, opened: number, on: number, all = false) => {
+    const left = Math.max(0, opened - on);
+    return `<tr${all ? ' class="all"' : ""}><th scope="row">${text(name)}</th><td>${opened}</td><td>${on}${share(on, opened)}</td><td>${left}${share(left, opened)}</td></tr>`;
+  };
+  const sum = (of: "opened" | "on") => rows.reduce((n, [, link]) => n + link[of], 0);
+  return (
+    (rows.length > 1 ? line("All ad links", sum("opened"), sum("on"), true) : "") +
+    rows.map(([source, { opened, on }]) => line(source.slice("ref:".length), opened, on)).join("")
+  );
 }
 
 /** A message that got lost can leave a total below zero (see readMessage): it counts in the sums, and isn't shown. */
@@ -246,10 +279,12 @@ td{text-align:right;white-space:nowrap}
 .all th,.all td{font-weight:600}
 small{display:block;color:#666;font-size:12px;font-weight:400}
 .s{display:none}
+details{margin-top:14px}summary{cursor:pointer;color:#555}
 @media(max-width:720px){
 thead tr,tbody tr:not(.day){display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
 thead tr{position:sticky;top:0;background:#0a0a0a}thead th{position:static;padding:8px 6px;font-size:11px}
 thead th:first-child{display:none}
+.ads thead tr,.ads tbody tr:not(.day){grid-template-columns:repeat(3,minmax(0,1fr))}
 tbody tr:not(.day)>th{grid-column:1/-1;border:0;padding:8px 6px 0}
 td{padding:2px 6px 8px}.day{display:block}.day th{display:block;padding:20px 6px 4px}
 .l{display:none}.s{display:inline}
@@ -259,7 +294,7 @@ function page(body: string): string {
   return `<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>Visits | Auvella</title><style>${STYLE}</style></head><body><main><h1>Visits</h1>${body}</main></body></html>`;
 }
 
-function report(today: string, f: Filters, totals: Total[], choices: Choice[]): string {
+function report(today: string, f: Filters, totals: Total[], choices: Choice[], adVisits: AdVisits[]): string {
   const countries = [...new Set(choices.map((c) => c.country))].map((c): [string, string] => [
     c,
     countryName(c),
@@ -290,21 +325,28 @@ function report(today: string, f: Filters, totals: Total[], choices: Choice[]): 
 
   const days = [...new Set(totals.map((t) => t.day))].sort().reverse();
   const head = `<thead><tr><th scope="col">Day and product</th>${heads(STEPS.map((s) => STEP_LABELS[s]))}</tr></thead>`;
-  const group = (title: string, rows: string) =>
-    `<tbody><tr class="day"><th scope="colgroup" colspan="7">${text(title)}</th></tr>${rows}</tbody>`;
+  const group = (title: string, rows: string, columns = 7) =>
+    `<tbody><tr class="day"><th scope="colgroup" colspan="${columns}">${text(title)}</th></tr>${rows}</tbody>`;
+  const dayTitle = (d: string) => (d === today ? `${dayName(d)}, today so far` : dayName(d));
+  const adTable = (body: string) =>
+    `<table class="ads"><thead><tr><th scope="col">Ad link</th><th scope="col">Opened</th><th scope="col">Went on</th><th scope="col">Left straight away</th></tr></thead>${body}</table>`;
+  const adTotal = adRows(adVisits);
+  const adDays = days
+    .map((d): [string, string] => [d, adRows(adVisits.filter((v) => v.day === d))])
+    .filter(([, rows]) => rows);
+  const ads = !adTotal
+    ? ""
+    : `<h2>Ad links</h2><p>Visits through a link with ?ref=ad-… in it, in these ${f.days} days. Opened: the page was there. Went on: they then scrolled, tapped or typed. Left straight away: they didn't, or they were gone before the page was ready.</p>${adTable(
+        `<tbody>${adTotal}</tbody>`,
+      )}<details><summary>Day by day</summary>${adTable(adDays.map(([d, rows]) => group(dayTitle(d), rows, 4)).join(""))}</details><h2>Every step</h2>`;
   const steps = `<table>${head}${group(`Last ${f.days} days together`, stepRows(totals))}${days
-    .map((d) =>
-      group(
-        d === today ? `${dayName(d)}, today so far` : dayName(d),
-        stepRows(totals.filter((t) => t.day === d)),
-      ),
-    )
+    .map((d) => group(dayTitle(d), stepRows(totals.filter((t) => t.day === d))))
     .join("")}</table>`;
   const left = `<h2>Where people left</h2><p>The last page of each visit in these ${f.days} days, and how far down it they got.</p><table><thead><tr><th scope="col">Page</th>${heads(
     [["Visits", "Visits"], ...DEPTHS.map((d) => DEPTH_LABELS[d])],
   )}</tr></thead><tbody>${leftRows(totals)}</tbody></table>`;
-  const notes = `<h2>How it counts</h2><p>Each step counts once per visit. A visit to two products is in both their rows, so the products together can be more than “All visits”. “Bag opened” and “Checkout tapped” count for every product in the bag at that moment.</p><p>A visit starts when the page opens and ends when it's closed or reloaded; half an hour away makes the next one new. Someone who doesn't scroll, tap or type isn't counted, nor someone who leaves before the page is ready. Days are UK days, and a visit belongs to the day it began. Phone includes tablets.</p><p>To look at the shop without being counted, add ?test=1 to the address each time you open or reload it.</p>`;
-  return page(`${intro}${form}${steps}${left}${notes}`);
+  const notes = `<h2>How it counts</h2><p>Each step counts once per visit. A visit to two products is in both their rows, so the products together can be more than “All visits”. “Bag opened” and “Checkout tapped” count for every product in the bag at that moment.</p><p>A visit starts when the page opens and ends when it's closed or reloaded; half an hour away makes the next one new. Someone who doesn't scroll, tap or type isn't counted, nor someone who leaves before the page is ready; only “Ad links” counts them. A robot that looks at an ad's page can be among those who left straight away; most of them are kept out. An ad link's name can have up to 30 letters, numbers, - and _. Days are UK days, and a visit belongs to the day it began. Phone includes tablets.</p><p>To look at the shop without being counted, add ?test=1 to the address each time you open or reload it.</p>`;
+  return page(`${intro}${form}${ads}${steps}${left}${notes}`);
 }
 
 /** The private page, or null for any other address (a wrong key, too). */
@@ -332,8 +374,8 @@ export async function stepReport(
   try {
     if (!db) throw new Error("no database");
     const since = ukDayOf(now - (filters.days - 1) * DAY_MS);
-    const [totals, choices] = await within(READ_MS, load(db, since, filters));
-    html = report(ukDayOf(now), filters, totals, choices);
+    const [totals, choices, adVisits] = await within(READ_MS, load(db, since, filters));
+    html = report(ukDayOf(now), filters, totals, choices, adVisits);
   } catch (error) {
     console.error("visits page failed", error);
     html = page(

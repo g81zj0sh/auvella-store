@@ -1251,11 +1251,18 @@ export type DiscountResult = {
  * v224: `keep` is the site's own free-delivery code (lib/freeDelivery), sent
  * along so a shopper's code never knocks it off - and never blamed for a
  * shopper's bad code. When the two can't combine, the shopper's code wins.
+ *
+ * v273: `dropBad` is for the site's own sync of that code, when nobody is typing
+ * one. A shopper's code that has stopped applying since (an automatic offer is
+ * worth more by now) comes off without an error, and the answer says what the
+ * cart really has. With the error the bag went on believing in her code, and
+ * named a delivery price Shopify didn't charge.
  */
 export async function setShopifyDiscountCodes(
   cartId: string,
   codes: string[],
   keep: string[] = [],
+  dropBad = false,
 ): Promise<DiscountResult> {
   const run = async (list: string[]) => {
     let data;
@@ -1301,7 +1308,7 @@ export async function setShopifyDiscountCodes(
   const keptGood = kept.filter((k) => k.applicable).map((k) => k.code);
   if (bad.length || keptGood.length < kept.length) {
     const cleaned = await run([...good, ...keptGood]);
-    if (bad.length && codes.length) throw new Error(CODE_NOT_VALID);
+    if (bad.length && codes.length && !dropBad) throw new Error(CODE_NOT_VALID);
     return result(cleaned, good, kept);
   }
   return result(cart, good, kept);
