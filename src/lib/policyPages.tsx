@@ -211,7 +211,7 @@ export const PAGES: Record<string, { title: string; description: string; body: R
         </P>
         <H2>Shipping rates</H2>
         <P>
-          We offer a single express shipping service to every country we ship to — no
+          We offer a single shipping service to every country we ship to — no
           slower option to choose between, and no surprise upgrades at checkout.
         </P>
         <ul className="mt-2 list-disc pl-5">
@@ -222,7 +222,7 @@ export const PAGES: Record<string, { title: string; description: string; body: R
             <strong>Australia</strong> — £7.38 flat rate
           </LI>
           <LI>
-            <strong>Free express shipping on all orders of £{FREE_SHIPPING_GBP} or more</strong>{" "}
+            <strong>Free shipping on all orders of £{FREE_SHIPPING_GBP} or more</strong>{" "}
             — this applies everywhere we ship, including Australia. If you pay in another
             currency, the £{FREE_SHIPPING_GBP} is converted automatically at checkout.
           </LI>
@@ -236,6 +236,8 @@ export const PAGES: Record<string, { title: string; description: string; body: R
           on 2 or more items isn't available for delivery to Australia.
         </P>
         <H2>Delivery times</H2>
+        {/* v273 (owner, 27 Dec 2026). */}
+        <P>Orders are sent from China.</P>
         <P>
           Delivery times below are courier transit, counted in business days from dispatch
           — add the {PROCESSING_LABEL} day processing window above for the time from ordering.

@@ -5,7 +5,7 @@ import { COUNTRIES, PROCESSING_DAYS, type Country } from "@/lib/shipping";
  *
  * Derived, not invented: order date → processing (PROCESSING_DAYS, working
  * days) → courier transit (COUNTRIES[].transit, working days) → a date range.
- * For the UK that is 4 to 9 working days from ordering - the same promise the
+ * For the UK that is 5 to 9 working days from ordering - the same promise the
  * shipping page states, shown as dates.
  *
  * v235 (owner's brief, 13 Nov 2026: "arrives" dates instead of "4–9 working
@@ -140,6 +140,10 @@ function rangeLabel(from: Date, to: Date): string {
     : `${fmt(from)} – ${fmt(to)}`;
 }
 
+/** Never split over two lines: no-break spaces, and a word joiner (it can't be
+ *  seen) after the dash, where a browser would still break. */
+const unbroken = (label: string) => label.replace(/ /g, "\u00a0").replace("–", "–\u2060");
+
 /** `now` is a moment, or a UK calendar date "YYYY-MM-DD" (lib/ukDay). */
 export function estimateDelivery(
   country: Country | null | undefined,
@@ -216,11 +220,12 @@ export function christmasCutoff(country: Country | null | undefined): string | n
 
 /**
  * The delivery lines under Add to Bag and in the bag (v235), for an order
- * placed on `today` (UK date): "Tracked UK delivery: arrives Thu 19 – Thu 26 Nov"
- * (elsewhere "Tracked delivery to Germany: arrives …"), and from
- * CHRISTMAS_LINE_FROM to the country's own christmasCutoff (v250; the UK's
- * alone before), "Order by Thu 10 Dec for delivery before Christmas". No
- * price, ever: delivery is priced at checkout.
+ * placed on `today` (UK date): "Sent from China, tracked: arrives Fri 20 – Thu
+ * 26 Nov" (v273, owner: the same words for every country; it was "Tracked UK
+ * delivery: …"), and from CHRISTMAS_LINE_FROM to the country's own
+ * christmasCutoff (v250; the UK's alone before), "Order by Thu 10 Dec for
+ * delivery before Christmas". No price in these lines. It fits one line on a
+ * phone; where it doesn't (two months, a narrow one) the dates stay together.
  */
 export function deliveryLines(
   country: Country | null | undefined,
@@ -228,10 +233,9 @@ export function deliveryLines(
 ): { arrives: string; christmas: string | null } | null {
   const w = estimateDelivery(country, today);
   if (!w) return null;
-  const uk = (country?.code ?? "GB") === "GB";
   const cutoff = christmasCutoff(country);
   return {
-    arrives: uk ? `Tracked UK delivery: arrives ${w.label}` : `Tracked delivery to ${w.countryName}: arrives ${w.label}`,
+    arrives: `Sent from China, tracked: arrives ${unbroken(w.label)}`,
     christmas:
       cutoff && today >= CHRISTMAS_LINE_FROM && today <= cutoff
         ? `Order by ${fmt(fromIso(cutoff))} for delivery before Christmas`

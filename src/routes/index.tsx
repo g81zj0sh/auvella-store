@@ -432,7 +432,8 @@ function FaqSection() {
   const { country } = useShippingCountry();
   const ukDay = useUkDay();
   const lines = deliveryLines(country, ukDay);
-  const where = country.code === "GB" ? "Tracked UK delivery." : `Tracked delivery to ${estimateDelivery(country, ukDay)?.countryName}.`;
+  // v273 (owner): "Tracked delivery" for the UK too: the parcels come from China.
+  const where = country.code === "GB" ? "Tracked delivery." : `Tracked delivery to ${estimateDelivery(country, ukDay)?.countryName}.`;
   const items: { id: string; q: string; a: string; link?: { label: string; slug: string } }[] = [
     ...(december
       ? [
@@ -1198,8 +1199,8 @@ function MarqueeStrip() {
   const sale = blackFriday
     ? `BLACK FRIDAY: ${BF_TIERS.map((t) => `${t.percent}% OFF ${t.quantity}${t.orMore ? "+" : ""}`).join(" · ")} BODYSUITS · ENDS ${BF_ENDS.toUpperCase()} · `
     : "";
-  // v235 (owner): "Tracked UK delivery" in place of the delivery time.
-  const tracked = country.code === "GB" ? "TRACKED UK DELIVERY" : "TRACKED DELIVERY";
+  // v273 (owner): the same words for every country (was "Tracked UK delivery" for the UK).
+  const tracked = "TRACKED DELIVERY";
   // v246 (ads chat, 1 Dec 2026): no "NEW DROPS WEEKLY" - it isn't true.
   const text = `${sale}${free} · ${tracked} · 30-DAY RETURNS · AUVELLA · `;
   const loop = Array(4).fill(text);

@@ -85,7 +85,7 @@ import {
  *                         is rejected outright until the inventory scope is
  *                         enabled on the headless app, in which case nothing
  *                         renders
- *   Delivery window     — v235: "Tracked UK delivery: arrives …", the same
+ *   Delivery window     — v273: "Sent from China, … arrives …", the same
  *                         line as under Add to Bag (lib/deliveryEstimate:
  *                         working days, England bank holidays skipped,
  *                         Europe/London); no countdown while no cutoff is

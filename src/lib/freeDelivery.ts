@@ -182,7 +182,7 @@ export function addedToBagText(bag: {
   return `Added to bag · free delivery if you check out within ${m <= 1 ? "the next minute" : `${m} min`}`;
 }
 
-/** One delivery time everywhere: order to door in working days (the UK's 4–9). */
+/** One delivery time everywhere: order to door in working days (the UK's 5–9). */
 export function deliveryTimeLine(country: Country): string {
   const days = country.days.replace(/\s*–\s*/, "–");
   return country.code === "GB" ? `UK delivery in ${days} working days` : `Delivery in ${days} working days`;

@@ -27,7 +27,8 @@ export const PROCESSING_DAYS: [number, number] = [1, 3];
 type CountrySeed = Omit<Country, "days"> & { days?: string };
 
 const COUNTRY_SEED = [] = [
-  { code: "GB", name: "United Kingdom", the: true, transit: [3, 6], currency: "GBP" },
+  // v273 (owner, 27 Dec 2026): 4 to 6 to the UK (was 3 to 6), so 5 to 9 from ordering.
+  { code: "GB", name: "United Kingdom", the: true, transit: [4, 6], currency: "GBP" },
   // US and CH confirmed by Joshua, 27 Sept 2026.
   { code: "US", name: "United States", the: true, transit: [5, 8], currency: "USD" },
   { code: "DE", name: "Germany", transit: [6, 9], currency: "EUR" },
