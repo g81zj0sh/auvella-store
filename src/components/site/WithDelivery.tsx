@@ -20,8 +20,8 @@ type Pieces = {
   currency: string;
 };
 
-/** The words, or null where there is no delivery price. `free`: these pieces are sent free by themselves. */
-function useWords({ price, currency }: Pieces, free = false) {
+/** The amounts, or null where there is no delivery price. `free`: these pieces are sent free by themselves. */
+function useAmounts({ price, currency }: Pieces, free = false) {
   const delivery = useDelivery();
   const sending = delivery.price;
   if (price === null || sending === null || sending?.amount === 0) return null;
@@ -32,9 +32,19 @@ function useWords({ price, currency }: Pieces, free = false) {
        prices of the country before: never one with the other. */
     waits: !free && sending?.currency !== currency,
     pieces: delivery.say(pieces),
-    paid: free ? "free delivery" : `${delivery.say(pieces + cost)} with delivery`,
+    total: delivery.say(pieces + cost),
     freeFrom: delivery.freeFrom,
   };
+}
+
+const PAID = "with delivery";
+const FREE = "free delivery";
+
+/** An amount that a translating browser leaves as it is: Chrome's French made
+ *  "52,49 €" of "£52.49 · 2 items". The space after it stands in here too, or
+ *  Chrome swallows it. */
+function Amount({ children }: { children: ReactNode }) {
+  return <span translate="no">{children}</span>;
 }
 
 /** One line in every currency: `most` px, and less (never under `least`) where
@@ -64,30 +74,37 @@ export function PriceWithDelivery({
   /** The price as the page shows it. */
   children: ReactNode;
 }) {
-  const words = useWords({ price, currency }, free);
-  const unseen = words?.waits ? "invisible" : undefined;
+  const amounts = useAmounts({ price, currency }, free);
+  const unseen = amounts?.waits ? "invisible" : undefined;
   return (
     <div className={`@container text-[#0a0a0a] ${className}`}>
       <p
         data-clarity-unmask="true"
         className="text-[22px] font-semibold leading-[27.5px]"
-        style={words ? oneLine(`${words.pieces} · ${words.paid}`, 22, 15) : undefined}
+        style={
+          amounts
+            ? oneLine(`${amounts.pieces} · ${free ? FREE : `${amounts.total} ${PAID}`}`, 22, 15)
+            : undefined
+        }
       >
-        {children}
-        {words && (
-          <span data-with-delivery={words.waits ? "waits" : ""} className={unseen}>
-            {" · "}
-            <span className="inline-block">{words.paid}</span>
+        <Amount>{children}</Amount>
+        {amounts && (
+          <span data-with-delivery={amounts.waits ? "waits" : ""} className={unseen}>
+            <Amount>{" · "}</Amount>
+            <span className="inline-block">
+              {!free && <Amount>{`${amounts.total} `}</Amount>}
+              {free ? FREE : PAID}
+            </span>
           </span>
         )}
       </p>
-      {words && !free && (
+      {amounts && !free && (
         <p
           data-free-from=""
           data-clarity-unmask="true"
           className={`mt-1 text-[15px] leading-snug ${unseen ?? ""}`}
         >
-          {words.freeFrom(two)}
+          {amounts.freeFrom(two)}
         </p>
       )}
     </div>
@@ -96,15 +113,16 @@ export function PriceWithDelivery({
 
 /** For a card that isn't sent free by itself. A span: it stands inside a label. */
 export function WithDelivery({ className = "", ...pieces }: Pieces & { className?: string }) {
-  const words = useWords(pieces);
-  if (!words) return null;
+  const amounts = useAmounts(pieces);
+  if (!amounts) return null;
   return (
     <span
-      data-with-delivery={words.waits ? "waits" : ""}
+      data-with-delivery={amounts.waits ? "waits" : ""}
       data-clarity-unmask="true"
-      className={`block ${words.waits ? "invisible " : ""}${className}`}
+      className={`block ${amounts.waits ? "invisible " : ""}${className}`}
     >
-      {words.paid}
+      <Amount>{`${amounts.total} `}</Amount>
+      {PAID}
     </span>
   );
 }
@@ -118,16 +136,25 @@ export function BarPrice({
   /** The price as it stood here before: while there is no delivery price to add. */
   children: ReactNode;
 }) {
-  const words = useWords(pieces, free);
-  const line = words && !words.waits ? (free ? `${words.pieces} · ${words.paid}` : words.paid) : null;
+  const amounts = useAmounts(pieces, free);
+  const known = amounts && !amounts.waits ? amounts : null;
+  const amount = known && (free ? `${known.pieces} · ` : `${known.total} `);
+  const words = free ? FREE : PAID;
   return (
     <p
       data-bar-price=""
       data-clarity-unmask="true"
       className="text-[15px] font-semibold leading-tight text-[#0a0a0a]"
-      style={line ? oneLine(line, 15, 12.5) : undefined}
+      style={amount ? oneLine(amount + words, 15, 12.5) : undefined}
     >
-      {line ?? children}
+      {amount ? (
+        <>
+          <Amount>{amount}</Amount>
+          {words}
+        </>
+      ) : (
+        children
+      )}
     </p>
   );
 }
