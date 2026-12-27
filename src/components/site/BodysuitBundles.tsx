@@ -1,5 +1,6 @@
 import { Lock, MapPin, Truck } from "lucide-react";
 import { useState, type CSSProperties, type ReactNode } from "react";
+import { WithDelivery } from "@/components/site/WithDelivery";
 import { shopifyImg } from "@/lib/shopify";
 import { PERK_UNLOCK, WASH_BAG } from "@/lib/perks";
 
@@ -16,6 +17,9 @@ import { PERK_UNLOCK, WASH_BAG } from "@/lib/perks";
  * delivery" and "Free wash bag" where that card's quantity earns them by
  * itself (the product page asks the gift tiles' own rules, with an empty bag).
  * Never a value: the wash bag has never been sold by itself.
+ * v273 (owner, 27 Dec 2026): a card that isn't sent free by itself ("Just One",
+ * in Australia Buy 2 as well) names its price with delivery across the card, in
+ * the price's own size (WithDelivery).
  *
  * Gift tiles: free delivery (2+ items) and the mesh wash bag (3+ bodysuits) -
  * unlocked from exactly what the bag will hold once this selection is added
@@ -39,6 +43,8 @@ export type BundleCardOption = {
   saving: string | null;
   /** v265: what this quantity earns by itself, whatever is in the bag. */
   free: { delivery: boolean; washbag: boolean };
+  /** v273: for a quantity that isn't sent free by itself. */
+  paysDelivery: { price: number; currency: string; two: boolean } | null;
 };
 
 /** A card's small pills: the saving, then what comes free. */
@@ -79,7 +85,7 @@ export function BundleCards({
               htmlFor={id}
               data-bundle-card=""
               data-active={active ? "" : undefined}
-              className={`flex min-h-[64px] cursor-pointer items-center justify-between gap-3 rounded-[10px] px-4 py-3.5 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[#151515] ${
+              className={`flex min-h-[64px] cursor-pointer flex-col justify-center rounded-[10px] px-4 py-3.5 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[#151515] ${
                 // A 1.5px edge: Chrome draws a 1.5px border at 1px, so 1px + a 0.5px inset shadow.
                 active
                   ? "border border-[#151515] bg-[#FAF6F7] [box-shadow:inset_0_0_0_0.5px_#151515]"
@@ -95,6 +101,7 @@ export function BundleCards({
                 onChange={() => onChange(o.quantity)}
                 className="sr-only"
               />
+              <span className="flex items-center justify-between gap-3">
               <span className="flex min-w-0 items-center gap-3">
                 <span
                   aria-hidden="true"
@@ -145,6 +152,13 @@ export function BundleCards({
                   </s>
                 )}
               </span>
+              </span>
+              {o.paysDelivery && (
+                <WithDelivery
+                  {...o.paysDelivery}
+                  className="mt-2 text-[16px] font-semibold leading-snug text-[#151515]"
+                />
+              )}
             </label>
           );
         })}

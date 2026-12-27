@@ -1,5 +1,6 @@
 import { Truck } from "lucide-react";
 import type { MultiBuyTier } from "@/lib/duoDeal";
+import { WithDelivery } from "@/components/site/WithDelivery";
 import { shopifyImg } from "@/lib/shopify";
 import { WASH_BAG } from "@/lib/perks";
 
@@ -59,6 +60,8 @@ interface Props {
   freeShipping?: (tier: MultiBuyTier) => boolean;
   /** v224: delivery is free on 2+ items here, so Buy 2 and up ship free. */
   freeDeliveryFromTwo?: boolean;
+  /** v273: for a tier that isn't sent free by itself, its price with delivery. */
+  paysDelivery?: (tier: MultiBuyTier) => { price: number; currency: string; two: boolean } | null;
   /** v231: false where the free gifts don't apply (lib/perks: the Buy 2
       products only) - two bodysuits get the Black Friday cards without them. */
   perks?: boolean;
@@ -86,6 +89,7 @@ export function MultiBuySelector({
   name,
   freeShipping,
   freeDeliveryFromTwo,
+  paysDelivery,
   perks = true,
   blackFridayEnds,
 }: Props) {
@@ -111,6 +115,7 @@ export function MultiBuySelector({
           const badge = badgeFor(t);
           const bold = t.quantity >= 3;
           const shipsFree = freeDeliveryFromTwo ? t.quantity >= 2 : !!freeShipping?.(t);
+          const pays = paysDelivery?.(t);
           // v231: no gifts where they don't apply; the band then carries only
           // the free delivery, if any.
           const gifts = perks ? PERKS[t.quantity] : [];
@@ -186,6 +191,9 @@ export function MultiBuySelector({
                   )}
                 </span>
               </span>
+              {pays && (
+                <WithDelivery {...pays} className="mt-2 text-[16px] font-semibold leading-snug text-[#0a0a0a]" />
+              )}
               {band && (
                 /* Gift band, full width across the card's foot (inner radius:
                    12px card minus its 2/3px border). */

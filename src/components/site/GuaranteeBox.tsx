@@ -48,7 +48,7 @@ export function GuaranteeBox({
 }: {
   handle: string;
   title: string;
-  /** The page's free-delivery line, e.g. "Free delivery on 2+ items (excl. underwear)". */
+  /** The page's delivery line, e.g. "£4.98 delivery, free on 2+ items (excl. underwear)" (lib/deliveryPrice). */
   delivery: string;
   /** v244: end with the Tracked delivery line (bodysuit pages, in place of its badge). */
   tracked?: boolean;
