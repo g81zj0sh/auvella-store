@@ -410,9 +410,11 @@ export function Reviews({
                 <p className="py-10 text-[13px] text-[#777777]">No reviews with that rating yet.</p>
               )}
               {filtered.slice(0, visible).map((r, i) => (
+                /* v273 (owner): a very long name, word or web address breaks. In one
+                   piece it made the whole page wider than a phone. */
                 <article
                   key={i}
-                  className="grid gap-4 border-b border-[#EBEBEB] py-8 md:grid-cols-[220px_1fr] md:gap-10 md:py-10"
+                  className="grid gap-4 border-b border-[#EBEBEB] py-8 [overflow-wrap:anywhere] md:grid-cols-[220px_1fr] md:gap-10 md:py-10"
                 >
                   {/* Reviewer meta */}
                   <div className="text-[11px] leading-relaxed text-[#888888]">
