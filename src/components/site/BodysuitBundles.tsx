@@ -18,8 +18,8 @@ import { PERK_UNLOCK, WASH_BAG } from "@/lib/perks";
  * itself (the product page asks the gift tiles' own rules, with an empty bag).
  * Never a value: the wash bag has never been sold by itself.
  * v273 (owner, 27 Dec 2026): a card that isn't sent free by itself ("Just One",
- * in Australia Buy 2 as well) names its price with delivery across the card, in
- * the price's own size (WithDelivery).
+ * in Australia Buy 2 as well) names its price with delivery under the name, in
+ * the price's own size: "£39.97 with delivery" (WithDelivery).
  *
  * Gift tiles: free delivery (2+ items) and the mesh wash bag (3+ bodysuits) -
  * unlocked from exactly what the bag will hold once this selection is added
@@ -44,7 +44,7 @@ export type BundleCardOption = {
   /** v265: what this quantity earns by itself, whatever is in the bag. */
   free: { delivery: boolean; washbag: boolean };
   /** v273: for a quantity that isn't sent free by itself. */
-  paysDelivery: { price: number; currency: string; two: boolean } | null;
+  paysDelivery: { price: number; currency: string } | null;
 };
 
 /** A card's small pills: the saving, then what comes free. */
@@ -156,7 +156,7 @@ export function BundleCards({
               {o.paysDelivery && (
                 <WithDelivery
                   {...o.paysDelivery}
-                  className="mt-2 text-[16px] font-semibold leading-snug text-[#151515]"
+                  className="mt-1 pl-[30px] text-[16px] font-semibold leading-snug text-[#151515]"
                 />
               )}
             </label>
