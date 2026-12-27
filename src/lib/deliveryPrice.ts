@@ -125,8 +125,11 @@ export function useDelivery() {
   /** undefined: on its way. null: there is no price. An amount of 0: free for everybody. */
   const price = said && !said.currency ? null : said;
   const named = price && price.amount > 0 ? price : null;
-  /* Australia's free rate is its own, in its own money, whatever currency she reads in. */
-  const threshold = freeShippingThresholdFmt(code === "AU" ? "AUD" : shown);
+  /* Australia's free rate is its own, in its own money, whatever currency she reads in,
+     and it says "from" everywhere, as under a product's name (v275, owner). */
+  const own = code === "AU";
+  const threshold = freeShippingThresholdFmt(own ? "AUD" : shown);
+  const limit = `${own ? "from" : "over"} ${threshold}`;
   /** An amount as the page shows it, so that what stands on the page adds up. */
   const inShown = (amount: number, currency: string) =>
     Number(convertPrice(amount, currency, shown).toFixed(shown === "JPY" ? 0 : 2));
@@ -138,14 +141,16 @@ export function useDelivery() {
     say,
     /** "£60": sent free from there, by the country's own rate. */
     threshold,
+    /** After "on orders": "over £60", in Australia "from A$120". */
+    limit,
     /** "£4.98", or null while there is none to name. */
     amount: named && say(inShown(named.amount, named.currency)),
     /** The free rule after a price: `two` for pages where 2 items are sent free. */
     freeFrom: (two = twoRule) => (two ? "Free delivery on 2 or more." : `Free delivery from ${threshold}.`),
     /** Where delivery is named by itself: "£4.98 delivery, free on 2+ items (excl. underwear)". */
     note: (two = twoRule) => {
-      if (!named) return two ? "Free delivery on 2+ items (excl. underwear)" : `Free shipping on orders over ${threshold}`;
-      const rule = two ? "free on 2+ items (excl. underwear)" : `free on orders over ${threshold}`;
+      if (!named) return two ? "Free delivery on 2+ items (excl. underwear)" : `Free shipping on orders ${limit}`;
+      const rule = two ? "free on 2+ items (excl. underwear)" : `free on orders ${limit}`;
       return `${say(inShown(named.amount, named.currency))} delivery, ${rule}`;
     },
   };
