@@ -19,7 +19,33 @@ import { perkKindOf } from "@/lib/perks";
  * The shop never waits for it: messages go out by sendBeacon, and anything that
  * goes wrong in here stays in here. A message that gets lost isn't sent again:
  * better one visit too few than one counted twice.
+ *
+ * v273 (owner, 27 Dec 2026): a visit through an ad's own link (?ref=ad-...) also
+ * counts "opened", without waiting for a touch (OPENED_SCRIPT). Taken together
+ * with "page" it says how many of them leave straight away.
  */
+
+declare global {
+  interface Window {
+    /** Counts this visit through an ad's link as opened; there for no other visit. */
+    __countOpened?: () => void;
+  }
+}
+
+/** At the end of every page's HTML (routes/__root), so that it counts whoever is
+    gone again before the main script is there. Only once the page can be seen: not
+    while a browser prepares it, or in a tab nobody has looked at yet. */
+export const OPENED_SCRIPT = `(function(w,d){try{
+var q=new URLSearchParams(location.search),ref=(q.get("ref")||"").trim().toLowerCase();
+if(!/^ad-[a-z0-9_-]{1,27}$/.test(ref)||q.get("test")==="1"||navigator.webdriver)return;
+w.__countOpened=function(){try{
+var m=JSON.stringify({age:0,device:matchMedia("(pointer: coarse)").matches?"phone":"computer",from:"ref:"+ref,steps:[["opened",""]]});
+if(location.hostname!=="auvellawear.com")console.debug("[step counter] not the live site. Would send: "+m);
+else if(!(navigator.sendBeacon&&navigator.sendBeacon("/api/steps",m)))fetch("/api/steps",{method:"POST",body:m,keepalive:true}).catch(function(){})
+}catch(e){}};
+function seen(){if(d.visibilityState==="visible"){d.removeEventListener("visibilitychange",seen);w.__countOpened()}}
+d.addEventListener("visibilitychange",seen);seen()
+}catch(e){}})(window,document)`;
 
 export type Step = "page" | "product" | "size" | "added" | "bag" | "checkout";
 /** The page they were on, and how much of it they saw: 0, 25, 50, 75 or 100. */
@@ -190,6 +216,7 @@ function startAgain(): void {
   sentLeft = undefined;
   checkoutAt = 0;
   lowest = 0;
+  window.__countOpened?.();
   arrive();
   const product = /^\/product\/([^/]+)$/.exec(page)?.[1];
   if (product) reached("product", [product]);

@@ -23,6 +23,10 @@ export const STEPS = ["page", "product", "size", "added", "bag", "checkout"] as 
     page's path, or "checkout" for a visit that went on to Shopify's checkout. */
 export const LEFT = "left";
 export const DEPTHS = [0, 25, 50, 75, 100] as const;
+/** v273 (owner, 27 Dec 2026): a visit through an ad's own link (?ref=ad-...), counted
+    as soon as the page is there, scrolled or not. No other visit has it. */
+export const OPENED = "opened";
+const AD = /^ref:ad-/;
 
 const LIVE_HOST = "auvellawear.com";
 const WRITE_MS = 10 * 1000;
@@ -116,8 +120,9 @@ export function readMessage(text: string, now: number): Message | null {
   const rows = new Map<string, Row>();
   for (const entry of steps as unknown[]) {
     const [step, product] = Array.isArray(entry) ? (entry as unknown[]) : [];
-    if (!(STEPS as readonly unknown[]).includes(step)) return null;
     if (typeof product !== "string" || !HANDLE.test(product)) return null;
+    if (step === OPENED ? product || !AD.test(from) : !(STEPS as readonly unknown[]).includes(step))
+      return null;
     rows.set(`${step} ${product}`, [step as string, product, 0, 1]);
   }
   const left = leftRow(raw.left, 1);
