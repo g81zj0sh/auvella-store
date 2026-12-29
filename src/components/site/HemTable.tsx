@@ -1,16 +1,20 @@
+import { Link } from "@tanstack/react-router";
 import ourPic from "@/assets/editorial/why-auvella-bodysuit-from-behind-480.webp";
 import ourPicLarge from "@/assets/editorial/why-auvella-bodysuit-from-behind-720.webp";
 import theirPic from "@/assets/editorial/why-auvella-top-you-tuck-in-from-behind-480.webp";
 import theirPicLarge from "@/assets/editorial/why-auvella-top-you-tuck-in-from-behind-720.webp";
+import { FOCUS_COLLECTION } from "@/lib/focusStore";
 import { useT } from "@/lib/preferences";
 
 /*
- * v276 (owner, 28 Dec 2026): "Why Auvella?" on the Long Sleeve page. This
- * bodysuit against a top you tuck in, in moments of her day; the other product
- * pages keep the table with the ticks (ProductStory).
+ * v276 (owner, 28 and 29 Dec 2026): "Why Auvella?" on the Long Sleeve page.
+ * This bodysuit against the usual shaping bodysuit, which goes under a top: that
+ * top still has to be tucked in. (An ordinary top has its own section higher up
+ * on the page.) The other product pages keep the table with the ticks
+ * (ProductStory).
  *
- * - The right-hand column only asks, and the honest lines under the table stay
- *   with it: not every ordinary top comes out.
+ * - The shop sells the other kind too, so the right-hand column says what it is
+ *   for and nothing against it, and the line under the table links to it.
  * - The pictures have a row of their own, so the names of the columns stay
  *   short for screen readers and both pictures stay level when a translated
  *   name takes two lines.
@@ -19,22 +23,23 @@ import { useT } from "@/lib/preferences";
  */
 
 const ROWS: Array<{ when: string; ours: string; theirs: string }> = [
-  { when: "Reaching up", ours: "No hem to pull down", theirs: "One hand on your hem?" },
-  { when: "Fitted skirt", ours: "Nothing bunched up underneath", theirs: "Bunched up underneath?" },
-  { when: "Blazer off", ours: "Just take it off", theirs: "Still in at the back?" },
-  {
-    when: "Not just jeans",
-    ours: "Suit, skirt, joggers, night out",
-    theirs: "The same, plus the tucking",
-  },
-  { when: "Tucks by lunch", ours: "Zero", theirs: "Lost count?" },
+  { when: "Who sees it", ours: "Everyone. That’s the idea.", theirs: "Nobody. That’s the idea." },
+  { when: "Sleeves", ours: "Long, to the wrist", theirs: "Usually none" },
+  { when: "Goes with", ours: "Jeans, suit, skirt, joggers", theirs: "Whatever you wear over it" },
+  { when: "Under a dress", ours: "Not this one", theirs: "That’s its job" },
+  { when: "Left to tuck in", ours: "Nothing", theirs: "The top over it" },
 ];
 
 const PIC =
   "block aspect-[1000/1540] w-[var(--pic)] max-w-none bg-zone object-cover object-[50%_40%] md:aspect-[1000/1480] md:object-[50%_45%]";
 const PIC_SIZES = "(min-width: 980px) 340px, 36vw";
+// From the bottom, so the small lines stay level when a translated name is one line and the other two.
 const NAME =
-  "text-balance pb-3 pt-[11px] text-center align-top font-serif text-[length:var(--name)] font-semibold leading-[1.1] md:pb-5 md:pt-[18px]";
+  "text-balance pb-3 pt-[11px] text-center align-bottom font-serif text-[length:var(--name)] font-semibold leading-[1.1] md:pb-5 md:pt-[18px]";
+// A column's name, in English on two lines at every width of a phone.
+const NAME_WORDS = "mx-auto block max-w-[8em] md:max-w-none";
+const UNDER =
+  "mt-[5px] block font-sans text-[length:var(--under)] font-normal leading-tight opacity-[0.78] md:mt-[7px]";
 const CELL = "h-16 text-balance border-t py-2.5 md:h-[74px] md:py-3";
 const WORDS = "text-[length:var(--words)] leading-[1.32]";
 // The drawing's #e4e1dc on white, but see-through: it also shows on the page's grey.
@@ -52,12 +57,12 @@ export function HemTable({ className }: { className: string }) {
           id="why-auvella"
           className="mt-3 text-balance font-serif text-[length:var(--headline)] font-normal leading-[1.05] text-[#0a0a0a] md:mt-3.5"
         >
-          It’s not you.
-          <br className="min-[480px]:[&:lang(en)]:hidden" /> It’s the hem.
+          Not under your top.
+          <br className="min-[940px]:[&:lang(en)]:hidden" /> It is your top.
         </h2>
         <p className="mx-auto mt-3.5 max-w-[560px] text-balance text-[16px] leading-[1.6] text-[#444444] md:mt-5 md:max-w-[640px] md:text-[18px]">
-          Ordinary tops end in a hem that can work its way out. Ours is one piece and carries on
-          under your waistband. Nothing to tuck in.
+          Most shaping bodysuits go under your clothes, so with jeans you still have a top to tuck
+          in. This one? Nothing to hide, nothing to tuck.
         </p>
 
         <table className="mt-[26px] w-full table-fixed border-separate border-spacing-0 text-[#0a0a0a] md:mt-[46px]">
@@ -89,7 +94,9 @@ export function HemTable({ className }: { className: string }) {
                   src={theirPic}
                   srcSet={`${theirPic} 480w, ${theirPicLarge} 720w`}
                   sizes={PIC_SIZES}
-                  alt={t("Cream blouse from behind, its back hem hanging out over blue jeans")}
+                  alt={t(
+                    "Cream blouse hanging out over blue jeans, with a bodysuit hidden underneath",
+                  )}
                   width={1000}
                   height={1560}
                   loading="lazy"
@@ -101,10 +108,12 @@ export function HemTable({ className }: { className: string }) {
             <tr>
               <td />
               <th scope="col" className={`${NAME} bg-[#0a0a0a] px-0.5 text-white md:px-2.5`}>
-                Auvella bodysuit
+                <span className={NAME_WORDS}>This Auvella bodysuit</span>{" "}
+                <span className={UNDER}>This is the top</span>
               </th>
               <th scope="col" className={`${NAME} pl-[var(--gap)] pr-0`}>
-                A top you tuck in
+                <span className={NAME_WORDS}>Usual shaping bodysuit</span>{" "}
+                <span className={UNDER}>It’s under the blouse</span>
               </th>
             </tr>
           </thead>
@@ -136,11 +145,18 @@ export function HemTable({ className }: { className: string }) {
         </table>
 
         <p className="mt-3 text-balance text-[12px] leading-normal text-[#6b6b6b] md:mt-4 md:text-[13px]">
-          Pictures made by us to show the difference. Not customer photos.
+          Pictures made by us, not customer photos.
         </p>
         <p className="mx-auto mt-[22px] max-w-[640px] text-balance font-serif text-[23px] leading-[1.25] text-[#0a0a0a] md:mt-[38px] md:max-w-[760px] md:text-[32px]">
-          If your tops stay tucked in all day, you don’t need this one. And yes, the loo takes a
-          moment longer.
+          Need one for under a dress?{" "}
+          <Link
+            to="/collections/$handle"
+            params={{ handle: FOCUS_COLLECTION }}
+            className="underline decoration-1 underline-offset-4"
+          >
+            We have those too
+          </Link>
+          . And yes, the loo takes longer in any bodysuit.
         </p>
         <p className="mx-auto mt-3 max-w-[620px] text-balance text-[14.5px] leading-[1.6] text-[#444444] md:mt-4 md:max-w-[760px] md:text-[16.5px]">
           Not sure? You have 30 days to send it back. You pay the return postage, unless it’s faulty
