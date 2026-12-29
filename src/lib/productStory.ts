@@ -318,12 +318,25 @@ export function actionHeadline(descriptionHtml: string | null | undefined, title
 /* ---------------------------------------------------- before you ask -- */
 
 /*
+ * v277 (owner, 29 Dec 2026): the Long Sleeve bodysuit is worn as the top, not
+ * hidden under one, so its card about showing asks only about the half under
+ * trousers or a skirt. The owner's own words; every other product keeps the
+ * card its details give it.
+ */
+const SHOW_CARD: Record<string, { q: string; a: string }> = {
+  "seamless-shaping-long-sleeve-bodysuit": {
+    q: "Will it show under trousers or a skirt?",
+    a: "The back is cut like a thong, so there's no edge across your bottom. From the waist up, it's made to be seen.",
+  },
+};
+
+/*
  * The three worries behind most shapewear and bra returns, answered per
  * product from its own title, Details and fit note. Only for shapewear and
  * bras; every answer describes what the construction does, and where a
  * limit exists (lace texture, adhesive on oily skin) it says so.
  */
-export function beforeYouAsk(html: string | null | undefined, title = "", productType = ""): Array<{ q: string; a: string }> {
+export function beforeYouAsk(html: string | null | undefined, title = "", productType = "", handle = ""): Array<{ q: string; a: string }> {
   const all = title + " · " + detailBullets(html ?? "").join(" · ");
   const has = (re: RegExp) => re.test(all);
   // Category from the product type first, so a sleepwear cami or a
@@ -359,7 +372,7 @@ export function beforeYouAsk(html: string | null | undefined, title = "", produc
     const allDay = `At your true size, yes${breathable ? " — the fabric breathes, so it's comfortable for hours" : ""}. Sizing down gives firmer hold, but that's for an evening, not a full day.`;
     return [
       { q: "Will it roll down?", a: roll },
-      { q: "Will it show under clothes?", a: show },
+      SHOW_CARD[handle] ?? { q: "Will it show under clothes?", a: show },
       { q: "Can I wear it all day?", a: allDay },
     ];
   }
