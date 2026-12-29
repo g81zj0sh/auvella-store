@@ -12,6 +12,7 @@ import { DEC_FAQ, isBodysuit, useDecemberOffer } from "@/lib/decemberOffer";
 import { inBundleDeal } from "@/lib/bundleDeal";
 import { isFinalSale, isHygieneItem } from "@/lib/returnsPolicy";
 import { TOP_SLIDER_HANDLE } from "@/lib/topSlider";
+import { HemTable } from "@/components/site/HemTable";
 import { TopSlider } from "@/components/site/TopSlider";
 import type { Review } from "@/components/site/Reviews";
 
@@ -25,11 +26,17 @@ import type { Review } from "@/components/site/Reviews";
  * top / Bodysuit" slider (components/site/TopSlider) has it in the place of the
  * first of those sections, "A fabric that stays smooth".
  *
+ * v276 (owner, 28 Dec 2026): the Long Sleeve page has a "Why Auvella?" of its own
+ * (components/site/HemTable). The other product pages keep the one below.
+ *
  * Honest differences from Smooche: no customer-panel percentages (Auvella
  * has none yet); "Others" shows a "not always" dash, never a cross; the
  * second section's image is UGC-style brand imagery, never passed off as a
  * customer photo; no duties answer until duties handling is confirmed.
  */
+
+/** The page whose "Why Auvella?" is components/site/HemTable. */
+const HEM_TABLE_HANDLE = "seamless-shaping-long-sleeve-bodysuit";
 
 const CDN = "https://cdn.shopify.com/s/files/1/0988/0738/2311/files/";
 const img = (fileOrUrl: string, w: number) =>
@@ -292,10 +299,13 @@ export function ProductStory({ handle, title, descriptionHtml, colour, imageUrls
 
       {/* ── 4. Why Auvella? ────────────────────────────────────────────
           Wide on desktop (fills the screen like smooche.com); on phones the
-          same three columns shrink to fit the screen - no sideways scroll. */}
+          same three columns shrink to fit the screen - no sideways scroll.
+          Its heading stays in English in the shop's other languages, like the
+          table under it (v276: only HemTable's words are in lib/translations). */}
+      {handle === HEM_TABLE_HANDLE ? <HemTable className={sectionBg("why")} /> : (
       <section className={sectionBg("why")} aria-labelledby="why-auvella">
         <div className="mx-auto max-w-[1580px] px-4 py-14 md:px-10 md:py-20">
-          <h2 id="why-auvella" className="text-center font-serif text-[40px] font-normal text-[#0a0a0a] md:text-[60px]">Why Auvella?</h2>
+          <h2 id="why-auvella" data-no-translate className="text-center font-serif text-[40px] font-normal text-[#0a0a0a] md:text-[60px]">Why Auvella?</h2>
           <div className="mt-10 md:mt-12">
             <table className="w-full table-fixed border-collapse">
               <colgroup>
@@ -339,6 +349,7 @@ export function ProductStory({ handle, title, descriptionHtml, colour, imageUrls
           <p className="mt-5 flex items-center justify-center gap-2 text-[12px] text-[#555555]"><span className="inline-block origin-center scale-[0.7]"><NotAlways /></span> not always included</p>
         </div>
       </section>
+      )}
 
       {/* ── 5. FAQ ─────────────────────────────────────────────────────── */}
       <section className={sectionBg("faq")} aria-labelledby="product-faq">

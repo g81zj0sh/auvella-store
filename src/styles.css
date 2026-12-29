@@ -419,6 +419,72 @@
   }
 }
 
+/*
+ * v276: "Not under your top. It is your top." (components/site/HemTable). Its sizes follow the
+ * table's width (--room), worked out from the screen's: iPhones before iOS 16 don't have
+ * container units. Both pictures are --pic wide, so exactly the same size, and in whole
+ * pixels where the browser can round: Safari has no others for a table's columns, and
+ * the black column is to be as wide as its picture.
+ * Chrome's own translation often has longer words than ours ("Jogginghose"): on phones
+ * the letters are a size smaller there, so that they stay whole from 360 pixels.
+ * Arabic runs its own way (its question marks) while the layout stays as it is.
+ */
+.hem-table {
+  overflow-wrap: break-word;
+  --room: calc(min(100vw, 980px) - 32px);
+  --gap: 8px;
+  --pic: calc(var(--room) * 0.38 - 4px);
+  --headline: clamp(34px, 10.2vw, 42px);
+  --name: clamp(14px, var(--room) * 0.0475, 17px);
+  --under: clamp(10.5px, var(--room) * 0.0366, 12px);
+  --words: clamp(11.5px, var(--room) * 0.041, 14px);
+  --moment: clamp(11px, var(--room) * 0.0377, 13.5px);
+}
+html:is(.translated-ltr, .translated-rtl) .hem-table {
+  --words: clamp(11px, var(--room) * 0.035, 14px);
+  --moment: clamp(11px, var(--room) * 0.033, 13.5px);
+}
+@media (min-width: 768px) {
+  .hem-table.hem-table.hem-table {
+    --room: calc(min(100vw, 980px) - 40px);
+    --gap: 14px;
+    --pic: calc(var(--room) * 0.37 - 7px);
+    --headline: 64px;
+    --name: 28px;
+    --under: 15px;
+    --words: 18px;
+    --moment: 18px;
+  }
+}
+@supports (width: round(down, 1px, 1px)) {
+  .hem-table {
+    --pic: round(down, var(--room) * 0.38 - 4px, 1px);
+  }
+  @media (min-width: 768px) {
+    .hem-table.hem-table.hem-table {
+      --pic: round(down, var(--room) * 0.37 - 7px, 1px);
+    }
+  }
+}
+.hem-table :is(h2, p, th, td) {
+  unicode-bidi: plaintext;
+}
+/* "We have those too" stays on one line, except in Chrome's translation, which can be longer. */
+html:not(.translated-ltr, .translated-rtl) .hem-table a {
+  white-space: nowrap;
+}
+.hem-table:lang(ar) :is(h2, p) {
+  letter-spacing: 0; /* or older browsers pull its joined letters apart */
+}
+.hem-table:lang(ja) {
+  --headline: min(var(--room) * 0.108, 42px); /* the nine signs of its first sentence on one line */
+  word-break: auto-phrase; /* between phrases, not inside a word */
+}
+/* Chinese and Japanese in the table: a line ends only after a comma or where our words allow it. */
+html:not(.translated-ltr) .hem-table:is(:lang(zh), :lang(ja)) :is(th, td) {
+  word-break: keep-all;
+}
+
 /* Scroll reveal — fades + lifts elements into view as you scroll */
 @media (prefers-reduced-motion: reduce) {
 }
