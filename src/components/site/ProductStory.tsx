@@ -108,7 +108,7 @@ export function ProductStory({ handle, title, descriptionHtml, colour, imageUrls
     .slice(0, 2)
     .map((p) => p.split(" — ")[0]);
   const built = constructionBullets(html, 3);
-  const worries = beforeYouAsk(html, title, productType);
+  const worries = beforeYouAsk(html, title, productType, handle);
   const head = actionHeadline(html, title);
   const shareLabel = fab.filter((f) => f.share).map((f) => `${f.share} ${f.name.split(" ")[0].toLowerCase()}`).join(" · ");
   const actionCopy = fab.length
