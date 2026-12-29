@@ -18,6 +18,8 @@ import { useT } from "@/lib/preferences";
  * - The pictures have a row of their own, so the names of the columns stay
  *   short for screen readers and both pictures stay level when a translated
  *   name takes two lines.
+ * - The full stop is inside the link: Chrome's translation puts a space before
+ *   one that follows a link.
  * - The sizes of the pictures and the letters: .hem-table in styles.css.
  *   The words in the shop's other languages: lib/translations.
  */
@@ -154,9 +156,9 @@ export function HemTable({ className }: { className: string }) {
             params={{ handle: FOCUS_COLLECTION }}
             className="underline decoration-1 underline-offset-4"
           >
-            We have those too
-          </Link>
-          . And yes, the loo takes longer in any bodysuit.
+            We have those too.
+          </Link>{" "}
+          And yes, the loo takes longer in any bodysuit.
         </p>
         <p className="mx-auto mt-3 max-w-[620px] text-balance text-[14.5px] leading-[1.6] text-[#444444] md:mt-4 md:max-w-[760px] md:text-[16.5px]">
           Not sure? You have 30 days to send it back. You pay the return postage, unless it’s faulty
