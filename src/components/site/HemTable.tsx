@@ -9,9 +9,9 @@ import { useT } from "@/lib/preferences";
 /*
  * v276 (owner, 28 and 29 Dec 2026): "Why Auvella?" on the Long Sleeve page.
  * This bodysuit against the usual shaping bodysuit, which goes under a top: that
- * top still has to be tucked in. (An ordinary top has its own section higher up
- * on the page.) The other product pages keep the table with the ticks
- * (ProductStory).
+ * top still has to be tucked in. (An ordinary top has its own section higher up,
+ * where the slider shows: lib/topSlider.) The other product pages keep the
+ * table with the ticks (ProductStory).
  *
  * - The shop sells the other kind too, so the right-hand column says what it is
  *   for and nothing against it, and the line under the table links to it.
