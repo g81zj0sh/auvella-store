@@ -2320,8 +2320,8 @@ function ProductPage() {
                 <>Add to Bag — {blackFriday ? payLabel : cur(unitPrice)}</>
               )}
             </button>
-            {/* v235 (owner's brief): when it arrives, as dates - the same
-                line as the bag's (lib/deliveryEstimate), from today's UK date.
+            {/* v235 (owner's brief): when it arrives, as dates - the same as
+                the bag's (lib/deliveryEstimate), from today's UK date.
                 v273: a little smaller under 390px, so it's one line whatever the dates. */}
             {arrival && (
               <div className="mt-3 space-y-0.5 text-center text-[length:clamp(11px,3.08vw,12px)] leading-relaxed text-[#555555]">
@@ -2553,7 +2553,7 @@ function ProductPage() {
                       {/* v236: the same dates as under Add to Bag, not the
                           "1 – 3 + 3 – 6 business days" sum - the rule in words
                           stays on the shipping page and in the FAQ (v235). */}
-                      {arrival && ` ${arrival.arrives}.`}
+                      {arrival && ` ${arrival.inText}.`}
                       {arrival?.christmas && ` ${arrival.christmas}.`}
                     </p>
                     <p>
