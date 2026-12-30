@@ -85,8 +85,8 @@ import {
  *                         is rejected outright until the inventory scope is
  *                         enabled on the headless app, in which case nothing
  *                         renders
- *   Delivery window     — v273: "Sent from China, … arrives …", the same
- *                         line as under Add to Bag (lib/deliveryEstimate:
+ *   Delivery window     — v278: "Arrives …, tracked from China", the same
+ *                         dates as under Add to Bag (lib/deliveryEstimate:
  *                         working days, England bank holidays skipped,
  *                         Europe/London); no countdown while no cutoff is
  *                         confirmed (DISPATCH_CUTOFF_LONDON is null)
@@ -686,7 +686,7 @@ export function CartDrawer() {
               <div className="flex-shrink-0 border-t border-border bg-cream px-6 pt-4 pb-5 space-y-3 low:space-y-1.5 low:pt-2.5 low:pb-3">
                 {arrival && (
                   <div className="text-[length:clamp(11px,3.08vw,12px)] leading-relaxed text-cocoa">
-                    <p>{arrival.arrives}</p>
+                    <p>{arrival.inBag}</p>
                     {arrival.christmas && <p>{arrival.christmas}</p>}
                   </div>
                 )}
