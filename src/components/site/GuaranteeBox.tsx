@@ -81,9 +81,11 @@ export function GuaranteeBox({
       </div>
       <div className="mt-3 border-t border-[#E7D9DC] pt-2.5">
         {/* One line where it fits; where it doesn't, it breaks between the
-            three items, never inside one, into two even lines. */}
+            three items, never inside one, into two even lines. v278 (ads chat,
+            30 Dec 2026): where it's sent from is here, on every product page;
+            it was in the line with the dates, right under Add to Bag. */}
         <p className="text-[12px] leading-[17px] text-[#444444] [text-wrap:balance]">
-          <span className={ONE_ITEM}>{delivery} ·</span> <span className={ONE_ITEM}>Tracked delivery ·</span>{" "}
+          <span className={ONE_ITEM}>{delivery} ·</span> <span className={ONE_ITEM}>Sent from China, tracked ·</span>{" "}
           <span className={ONE_ITEM}>Secure checkout</span>
         </p>
         <PaymentLogos className="mt-2" />
