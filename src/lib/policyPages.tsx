@@ -117,6 +117,7 @@ export const PAGES: Record<string, { title: string; description: string; body: R
           exchange; otherwise we'll refund you so you can reorder. You pay the return post,
           unless it's faulty or wrong &mdash; see{" "}
           <Link to="/pages/$slug" params={{ slug: "returns" }} className="underline underline-offset-2">Returns &amp; Exchanges</Link>.
+          Returns go to China.
         </p>
       </>
     ),
@@ -347,6 +348,13 @@ export const PAGES: Record<string, { title: string; description: string; body: R
             We'll reply within 24 hours with your return authorisation and the return
             address — <strong>please don't ship anything back before receiving this</strong>,
             as unauthorised returns can't be tracked to your order and may not be refundable
+          </LI>
+          {/* v279 (ads chat, 30 Dec 2026): where returns go. Every other place that says who pays
+              the return post has the short "Returns go to China.": the size guide above, GuaranteeBox,
+              ProductStory ("Can I return it?") and HemTable, with its nine translations. */}
+          <LI>
+            Returns go to a warehouse in China, so the postage costs more than sending a parcel
+            within your own country
           </LI>
           <LI>
             Return shipping is paid by the customer, except where the item is faulty,

@@ -162,7 +162,7 @@ export function HemTable({ className }: { className: string }) {
         </p>
         <p className="mx-auto mt-3 max-w-[620px] text-balance text-[14.5px] leading-[1.6] text-[#444444] md:mt-4 md:max-w-[760px] md:text-[16.5px]">
           Not sure? You have 30 days to send it back. You pay the return postage, unless it’s faulty
-          or wrong. And a real person answers your emails within 24 hours.
+          or wrong. Returns go to China. And a real person answers your emails within 24 hours.
         </p>
       </div>
     </section>

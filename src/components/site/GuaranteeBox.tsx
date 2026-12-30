@@ -24,8 +24,9 @@ export function guaranteeText(hygiene: boolean): string {
   } within 30 days of delivery for a refund or exchange.`;
 }
 
-/** v273 (owner, 27 Dec 2026): right after it, wherever something can be sent back. */
-export const RETURN_POST = "You pay the return post, unless it's faulty or wrong.";
+/** v273 (owner, 27 Dec 2026): right after it, wherever something can be sent back.
+ *  v279 (ads chat, 30 Dec 2026): and where it goes, as on the Returns page. */
+export const RETURN_POST = "You pay the return post, unless it's faulty or wrong. Returns go to China.";
 
 /** v244 (ads chat): on bodysuit pages the Tracked delivery promise is the box's last line.
  *  v254 (owner, 6 Dec 2026): reworded, the same line the bag shows. */
