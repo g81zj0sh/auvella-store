@@ -12,7 +12,7 @@ import { COUNTRIES, PROCESSING_DAYS, type Country } from "@/lib/shipping";
  * days"): working days are Monday to Friday except England and Wales bank
  * holidays (UK_BANK_HOLIDAYS, the one list); an order placed on a weekend or
  * a bank holiday counts from the next working day. The product page (under
- * Add to Bag) and the bag show the same line from deliveryLines(), counted
+ * Add to Bag) and the bag show the same dates from deliveryLines(), counted
  * from today's UK date (lib/ukDay).
  *
  * All wall-clock arithmetic is done in Europe/London so a shopper in Sydney
@@ -219,23 +219,31 @@ export function christmasCutoff(country: Country | null | undefined): string | n
 }
 
 /**
- * The delivery lines under Add to Bag and in the bag (v235), for an order
- * placed on `today` (UK date): "Sent from China, tracked: arrives Fri 20 – Thu
- * 26 Nov" (v273, owner: the same words for every country; it was "Tracked UK
- * delivery: …"), and from CHRISTMAS_LINE_FROM to the country's own
- * christmasCutoff (v250; the UK's alone before), "Order by Thu 10 Dec for
- * delivery before Christmas". No price in these lines. It fits one line on a
- * phone; where it doesn't (two months, a narrow one) the dates stay together.
+ * The delivery lines (v235), for an order placed on `today` (UK date), in the
+ * same words for every country (v273, owner). v278 (ads chat, 30 Dec 2026): the
+ * same dates, but each place has its own words:
+ *   arrives - under Add to Bag: "Tracked delivery: arrives Fri 20 – Thu 26 Nov".
+ *             Where it's sent from is in the box right under it (GuaranteeBox);
+ *   inBag   - in the bag: "Arrives Fri 20 – Thu 26 Nov, tracked from China";
+ *   inText  - in the paragraph about delivery further down the product page:
+ *             "Sent from China, tracked: arrives Fri 20 – Thu 26 Nov".
+ * And from CHRISTMAS_LINE_FROM to the country's own christmasCutoff (v250; the
+ * UK's alone before), "Order by Thu 10 Dec for delivery before Christmas". No
+ * price in these lines. They fit one line on a phone; where one doesn't (two
+ * months, a narrow one) the dates stay together.
  */
 export function deliveryLines(
   country: Country | null | undefined,
   today: string,
-): { arrives: string; christmas: string | null } | null {
+): { arrives: string; inBag: string; inText: string; christmas: string | null } | null {
   const w = estimateDelivery(country, today);
   if (!w) return null;
   const cutoff = christmasCutoff(country);
+  const dates = unbroken(w.label);
   return {
-    arrives: `Sent from China, tracked: arrives ${unbroken(w.label)}`,
+    arrives: `Tracked delivery: arrives ${dates}`,
+    inBag: `Arrives ${dates}, tracked from China`,
+    inText: `Sent from China, tracked: arrives ${dates}`,
     christmas:
       cutoff && today >= CHRISTMAS_LINE_FROM && today <= cutoff
         ? `Order by ${fmt(fromIso(cutoff))} for delivery before Christmas`
