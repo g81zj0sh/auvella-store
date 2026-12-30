@@ -1,4 +1,4 @@
-import { createFileRoute, Link, notFound, redirect } from "@tanstack/react-router";
+import { createFileRoute, Link, notFound, redirect, ScriptOnce } from "@tanstack/react-router";
 import { isHiddenHandle } from "@/lib/perks";
 import { LEGACY_PRODUCT_HANDLES } from "@/lib/productHandles";
 import { sizeButtonLabel } from "@/lib/sizeLabels";
@@ -107,6 +107,7 @@ import { FOCUS_COLLECTION, FOCUS_COLLECTION_PATH } from "@/lib/focusStore";
 import { focusBodysuitsQuery } from "@/lib/focusProducts";
 import { canonicalColour } from "@/lib/colourAliases";
 import { allPriced, storeWhen } from "@/lib/edgeCache";
+import { openingPhoto, openRowScript } from "@/lib/firstPhoto";
 
 /*
  * v223: lines from a product's current Meta ad, just above its Add to bag
@@ -133,9 +134,12 @@ const OFFER_PILL =
 export const Route = createFileRoute("/product/$handle")({
   component: ProductPage,
   /* ?colour=Mint opens the page on that colour: a tile showing a colour
-     links here with it (v175), so the shopper lands on what they tapped. */
-  validateSearch: (search: Record<string, unknown>): { colour?: string } =>
-    typeof search.colour === "string" && search.colour ? { colour: search.colour } : {},
+     links here with it (v175), so the shopper lands on what they tapped.
+     v278: ?photo=7 opens it on that photo (lib/firstPhoto). */
+  validateSearch: (search: Record<string, unknown>): { colour?: string; photo?: number } => ({
+    ...(typeof search.colour === "string" && search.colour ? { colour: search.colour } : {}),
+    ...(typeof search.photo === "number" ? { photo: search.photo } : {}),
+  }),
   /* Renamed products: old links get a permanent redirect to the new handle. */
   beforeLoad: ({ params }) => {
     // The multi-buy perks (lib/perks) have no page: a real 404, no tracking.
@@ -463,7 +467,6 @@ function ProductPage() {
   }, [allCreators, handle]);
 
   const [sizeGuideOpen, setSizeGuideOpen] = useState(false);
-  const [imageIdx, setImageIdx] = useState(0);
   /* Multi-buy tier: 1, 2 or 3 units (MULTI_BUY_TIERS) on Buy 2 products, or
      1, 3 or 5 pairs (BUNDLE_TIERS, 3 preselected) on the underwear bundle.
      Only offered where a Shopify rule applies; everywhere else it stays 1. */
@@ -535,7 +538,7 @@ function ProductPage() {
 
   // Initialize non-size options from the first variant (of the ?colour= one
   // when the link names a colour); size stays an explicit choice.
-  const colourParam = Route.useSearch().colour;
+  const { colour: colourParam, photo: photoParam } = Route.useSearch();
   const initialSelected = useMemo(() => {
     if (!node) return {};
     const colourOpt = node.options.find((o) => /colou?r/i.test(o.name));
@@ -747,6 +750,17 @@ function ProductPage() {
     const set = colorImageMap.get(galleryColour);
     return set && set.length > 0 ? set : images;
   }, [images, colorImageMap, galleryColour]);
+  /* v278: the photo this page was opened on (?photo=7, lib/firstPhoto), else the
+     first: 0. Only where photos belong to a colour, and only for the product and
+     colour it was opened with: the next one loads its own first photo first. */
+  const photosFor = `${handle} ${galleryColour}`;
+  const [opened, setOpened] = useState(() => ({
+    for: photosFor,
+    on: openingPhoto(photoParam, galleryColour ? activeImages.length : 0),
+  }));
+  if (opened.on && opened.for !== photosFor) setOpened({ for: photosFor, on: 0 });
+  const openedOn = opened.for === photosFor ? opened.on : 0;
+  const [imageIdx, setImageIdx] = useState(openedOn);
 
   /* v200: the product's Shopify video, played as the last slide of every
      colour's gallery, after the back flat lay (lib/galleryVideo). One
@@ -805,7 +819,13 @@ function ProductPage() {
 
   // Another colour: its first image, everywhere. v264: another product too (the
   // route stays mounted between them), also when it starts on the same colour.
-  useEffect(() => showPhoto(0), [handle, galleryColour, showPhoto]);
+  // v278: but at first the photo the page was opened on. A phone's row is there
+  // already, or where she has swiped it since: showPhoto reads that off the row.
+  const opening = useRef(openedOn);
+  useEffect(() => {
+    showPhoto(mobileGalRef.current?.clientWidth ? 0 : opening.current);
+    opening.current = 0;
+  }, [handle, galleryColour, showPhoto]);
 
   /* Non-colour options (the Body Adhesive's Type, say) never changed the
      photo, so every variant looked like the first one. When the chosen
@@ -836,6 +856,7 @@ function ProductPage() {
   }, [variantImageUrl, activeImages, hasOtherOption, node, showPhoto]);
   useEffect(() => {
     galleryAwake.current = true;
+    window.__openedOn = undefined; // v278: that was for this opening
   }, []);
 
   // Desktop drag state
@@ -1740,8 +1761,8 @@ function ProductPage() {
                   alt={im.node.altText ?? node.title}
                   draggable={false}
                   className="h-full w-full shrink-0 select-none object-contain object-center"
-                  loading={i === 0 ? "eager" : "lazy"}
-                  fetchPriority={i === 0 ? "high" : undefined}
+                  loading={i === openedOn ? "eager" : "lazy"}
+                  fetchPriority={i === openedOn ? "high" : undefined}
                   decoding="async"
                 />
               ))}
@@ -1931,7 +1952,7 @@ function ProductPage() {
                 key={im.node.url + i}
                 url={im.node.url}
                 alt={im.node.altText ?? node.title}
-                eager={i === 0}
+                eager={i === openedOn}
                 square={squareGallery}
                 nearby={nearby}
               />
@@ -1952,6 +1973,8 @@ function ProductPage() {
               </GalleryVideoSlide>
             )}
           </div>
+          {/* v278: right behind the row, which it puts on that photo. */}
+          {openedOn > 0 && <ScriptOnce>{openRowScript(openedOn)}</ScriptOnce>}
           </div>
           {/* Dots sit on the page colour, not the photo's backdrop: the grey
               canvas must end exactly where the photo ends, or a close crop
@@ -2320,8 +2343,8 @@ function ProductPage() {
                 <>Add to Bag — {blackFriday ? payLabel : cur(unitPrice)}</>
               )}
             </button>
-            {/* v235 (owner's brief): when it arrives, as dates - the same
-                line as the bag's (lib/deliveryEstimate), from today's UK date.
+            {/* v235 (owner's brief): when it arrives, as dates - the same as
+                the bag's (lib/deliveryEstimate), from today's UK date.
                 v273: a little smaller under 390px, so it's one line whatever the dates. */}
             {arrival && (
               <div className="mt-3 space-y-0.5 text-center text-[length:clamp(11px,3.08vw,12px)] leading-relaxed text-[#555555]">
@@ -2553,7 +2576,7 @@ function ProductPage() {
                       {/* v236: the same dates as under Add to Bag, not the
                           "1 – 3 + 3 – 6 business days" sum - the rule in words
                           stays on the shipping page and in the FAQ (v235). */}
-                      {arrival && ` ${arrival.arrives}.`}
+                      {arrival && ` ${arrival.inText}.`}
                       {arrival?.christmas && ` ${arrival.christmas}.`}
                     </p>
                     <p>
