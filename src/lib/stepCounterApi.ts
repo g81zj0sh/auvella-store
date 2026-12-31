@@ -28,6 +28,13 @@ export const DEPTHS = [0, 25, 50, 75, 100] as const;
     first scroll, tap or key press. */
 export const OPENED = "opened";
 export const WENT_ON = "on";
+/** v280 (31 Dec 2026): and these, each sent as it happens. "timed" is an opening
+    whose seconds are counted too: the report needs it to know what the others are a
+    share of, because openings from before v280 have no seconds. */
+export const TIMED = "timed";
+export const STAYED = ["stay3", "stay10", "stay30"] as const;
+export const ANSWERS = ["accept", "decline"] as const;
+export const AD_STEPS: readonly string[] = [OPENED, WENT_ON, TIMED, ...STAYED, ...ANSWERS];
 const AD = /^ref:ad-/;
 
 const LIVE_HOST = "auvellawear.com";
@@ -123,7 +130,7 @@ export function readMessage(text: string, now: number): Message | null {
   for (const entry of steps as unknown[]) {
     const [step, product] = Array.isArray(entry) ? (entry as unknown[]) : [];
     if (typeof product !== "string" || !HANDLE.test(product)) return null;
-    const ofAds = step === OPENED || step === WENT_ON;
+    const ofAds = AD_STEPS.includes(step as string);
     if (ofAds ? product || !AD.test(from) : !(STEPS as readonly unknown[]).includes(step)) return null;
     rows.set(`${step} ${product}`, [step as string, product, 0, 1]);
   }

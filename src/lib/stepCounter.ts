@@ -1,4 +1,5 @@
 import type { AnyRouter } from "@tanstack/react-router";
+import { onConsentChange } from "@/lib/consent";
 import { creatorRef } from "@/lib/creatorRef";
 import { perkKindOf } from "@/lib/perks";
 
@@ -22,29 +23,49 @@ import { perkKindOf } from "@/lib/perks";
  *
  * v273 (owner, 27 Dec 2026): a visit through an ad's own link (?ref=ad-...) also
  * counts "opened", without waiting for a touch (OPENED_SCRIPT), and "on" at the
- * first touch. The two together say how many of them leave straight away.
+ * first touch. The two together say how many of them never touched it.
+ *
+ * v280 (31 Dec 2026): it also counts whether the page was still in front of them
+ * after 3, 10 and 30 seconds, and their answer to the cookie question. Each goes out
+ * the moment it happens: an app's own browser may close without telling the page.
  */
 
 declare global {
   interface Window {
     /** Counts this visit through an ad's link as opened; there for no other visit. */
     __countOpened?: () => void;
+    /** v280: counts one more step of such a visit, at once and only once. */
+    __countAdStep?: (step: "accept" | "decline") => void;
   }
 }
 
 /** At the end of every page's HTML (routes/__root), so that it counts whoever is
     gone again before the main script is there. Only once the page can be seen: not
-    while a browser prepares it, or in a tab nobody has looked at yet. */
+    while a browser prepares it, or in a tab nobody has looked at yet. v280: from then
+    on a clock runs, but only while the page is in front of them. */
 export const OPENED_SCRIPT = `(function(w,d){try{
 var q=new URLSearchParams(location.search),ref=(q.get("ref")||"").trim().toLowerCase();
 if(!/^ad-[a-z0-9_-]{1,27}$/.test(ref)||q.get("test")==="1"||navigator.webdriver)return;
-w.__countOpened=function(){try{
-var m=JSON.stringify({age:0,device:matchMedia("(pointer: coarse)").matches?"phone":"computer",from:"ref:"+ref,steps:[["opened",""]]});
+var began=0,counted,todo,seen,since=0,away,timer;
+function count(){try{
+var steps=[].slice.call(arguments).filter(function(s){return !counted[s]&&(counted[s]=1)}).map(function(s){return [s,""]});
+if(!steps.length)return;
+var m=JSON.stringify({age:Math.max(0,Math.round((Date.now()-began)/1000)),device:matchMedia("(pointer: coarse)").matches?"phone":"computer",from:"ref:"+ref,steps:steps});
 if(location.hostname!=="auvellawear.com")console.debug("[step counter] not the live site. Would send: "+m);
 else if(!(navigator.sendBeacon&&navigator.sendBeacon("/api/steps",m)))fetch("/api/steps",{method:"POST",body:m,keepalive:true}).catch(function(){})
-}catch(e){}};
-function seen(){if(d.visibilityState==="visible"){d.removeEventListener("visibilitychange",seen);w.__countOpened()}}
-d.addEventListener("visibilitychange",seen);seen()
+}catch(e){}}
+function wait(){clearTimeout(timer);if(todo.length)timer=setTimeout(function(){
+if(d.visibilityState==="visible"){count("stay"+todo.shift());wait()}
+},todo[0]*1000-seen-(Date.now()-since))}
+w.__countOpened=function(){began=since=Date.now();counted={};todo=[3,10,30];seen=0;count("opened","timed");wait()};
+w.__countAdStep=count;
+function look(e){
+var now=Date.now(),front=d.visibilityState==="visible"&&!(e&&e.type==="pagehide");
+if(front&&!since){if(!began)return w.__countOpened();if(now-away>18e5)todo=[];since=now;wait()}
+else if(!front&&since){clearTimeout(timer);seen+=now-since;since=0;away=now}
+}
+d.addEventListener("visibilitychange",look);
+w.addEventListener("pagehide",look);w.addEventListener("pageshow",look);look()
 }catch(e){}})(window,document)`;
 
 export type Step = "page" | "product" | "size" | "added" | "bag" | "checkout" | "on";
@@ -282,6 +303,11 @@ export const startStepCounter = quietly((router: AnyRouter): void => {
     );
   };
   window.addEventListener("scroll", scrolled, { passive: true });
+
+  // v280: what a visit through an ad's link answers to the cookie question.
+  onConsentChange((choice) => {
+    if (choice) window.__countAdStep?.(choice === "accepted" ? "accept" : "decline");
+  });
 
   router.subscribe(
     "onRendered",
